@@ -1,0 +1,51 @@
+# Runs behind an existing Traefik instance (defaults match Coolify). See README.md.
+
+name: toolbridge
+
+services:
+  toolbridge:
+    build:
+      context: ..
+    image: toolbridge:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DEBUG_MODE: ${DEBUG_MODE:-false}
+
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-coolify}
+      - traefik.http.routers.toolbridge.rule=Host(`${TOOLBRIDGE_DOMAIN:?set TOOLBRIDGE_DOMAIN in .env}`)
+      - traefik.http.routers.toolbridge.entrypoints=${TRAEFIK_HTTPS_ENTRYPOINT:-https}
+      - traefik.http.routers.toolbridge.tls=true
+      - traefik.http.routers.toolbridge.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      - traefik.http.routers.toolbridge.service=toolbridge
+      - traefik.http.routers.toolbridge-http.rule=Host(`${TOOLBRIDGE_DOMAIN}`)
+      - traefik.http.routers.toolbridge-http.entrypoints=${TRAEFIK_HTTP_ENTRYPOINT:-http}
+      - traefik.http.routers.toolbridge-http.middlewares=toolbridge-https-redirect
+      - traefik.http.middlewares.toolbridge-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.toolbridge-https-redirect.redirectscheme.permanent=true
+      - traefik.http.services.toolbridge.loadbalancer.server.port=3100
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK:-coolify}
+    external: true
