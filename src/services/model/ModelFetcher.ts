@@ -7,9 +7,10 @@
 
 import axios from 'axios';
 
-import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from '../../constants/endpoints.js';
+import { OLLAMA_ENDPOINTS } from '../../constants/endpoints.js';
 import { logger } from '../../logging/index.js';
 import { modelConverter } from '../../translation/converters/modelConverter.js';
+import { joinOpenAIApiPath } from '../../utils/url/index.js';
 import { configService } from '../configService.js';
 
 import type {
@@ -27,11 +28,12 @@ export class ModelFetcher {
     const backendUrl = configService.getBackendUrl();
     const apiKey = authHeader ?? `Bearer ${configService.getBackendApiKey()}`;
 
-    logger.debug(`[ModelFetcher] Fetching OpenAI models from ${backendUrl}/models`);
+    const modelsUrl = joinOpenAIApiPath(backendUrl, "/models");
+    logger.debug(`[ModelFetcher] Fetching OpenAI models from ${modelsUrl}`);
 
     try {
       const response = await axios.get<OpenAIModelsResponse>(
-        `${backendUrl}${OPENAI_ENDPOINTS.MODELS}`,
+        modelsUrl,
         {
           headers: {
             'Authorization': apiKey,
@@ -54,7 +56,7 @@ export class ModelFetcher {
       return responseData.data.map(model => modelConverter.fromOpenAI(model));
     } catch (error) {
       const axiosError = error as {response?: {status?: number; data?: unknown; headers?: unknown}; message?: string};
-      logger.error(`[ModelFetcher] Failed to fetch OpenAI models from ${backendUrl}${OPENAI_ENDPOINTS.MODELS}`);
+      logger.error(`[ModelFetcher] Failed to fetch OpenAI models from ${modelsUrl}`);
       logger.error(`[ModelFetcher] Status: ${axiosError.response?.status ?? 'N/A'}`);
       logger.error(`[ModelFetcher] Error: ${axiosError.message ?? 'Unknown'}`);
       logger.error(`[ModelFetcher] Response data: ${JSON.stringify(axiosError.response?.data ?? {})}`);

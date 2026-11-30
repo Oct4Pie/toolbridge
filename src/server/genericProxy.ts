@@ -10,17 +10,19 @@ import {
   getOriginalUrl,
   type ProxyResponse,
 } from "../utils/http/proxyUtils.js";
+import { joinOpenAIApiPath } from "../utils/url/index.js";
 
 import type { Request } from "express";
 import type { ClientRequest, IncomingMessage, ServerResponse } from "http";
 
+const PROXY_TARGET = joinOpenAIApiPath(BACKEND_LLM_BASE_URL);
+
 const proxyOptions = {
-  target: BACKEND_LLM_BASE_URL,
+  target: PROXY_TARGET,
   changeOrigin: true,
 
   pathRewrite: (path: string, req: IncomingMessage): string => {
-    // Path already stripped of /v1 by Express, pass through as-is
-    // BACKEND_LLM_BASE_URL already includes /api/v1, so we just need the endpoint path
+    // Express strips the /v1 mount prefix; PROXY_TARGET adds it back
     const original = getOriginalUrl(req, path);
     logger.debug(`\n[PROXY] Passing through path: ${original} -> ${path}`);
     return path;
@@ -53,7 +55,7 @@ const proxyOptions = {
         }
       });
 
-      const backendUrl = `${BACKEND_LLM_BASE_URL}${proxyReq.path}`;
+      const backendUrl = `${new URL(PROXY_TARGET).origin}${proxyReq.path}`;
       const actualBackendHeaders = collectBackendHeaders(proxyReq);
       const proxyRequestInfo = buildProxyRequestInfo(expressReq, backendUrl, expressReq.body);
       logRequestDetails("PROXY REQUEST", proxyRequestInfo, actualBackendHeaders, expressReq.body);
