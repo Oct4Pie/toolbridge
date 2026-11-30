@@ -12,7 +12,7 @@ import {
 } from "../utils/http/proxyUtils.js";
 import { joinOpenAIApiPath } from "../utils/url/index.js";
 
-import type { Request } from "express";
+import type { NextFunction, Request, Response } from "express";
 import type { ClientRequest, IncomingMessage, ServerResponse } from "http";
 
 const PROXY_TARGET = joinOpenAIApiPath(BACKEND_LLM_BASE_URL);
@@ -99,3 +99,17 @@ const proxyOptions = {
 const genericProxy = createProxyMiddleware(proxyOptions as Parameters<typeof createProxyMiddleware>[0]);
 
 export default genericProxy;
+
+// http-proxy forwards dot segments unnormalized
+const DOT_SEGMENT = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$|\?)/i;
+
+export function rejectUnsafeProxyPath(req: Request, res: Response, next: NextFunction): void {
+  if (DOT_SEGMENT.test(req.url)) {
+    logger.warn(`[PROXY] Rejected path with dot segments: ${req.originalUrl}`);
+    res.status(400).json({
+      error: { message: "Invalid request path.", type: "invalid_request_error", code: "invalid_path" },
+    });
+    return;
+  }
+  next();
+}

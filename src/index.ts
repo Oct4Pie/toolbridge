@@ -2,7 +2,7 @@
 import os from "os";
 
 import chalk from "chalk";
-import express, { type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import stringWidth from "string-width";
 
 import {
@@ -27,7 +27,7 @@ import openaiModelInfoHandler from "./handlers/openaiModelInfoHandler.js";
 import openaiModelsHandler from "./handlers/openaiModelsHandler.js";
 import { logger } from "./logging/index.js";
 import { createClientAuth } from "./server/clientAuth.js";
-import genericProxy from "./server/genericProxy.js";
+import genericProxy, { rejectUnsafeProxyPath } from "./server/genericProxy.js";
 import ollamaProxy from "./server/ollamaProxy.js";
 import { modelService } from "./services/index.js";
 
@@ -155,7 +155,7 @@ if (SERVING_MODE === "ollama" && !IS_OLLAMA_MODE) {
 // ============================================================================
 
 // Generic proxy for all other /v1/* endpoints (models, embeddings, etc.)
-app.use("/v1", genericProxy);
+app.use("/v1", rejectUnsafeProxyPath, genericProxy);
 
 // 404 handler - Express 5 compatible
 app.use((_req: Request, res: Response) => {
@@ -163,6 +163,23 @@ app.use((_req: Request, res: Response) => {
   res.status(404).json({
     error: "Endpoint not found",
     message: "This route is not handled by the proxy server.",
+  });
+});
+
+// Error handler
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const status = typeof (err as { status?: unknown }).status === "number" ? (err as { status: number }).status : 500;
+  const message = err instanceof Error ? err.message : String(err);
+  logger.error(`[SERVER] ${req.method} ${req.originalUrl} failed (${status}): ${message}`);
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.status(status).json({
+    error: {
+      message: status < 500 ? message : "Internal server error",
+      type: status < 500 ? "invalid_request_error" : "server_error",
+    },
   });
 });
 
