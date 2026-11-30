@@ -72,8 +72,85 @@ describe("passTools=false: tool call history", () => {
 
     const last = out.messages[out.messages.length - 1];
     expect(last?.role).to.equal("user");
-    expect(last?.content).to.include("<tool_result name=\"run_bash\">\na.txt\nb.txt\n</tool_result>");
+    expect(last?.content).to.include("<tool_result name=\"run_bash\" id=\"call_1\">\na.txt\nb.txt\n</tool_result>");
     expect(last?.content).to.include("Thu Oct 9");
+  });
+
+  it("tags each rendered call and result with its call id", async () => {
+    const result = await translate({
+      from: "openai",
+      to: "openai",
+      request: {
+        ...historyRequest,
+        messages: [
+          ...historyRequest.messages.slice(0, 2),
+          { role: "tool", tool_call_id: "call_2", content: "Thu Oct 9" },
+          { role: "tool", tool_call_id: "call_1", content: "a.txt" },
+        ],
+      },
+      context: { knownToolNames: ["run_bash"], passTools: false },
+    });
+    const out = result.data as OpenAIRequest;
+    const assistant = out.messages.find((m) => m.role === "assistant");
+    expect(assistant?.content).to.include("<run_bash id=\"call_1\">\n    <command>ls</command>\n  </run_bash>");
+    expect(assistant?.content).to.include("<run_bash id=\"call_2\">");
+
+    const last = out.messages[out.messages.length - 1]?.content as string;
+    expect(last.indexOf("<tool_result name=\"run_bash\" id=\"call_2\">\nThu Oct 9")).to.equal(0);
+    expect(last).to.include("<tool_result name=\"run_bash\" id=\"call_1\">\na.txt\n</tool_result>");
+  });
+
+  it("wraps values containing markup in CDATA", async () => {
+    const result = await translate({
+      from: "openai",
+      to: "openai",
+      request: {
+        model: "m",
+        messages: [
+          {
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: "call_1",
+              type: "function",
+              function: { name: "run_bash", arguments: JSON.stringify({ command: "echo '</command>' && a]]>b" }) },
+            }],
+          },
+          { role: "tool", tool_call_id: "call_1", content: "<html></tool_result>" },
+        ],
+      },
+      context: { passTools: false },
+    });
+    const out = result.data as OpenAIRequest;
+    expect(out.messages[0]?.content).to.include(
+      "<command><![CDATA[echo '</command>' && a]]]]><![CDATA[>b]]></command>",
+    );
+    expect(out.messages[1]?.content).to.equal(
+      "<tool_result name=\"run_bash\" id=\"call_1\">\n<![CDATA[<html></tool_result>]]>\n</tool_result>",
+    );
+  });
+
+  it("flattens legacy function_call history", async () => {
+    const result = await translate({
+      from: "openai",
+      to: "openai",
+      request: {
+        model: "m",
+        messages: [
+          { role: "user", content: "List files" },
+          { role: "assistant", content: null, function_call: { name: "run_bash", arguments: "{\"command\":\"ls\"}" } },
+          { role: "function", name: "run_bash", content: "a.txt" },
+        ],
+      },
+      context: { passTools: false },
+    });
+    expect(result.success, String(result.error)).to.be.true;
+    const out = result.data as OpenAIRequest;
+    const serialized = JSON.stringify(out.messages);
+    expect(serialized).to.not.include("function_call");
+    expect(out.messages.map((m) => m.role)).to.deep.equal(["user", "assistant", "user"]);
+    expect(out.messages[1]?.content).to.match(/<run_bash id="[^"]+">\n {4}<command>ls<\/command>/);
+    expect(out.messages[2]?.content).to.match(/^<tool_result name="run_bash" id="[^"]+">\na\.txt\n<\/tool_result>$/);
   });
 
   it("keeps native history untouched when passTools=true", async () => {

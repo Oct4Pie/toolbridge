@@ -77,6 +77,17 @@ function contentToText(content: GenericMessage['content']): string {
   return '';
 }
 
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function xmlText(value: string): string {
+  if (!/[<&]/.test(value)) {
+    return value;
+  }
+  return `<![CDATA[${value.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
+}
+
 function renderToolCallAsXML(toolCall: GenericToolCall): string {
   const { name } = toolCall.function;
   let args: unknown = toolCall.function.arguments;
@@ -91,11 +102,48 @@ function renderToolCallAsXML(toolCall: GenericToolCall): string {
   const params = isRecord(args)
     ? Object.entries(args).map(([key, value]) => {
       const text = typeof value === 'string' ? value : JSON.stringify(value);
-      return `    <${key}>${text}</${key}>`;
+      return `    <${key}>${xmlText(text)}</${key}>`;
     })
     : [];
 
-  return `  <${name}>\n${params.join('\n')}\n  </${name}>`;
+  const idAttr = toolCall.id ? ` id="${escapeAttribute(toolCall.id)}"` : '';
+  return `  <${name}${idAttr}>\n${params.join('\n')}\n  </${name}>`;
+}
+
+/**
+ * Rewrites legacy `function_call` / `role: "function"` history as tool_calls / tool messages.
+ */
+function normalizeLegacyFunctionHistory(messages: GenericMessage[]): GenericMessage[] {
+  const openCalls: GenericToolCall[] = [];
+
+  return messages.map((message, index) => {
+    const record = message as GenericMessage & { function_call?: unknown };
+    const legacyCall = record.function_call;
+
+    if (message.role === 'assistant' && isRecord(legacyCall) && typeof legacyCall['name'] === 'string') {
+      const { function_call: _legacy, ...rest } = record;
+      const args = legacyCall['arguments'];
+      const call: GenericToolCall = {
+        id: `call_${index}`,
+        type: 'function',
+        function: { name: legacyCall['name'], arguments: typeof args === 'string' ? args : JSON.stringify(args ?? {}) },
+      };
+      openCalls.push(call);
+      return { ...rest, tool_calls: [...(rest.tool_calls ?? []), call] };
+    }
+
+    if (message.role === 'function') {
+      const matchIndex = openCalls.findIndex((call) => call.function.name === message.name);
+      const match = matchIndex === -1 ? undefined : openCalls.splice(matchIndex, 1)[0];
+      return {
+        ...message,
+        role: 'tool',
+        ...(match !== undefined && message.tool_call_id === undefined && { tool_call_id: match.id }),
+      };
+    }
+
+    return message;
+  });
 }
 
 /**
@@ -107,7 +155,7 @@ function flattenToolHistory(messages: GenericMessage[]): { messages: GenericMess
   const result: GenericMessage[] = [];
   let changed = false;
 
-  for (const message of messages) {
+  for (const message of normalizeLegacyFunctionHistory(messages)) {
     if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
       for (const call of message.tool_calls) {
         toolNamesById.set(call.id, call.function.name);
@@ -122,7 +170,8 @@ function flattenToolHistory(messages: GenericMessage[]): { messages: GenericMess
 
     if (message.role === 'tool' || message.role === 'function') {
       const name = (message.tool_call_id ? toolNamesById.get(message.tool_call_id) : undefined) ?? message.name ?? 'tool';
-      const block = `<tool_result name="${name}">\n${contentToText(message.content)}\n</tool_result>`;
+      const idAttr = message.tool_call_id ? ` id="${escapeAttribute(message.tool_call_id)}"` : '';
+      const block = `<tool_result name="${escapeAttribute(name)}"${idAttr}>\n${xmlText(contentToText(message.content))}\n</tool_result>`;
       const previous = result[result.length - 1];
       // Merge consecutive results into one user turn
       if (previous?.role === 'user' && typeof previous.content === 'string' && previous.content.startsWith('<tool_result')) {
