@@ -4,6 +4,7 @@ import { configService, translationService, formatDetectionService, backendServi
 import { extractToolNames } from "../translation/utils/formatUtils.js";
 import { handleStreamingBackendError, sendValidationError } from "../utils/http/errorResponseHandler.js";
 import { redactHeaders } from "../utils/http/index.js";
+import { validateTools } from "../utils/toolValidation.js";
 
 import {
   FORMAT_OLLAMA,
@@ -114,7 +115,7 @@ const chatCompletionsHandler = async (
   // Type-safe validation
   if (clientRequestFormat === FORMAT_OPENAI) {
     const openaiBody = req.body as OpenAIRequest;
-    if (openaiBody.messages.length === 0) {
+    if (!Array.isArray(openaiBody.messages) || openaiBody.messages.length === 0) {
       sendValidationError(res, 'Missing or invalid "messages" in OpenAI request body', 'CHAT HANDLER');
       return;
     }
@@ -124,6 +125,12 @@ const chatCompletionsHandler = async (
       sendValidationError(res, 'Missing "prompt" or "messages" in Ollama request body', 'CHAT HANDLER');
       return;
     }
+  }
+
+  const toolsError = validateTools((req.body as OpenAIRequest | OllamaRequest).tools);
+  if (toolsError) {
+    sendValidationError(res, toolsError, 'CHAT HANDLER');
+    return;
   }
 
   // Ollama prompt→messages conversion is handled by OllamaConverter.toGeneric()

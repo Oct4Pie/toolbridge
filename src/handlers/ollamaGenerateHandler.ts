@@ -17,6 +17,7 @@ import {
 import { extractToolNames } from "../translation/utils/formatUtils.js";
 import { handleStreamingBackendError, sendValidationError } from "../utils/http/errorResponseHandler.js";
 import { redactHeaders } from "../utils/http/index.js";
+import { validateTools } from "../utils/toolValidation.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 import { handleNonStreamingResponse } from "./nonStreamingHandler.js";
@@ -66,7 +67,12 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
   const clientProvider = formatDetectionService.getProviderFromFormat(clientFormat);
   const backendProvider = formatDetectionService.getProviderFromFormat(backendTargetFormat);
 
-  // Use formatUtils for tool extraction instead of duplicating logic
+  const toolsError = validateTools(req.body.tools);
+  if (toolsError) {
+    sendValidationError(res, toolsError, 'OLLAMA GENERATE');
+    return;
+  }
+
   const originalTools: OpenAITool[] = Array.isArray(req.body.tools)
     ? (req.body.tools as OpenAITool[])
     : [];
