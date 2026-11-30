@@ -145,6 +145,8 @@ const chatCompletionsHandler = async (
       : [];
     const streamOptions = (req.body as OpenAIRequest).stream_options;
     const knownToolNames: string[] = extractToolNames(originalTools);
+    // tool_choice "none": never turn output into tool calls
+    const responseToolNames = (req.body as OpenAIRequest).tool_choice === "none" ? [] : knownToolNames;
 
     const translateForBackend = async (targetFormat: RequestFormat): Promise<unknown> => {
       const targetProviderForTranslate = formatDetectionService.getProviderFromFormat(targetFormat);
@@ -229,7 +231,7 @@ const chatCompletionsHandler = async (
         backendResponseOrStream,
         clientRequestFormat,
         backendTargetFormat,
-        knownToolNames,
+        responseToolNames,
       ) as OpenAIResponse;
 
       logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);
@@ -259,7 +261,7 @@ const chatCompletionsHandler = async (
         res,
         clientRequestFormat,
         backendTargetFormat,
-        originalTools,
+        responseToolNames.length > 0 ? originalTools : [],
         translationOptions,
       );
     }
