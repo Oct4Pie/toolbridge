@@ -14,6 +14,7 @@ import {
   SERVING_MODE,
   OLLAMA_EFFECTIVE_BACKEND_URL,
   TOOLBRIDGE_API_KEYS,
+  OLLAMA_MANAGEMENT_ENABLED,
   IS_OLLAMA_MODE,
   validateConfig,
 } from "./config.js";
@@ -111,12 +112,16 @@ if (SERVING_MODE === "ollama") {
 
 // Proxy-only endpoints (require actual Ollama backend)
 if (IS_OLLAMA_MODE) {
-  // Model management (requires Ollama backend)
-  app.post(OLLAMA_ENDPOINTS.CREATE, ollamaProxy);        // Create model
-  app.post(OLLAMA_ENDPOINTS.COPY, ollamaProxy);          // Copy model
-  app.delete(OLLAMA_ENDPOINTS.DELETE, ollamaProxy);      // Delete model
-  app.post(OLLAMA_ENDPOINTS.PULL, ollamaProxy);          // Pull model
-  app.post(OLLAMA_ENDPOINTS.PUSH, ollamaProxy);          // Push model
+  if (OLLAMA_MANAGEMENT_ENABLED) {
+    app.post(OLLAMA_ENDPOINTS.CREATE, ollamaProxy);
+    app.post(OLLAMA_ENDPOINTS.COPY, ollamaProxy);
+    app.delete(OLLAMA_ENDPOINTS.DELETE, ollamaProxy);
+    app.post(OLLAMA_ENDPOINTS.PULL, ollamaProxy);
+    app.post(OLLAMA_ENDPOINTS.PUSH, ollamaProxy);
+    app.head("/api/blobs/:digest", ollamaProxy);
+    // Streamed by the proxy; no body parser
+    app.post("/api/blobs/:digest", ollamaProxy);
+  }
 
   // Embedding endpoints
   app.post("/api/embed", ollamaProxy);         // Generate embeddings
@@ -126,12 +131,7 @@ if (IS_OLLAMA_MODE) {
   app.get("/api/ps", ollamaProxy);             // List running models
   app.get(OLLAMA_ENDPOINTS.VERSION, ollamaProxy);        // Get version
 
-  // Blob endpoints
-  app.head("/api/blobs/:digest", ollamaProxy);                 // Check blob exists
-  // Streamed by the proxy; no body parser
-  app.post("/api/blobs/:digest", ollamaProxy);
-
-  logger.info(`[SERVER] Ollama proxy endpoints ENABLED (backend is Ollama)`);
+  logger.info(`[SERVER] Ollama proxy endpoints ENABLED (backend is Ollama, model management ${OLLAMA_MANAGEMENT_ENABLED ? "on" : "off"})`);
   logger.info(`[SERVER]   Proxying management operations to: ${OLLAMA_EFFECTIVE_BACKEND_URL}`);
 }
 

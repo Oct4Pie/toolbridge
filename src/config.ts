@@ -317,6 +317,12 @@ export const TOOLBRIDGE_API_KEYS: string[] = (getEnv("TOOLBRIDGE_API_KEYS") ?? "
   .map((key) => key.trim())
   .filter((key) => key.length > 0);
 
+// Ollama model management (create/copy/delete/pull/push/blobs). Off by default when client auth is on.
+const OLLAMA_MANAGEMENT_ENV = getEnv("TOOLBRIDGE_OLLAMA_MANAGEMENT")?.toLowerCase();
+export const OLLAMA_MANAGEMENT_ENABLED = OLLAMA_MANAGEMENT_ENV === undefined
+  ? TOOLBRIDGE_API_KEYS.length === 0
+  : OLLAMA_MANAGEMENT_ENV === "true" || OLLAMA_MANAGEMENT_ENV === "1";
+
 // TOOL CONFIGURATION (from config.json)
 
 export const MAX_TOOL_ITERATIONS = config.tools.maxIterations;
