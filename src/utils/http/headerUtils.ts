@@ -1,7 +1,7 @@
 import {
-  BACKEND_LLM_API_KEY,
   HTTP_REFERER,
   OLLAMA_API_KEY,
+  OPENAI_BACKEND_API_KEY,
   PLACEHOLDER_API_KEY,
   X_TITLE,
 } from "../../config.js";
@@ -53,12 +53,12 @@ export function buildBackendHeaders(
     "X-Title": X_TITLE,
   };
 
-  const useOllamaAuth = clientFormat === FORMAT_OLLAMA;
+  const useOllamaAuth = clientFormat === FORMAT_OLLAMA || targetProvider === 'ollama';
+  // Each destination gets its own key
+  const serverKey = useOllamaAuth ? OLLAMA_API_KEY : OPENAI_BACKEND_API_KEY;
 
-  // Authentication handling
-  // OpenAI and Ollama use Bearer token
-  if (BACKEND_LLM_API_KEY && BACKEND_LLM_API_KEY !== PLACEHOLDER_API_KEY) {
-    headers["Authorization"] = `Bearer ${BACKEND_LLM_API_KEY}`;
+  if (serverKey && serverKey !== PLACEHOLDER_API_KEY) {
+    headers["Authorization"] = `Bearer ${serverKey}`;
     logger.debug(
       `[AUTH] Using configured ${useOllamaAuth ? "OLLAMA_API_KEY" : "BACKEND_LLM_API_KEY"} for ${clientFormat} format client`,
     );

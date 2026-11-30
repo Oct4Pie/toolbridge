@@ -308,6 +308,7 @@ const ENV_BACKEND_LLM_API_KEY = coalesceEnv(
   "OpenAI Backend_API_KEY",
 ) ?? "";
 export const OLLAMA_API_KEY = getEnv("OLLAMA_API_KEY") ?? "";
+export const OPENAI_BACKEND_API_KEY = ENV_BACKEND_LLM_API_KEY;
 export const BACKEND_LLM_API_KEY = IS_OLLAMA_MODE ? OLLAMA_API_KEY : ENV_BACKEND_LLM_API_KEY;
 
 // Client API keys (comma-separated). Empty disables client auth.
