@@ -138,6 +138,8 @@ export interface GenericLLMRequest {
     openai?: {
       user?: string;
       functionCall?: unknown; // Legacy function calling
+      useMaxCompletionTokens?: boolean;
+      extra?: Record<string, unknown>; // Fields with no generic equivalent, sent back to OpenAI as-is
     };
     [key: string]: unknown;
   };

@@ -16,6 +16,30 @@ import type {
   ConversionContext,
 } from '../../types/index.js';
 
+// Ollama takes text plus raw base64 images; remote image URLs cannot be forwarded
+function splitContent(content: GenericMessage['content']): { content: string; images: string[] } {
+  if (typeof content === 'string') {
+    return { content, images: [] };
+  }
+  if (!Array.isArray(content)) {
+    return { content: '', images: [] };
+  }
+
+  const texts: string[] = [];
+  const images: string[] = [];
+  for (const part of content) {
+    if (part.type === 'text' && typeof part.text === 'string') {
+      texts.push(part.text);
+    } else if (part.type === 'image_url' && typeof part.image_url?.url === 'string') {
+      const match = /^data:[^;,]*;base64,(.*)$/s.exec(part.image_url.url);
+      if (match?.[1]) {
+        images.push(match[1]);
+      }
+    }
+  }
+  return { content: texts.join('\n'), images };
+}
+
 function parseToolArguments(args: string | Record<string, unknown>): Record<string, unknown> {
   if (typeof args !== 'string') {
     return args;
@@ -73,7 +97,9 @@ export class OllamaRequestConverter {
       ...(Array.isArray(ollamaReq.tools) && ollamaReq.tools.length > 0 && { tools: ollamaReq.tools as GenericTool[] }),
 
       // Response format
-      responseFormat: ollamaReq.format === 'json' ? 'json_object' : 'text',
+      responseFormat: isRecord(ollamaReq.format)
+        ? { type: 'json_schema', json_schema: { name: 'response', schema: ollamaReq.format } }
+        : ollamaReq.format === 'json' ? 'json_object' : 'text',
 
       // Streaming
       ...(typeof ollamaReq.stream === 'boolean' && { stream: ollamaReq.stream }),
@@ -103,6 +129,7 @@ export class OllamaRequestConverter {
       messages: this.convertMessagesFromGeneric(request.messages),
       ...(request.stream !== undefined && { stream: request.stream }),
       ...(request.responseFormat === 'json_object' && { format: 'json' }),
+      ...(isRecord(request.responseFormat) && { format: request.responseFormat.json_schema.schema }),
     };
 
     // Build options object
@@ -125,6 +152,12 @@ export class OllamaRequestConverter {
     }
     if (typeof request.seed === 'number') {
       options.seed = request.seed;
+    }
+    if (typeof request.presencePenalty === 'number') {
+      options.presence_penalty = request.presencePenalty;
+    }
+    if (typeof request.frequencyPenalty === 'number') {
+      options.frequency_penalty = request.frequencyPenalty;
     }
     if (request.stop !== undefined) {
       options.stop = request.stop;
@@ -253,7 +286,7 @@ export class OllamaRequestConverter {
     const result: OllamaMessage[] = [];
 
     for (const msg of messages) {
-      const content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content ?? '');
+      const { content, images } = splitContent(msg.content);
 
       if (msg.role === 'assistant' && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
         result.push({
@@ -276,7 +309,7 @@ export class OllamaRequestConverter {
         continue;
       }
 
-      result.push({ role: msg.role, content });
+      result.push({ role: msg.role, content, ...(images.length > 0 && { images }) });
     }
 
     return result;

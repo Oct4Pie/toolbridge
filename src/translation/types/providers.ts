@@ -120,7 +120,7 @@ export const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> = 
     multipleChoices: false,
     logprobs: false,
     jsonMode: true,
-    structuredOutputs: false,
+    structuredOutputs: true, // JSON schema via `format`
     imageInputs: true, // Model dependent
     audioInputs: false,
     seedSupport: true,
@@ -220,9 +220,9 @@ export const COMPATIBILITY_MATRIX: FeatureCompatibility[] = [
         supported: false,
         warning: 'Log probabilities not available in Ollama'
       },
-      structuredOutputs: { 
-        supported: false,
-        transformation: 'Convert to JSON mode with instructions'
+      structuredOutputs: {
+        supported: true,
+        transformation: 'Pass JSON schema as format'
       },
     },
   },

@@ -18,12 +18,29 @@ import type {
   GenericLLMRequest,
   GenericLLMResponse,
   GenericMessage,
+  GenericMessageContent,
+  GenericResponseFormat,
   GenericStreamChunk,
   GenericTool,
   GenericToolChoice,
   LLMProvider,
   ProviderCapabilities,
 } from '../types/index.js';
+
+// Standard chat fields with no generic equivalent; passed through on OpenAI -> OpenAI only
+const OPENAI_EXTRA_FIELDS = [
+  'store',
+  'metadata',
+  'service_tier',
+  'reasoning_effort',
+  'modalities',
+  'audio',
+  'prediction',
+  'web_search_options',
+  'verbosity',
+  'prompt_cache_key',
+  'safety_identifier',
+] as const;
 
 type GenericStreamToolCall = NonNullable<GenericStreamChunk['choices'][number]['delta']['tool_calls']>[number];
 
@@ -42,44 +59,90 @@ export class OpenAIConverter extends BaseConverter {
     }
 
     const openaiReq = request as Partial<OpenAIRequest>;
-    
+    const raw = request as UnknownRecord;
+    const maxCompletionTokens = raw['max_completion_tokens'];
+    const maxTokens = typeof openaiReq.max_tokens === 'number'
+      ? openaiReq.max_tokens
+      : typeof maxCompletionTokens === 'number' ? maxCompletionTokens : undefined;
+    const responseFormat = this.toGenericResponseFormat(openaiReq.response_format);
+
+    const openaiExtensions: NonNullable<NonNullable<GenericLLMRequest['extensions']>['openai']> = {};
+    if (typeof openaiReq.user === 'string') {
+      openaiExtensions.user = openaiReq.user;
+    }
+    if (typeof openaiReq.max_tokens !== 'number' && typeof maxCompletionTokens === 'number') {
+      openaiExtensions.useMaxCompletionTokens = true;
+    }
+    const extra = Object.fromEntries(
+      OPENAI_EXTRA_FIELDS.filter((key) => raw[key] !== undefined).map((key) => [key, raw[key]]),
+    );
+    if (Object.keys(extra).length > 0) {
+      openaiExtensions.extra = extra;
+    }
+
     const genericRequest: GenericLLMRequest = {
       provider: 'openai',
       model: typeof openaiReq.model === 'string' ? openaiReq.model : '',
       messages: Array.isArray(openaiReq.messages) ? openaiReq.messages as GenericMessage[] : [],
-      ...(typeof openaiReq.max_tokens === 'number' && { maxTokens: openaiReq.max_tokens }),
+      ...(maxTokens !== undefined && { maxTokens }),
       ...(typeof openaiReq.temperature === 'number' && { temperature: openaiReq.temperature }),
       ...(typeof openaiReq.top_p === 'number' && { topP: openaiReq.top_p }),
-      ...(typeof (openaiReq as UnknownRecord)['seed'] === 'number' && { seed: (openaiReq as UnknownRecord)['seed'] as number }),
+      ...(typeof openaiReq.presence_penalty === 'number' && { presencePenalty: openaiReq.presence_penalty }),
+      ...(typeof openaiReq.frequency_penalty === 'number' && { frequencyPenalty: openaiReq.frequency_penalty }),
+      ...(typeof openaiReq.seed === 'number' && { seed: openaiReq.seed }),
       ...(openaiReq.stop !== undefined && { stop: openaiReq.stop }),
       ...(openaiReq.tools !== undefined && { tools: openaiReq.tools as GenericTool[] }),
       ...(openaiReq.tool_choice !== undefined && { toolChoice: openaiReq.tool_choice as GenericToolChoice }),
+      ...(typeof raw['parallel_tool_calls'] === 'boolean' && { parallelToolCalls: raw['parallel_tool_calls'] }),
+      ...(responseFormat !== undefined && { responseFormat }),
       ...(typeof openaiReq.stream === 'boolean' && { stream: openaiReq.stream }),
+      ...(isRecord(openaiReq.stream_options) && {
+        streamOptions: typeof openaiReq.stream_options.include_usage === 'boolean'
+          ? { includeUsage: openaiReq.stream_options.include_usage }
+          : {},
+      }),
+      ...(isRecord(raw['logit_bias']) && { logitBias: raw['logit_bias'] as Record<string, number> }),
+      ...(typeof openaiReq.logprobs === 'boolean' && { logprobs: openaiReq.logprobs }),
+      ...(typeof openaiReq.top_logprobs === 'number' && { topLogprobs: openaiReq.top_logprobs }),
+      ...(typeof openaiReq.n === 'number' && { n: openaiReq.n }),
+      ...(Object.keys(openaiExtensions).length > 0 && { extensions: { openai: openaiExtensions } }),
     };
-    
+
     return genericRequest;
   }
-  
+
   // Request conversion: Generic → OpenAI
   async fromGeneric(request: GenericLLMRequest, context?: ConversionContext): Promise<unknown> {
     const ctx = context ?? createConversionContext(this.provider, this.provider);
     this.logTransformation(ctx, 'generic_to_openai', 'Converting generic request to OpenAI format');
 
-    // Convert multimodal content to plain strings
     const normalizedMessages = request.messages.map(msg => ({
       ...msg,
-      content: this.extractStringContent(msg.content),
+      content: this.normalizeContent(msg.content),
     }));
 
+    const openaiExtensions = request.extensions?.openai;
+    const maxTokensKey = openaiExtensions?.useMaxCompletionTokens === true ? 'max_completion_tokens' : 'max_tokens';
+
     const openaiRequest: Partial<OpenAIRequest> = {
+      ...openaiExtensions?.extra,
       model: await this.resolveModel(request.model),
       messages: normalizedMessages as OpenAIMessage[],
-      ...(typeof request.maxTokens === 'number' && { max_tokens: request.maxTokens }),
+      ...(typeof request.maxTokens === 'number' && { [maxTokensKey]: request.maxTokens }),
       ...(typeof request.temperature === 'number' && { temperature: request.temperature }),
       ...(typeof request.topP === 'number' && { top_p: request.topP }),
+      ...(typeof request.presencePenalty === 'number' && { presence_penalty: request.presencePenalty }),
+      ...(typeof request.frequencyPenalty === 'number' && { frequency_penalty: request.frequencyPenalty }),
+      ...(typeof request.seed === 'number' && { seed: request.seed }),
       ...(request.stop !== undefined && { stop: request.stop }),
       ...(request.tools !== undefined && { tools: request.tools as OpenAITool[] }),
+      ...(typeof request.parallelToolCalls === 'boolean' && { parallel_tool_calls: request.parallelToolCalls }),
       ...(request.stream !== undefined && { stream: request.stream }),
+      ...(request.logitBias !== undefined && { logit_bias: request.logitBias }),
+      ...(typeof request.logprobs === 'boolean' && { logprobs: request.logprobs }),
+      ...(typeof request.topLogprobs === 'number' && { top_logprobs: request.topLogprobs }),
+      ...(typeof request.n === 'number' && { n: request.n }),
+      ...(typeof openaiExtensions?.user === 'string' && { user: openaiExtensions.user }),
     };
 
     // Handle tool_choice separately since it's optional (needs type assertion due to exact types)
@@ -98,16 +161,10 @@ export class OpenAIConverter extends BaseConverter {
       }
     }
 
-    // Handle seed parameter
-    if (typeof request.seed === 'number') {
-      (openaiRequest as UnknownRecord)['seed'] = request['seed'];
-    }
-
-    // Handle stream options
     if (isRecord(request.streamOptions)) {
-      (openaiRequest as UnknownRecord)['stream_options'] = {
-        include_usage: request.streamOptions.includeUsage,
-      };
+      openaiRequest.stream_options = request.streamOptions.includeUsage !== undefined
+        ? { include_usage: request.streamOptions.includeUsage }
+        : {};
     }
 
     return openaiRequest;
@@ -282,29 +339,36 @@ export class OpenAIConverter extends BaseConverter {
   }
 
   /**
-   * Convert OpenAI message content (which can be string or array) to a plain string.
-   * For array format (multimodal), extract text content and discard image data.
+   * Text-only part arrays become a string; arrays with images or other parts are kept as-is.
    */
-  private extractStringContent(content: unknown): string {
-    if (content === null || content === undefined) {
-      return "";
-    }
-    if (typeof content === "string") {
+  private normalizeContent(content: unknown): GenericMessageContent {
+    if (typeof content === 'string') {
       return content;
     }
-
-    // Array format: extract text parts
-    if (Array.isArray(content)) {
-      const textParts: string[] = [];
-      for (const part of content) {
-        if (isRecord(part) && part['type'] === "text" && typeof part['text'] === "string") {
-          textParts.push(part['text'] as string);
-        }
-      }
-      return textParts.join("\n");
+    if (!Array.isArray(content)) {
+      return '';
     }
 
-    return "";
+    const parts = content.filter(isRecord);
+    if (parts.some((part) => part['type'] !== 'text')) {
+      return parts as GenericMessageContent;
+    }
+    return parts
+      .map((part) => (typeof part['text'] === 'string' ? part['text'] : ''))
+      .join('\n');
+  }
+
+  private toGenericResponseFormat(value: unknown): GenericResponseFormat | undefined {
+    if (!isRecord(value)) {
+      return undefined;
+    }
+    if (value['type'] === 'text' || value['type'] === 'json_object') {
+      return value['type'];
+    }
+    if (value['type'] === 'json_schema' && isRecord(value['json_schema'])) {
+      return value as unknown as GenericResponseFormat;
+    }
+    return undefined;
   }
 
   // Stream Chunk Creation Methods (for OpenAI streaming format)

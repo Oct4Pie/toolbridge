@@ -108,6 +108,8 @@ export interface OllamaRequest {
     top_p?: number;
     top_k?: number;
     repeat_penalty?: number;
+    presence_penalty?: number;
+    frequency_penalty?: number;
     seed?: number;
     num_ctx?: number;
     num_predict?: number;

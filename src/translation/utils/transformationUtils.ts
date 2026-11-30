@@ -248,14 +248,11 @@ export function applyTransformations(
 
           const systemIndex = messages.findIndex((message) => message?.role === 'system');
           const hasInstructionsAlready = systemIndex !== -1
-            && typeof messages[systemIndex]?.content === 'string'
-            && (messages[systemIndex]?.content as string).includes('# TOOL USAGE INSTRUCTIONS');
+            && contentToText(messages[systemIndex]?.content).includes('# TOOL USAGE INSTRUCTIONS');
 
           if (!hasInstructionsAlready) {
             if (systemIndex !== -1 && messages[systemIndex]) {
-              const baseContent = typeof messages[systemIndex].content === 'string'
-                ? messages[systemIndex].content as string
-                : '';
+              const baseContent = contentToText(messages[systemIndex].content);
               const updatedContent = baseContent.length > 0
                 ? `${baseContent}\n\n---\n\n${instructionsBlock}`
                 : instructionsBlock;
@@ -279,9 +276,7 @@ export function applyTransformations(
         const systemIndex = messages.findIndex((message) => message?.role === 'system');
 
         if (systemIndex !== -1 && messages[systemIndex]) {
-          const baseContent = typeof messages[systemIndex].content === 'string'
-            ? messages[systemIndex].content as string
-            : '';
+          const baseContent = contentToText(messages[systemIndex].content);
           if (!baseContent.includes('Tool usage is disabled for this request')) {
             const updatedContent = baseContent.length > 0
               ? `${baseContent}\n\n---\n\n${directive}`
