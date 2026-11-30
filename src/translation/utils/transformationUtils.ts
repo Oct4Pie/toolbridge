@@ -7,10 +7,14 @@
 
 import { buildXMLToolInstructionsFromGeneric } from '../tools/index.js';
 
+import { isRecord } from './typeGuards.js';
+
 import type {
   GenericLLMRequest,
   CompatibilityResult,
   ConversionContext,
+  GenericMessage,
+  GenericToolCall,
   GenericToolChoice,
 } from '../types/index.js';
 
@@ -58,6 +62,82 @@ function stripNativeToolFields(
   );
 
   return sanitized;
+}
+
+function contentToText(content: GenericMessage['content']): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part.type === 'text' && typeof part.text === 'string' ? part.text : ''))
+      .filter((text) => text.length > 0)
+      .join('\n');
+  }
+  return '';
+}
+
+function renderToolCallAsXML(toolCall: GenericToolCall): string {
+  const { name } = toolCall.function;
+  let args: unknown = toolCall.function.arguments;
+  if (typeof args === 'string') {
+    try {
+      args = args.trim() === '' ? {} : JSON.parse(args);
+    } catch {
+      args = { input: args };
+    }
+  }
+
+  const params = isRecord(args)
+    ? Object.entries(args).map(([key, value]) => {
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      return `    <${key}>${text}</${key}>`;
+    })
+    : [];
+
+  return `  <${name}>\n${params.join('\n')}\n  </${name}>`;
+}
+
+/**
+ * Rewrites assistant tool_calls and tool results as plain text for backends without native
+ * tool support, which reject these fields.
+ */
+function flattenToolHistory(messages: GenericMessage[]): { messages: GenericMessage[]; changed: boolean } {
+  const toolNamesById = new Map<string, string>();
+  const result: GenericMessage[] = [];
+  let changed = false;
+
+  for (const message of messages) {
+    if (message.role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+      for (const call of message.tool_calls) {
+        toolNamesById.set(call.id, call.function.name);
+      }
+      const text = contentToText(message.content);
+      const xml = `<toolbridge_calls>\n${message.tool_calls.map(renderToolCallAsXML).join('\n')}\n</toolbridge_calls>`;
+      const { tool_calls: _toolCalls, ...rest } = message;
+      result.push({ ...rest, content: text ? `${text}\n${xml}` : xml });
+      changed = true;
+      continue;
+    }
+
+    if (message.role === 'tool' || message.role === 'function') {
+      const name = (message.tool_call_id ? toolNamesById.get(message.tool_call_id) : undefined) ?? message.name ?? 'tool';
+      const block = `<tool_result name="${name}">\n${contentToText(message.content)}\n</tool_result>`;
+      const previous = result[result.length - 1];
+      // Merge consecutive results into one user turn
+      if (previous?.role === 'user' && typeof previous.content === 'string' && previous.content.startsWith('<tool_result')) {
+        previous.content = `${previous.content}\n${block}`;
+      } else {
+        result.push({ role: 'user', content: block });
+      }
+      changed = true;
+      continue;
+    }
+
+    result.push(message);
+  }
+
+  return { messages: result, changed };
 }
 
 function buildToolChoiceDirective(toolChoice: GenericToolChoice | undefined): string {
@@ -178,6 +258,12 @@ export function applyTransformations(
       };
 
       transformed = stripNativeToolFields(transformed, toolChoice, context, logStep);
+    }
+
+    const flattened = flattenToolHistory(transformed.messages);
+    if (flattened.changed) {
+      transformed = { ...transformed, messages: flattened.messages };
+      logStep(context, 'flatten_tool_history', 'Rewrote native tool call history as text for passTools=false');
     }
   }
 
