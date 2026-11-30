@@ -294,8 +294,11 @@ export const OLLAMA_DEFAULT_CONTEXT_LENGTH = config.backends.ollama.defaultConte
 // - If backend mode is OpenAI: use OLLAMA_BACKEND_URL (separate Ollama instance for model management)
 export const OLLAMA_EFFECTIVE_BACKEND_URL = IS_OLLAMA_MODE ? BACKEND_LLM_BASE_URL : OLLAMA_BACKEND_URL;
 
-// Debug mode - from config.json
-export const DEBUG_MODE = config.server.defaultDebugMode;
+// Debug mode - from config.json, overridable via DEBUG_MODE
+const DEBUG_MODE_ENV = getEnv("DEBUG_MODE")?.toLowerCase();
+export const DEBUG_MODE = DEBUG_MODE_ENV === undefined
+  ? config.server.defaultDebugMode
+  : DEBUG_MODE_ENV === "true" || DEBUG_MODE_ENV === "1";
 
 // ============================================================================
 // SECRETS (from .env - SSOT for all sensitive data)

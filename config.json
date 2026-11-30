@@ -12,7 +12,7 @@
     "servingMode": "openai",
     "defaultHost": "0.0.0.0",
     "defaultPort": 3100,
-    "defaultDebugMode": true
+    "defaultDebugMode": false
   },
   "backends": {
     "defaultMode": "openai",
