@@ -221,27 +221,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         if (data !== null) {
 
           if (data === "[DONE]") {
-            if (this.isPotentialToolCall && this.toolCallBuffer) {
-              logger.debug(
-                "[STREAM PROCESSOR] FC: Received [DONE] while buffering potential tool call.",
-              );
-              this.handleEndOfStreamWhileBufferingXML();
-              // handleEndOfStreamWhileBufferingXML() sends done: true, so return early
-              // to avoid sending done: true again below
-              this.end();
-              return;
-            }
-
-            // Only reached if we weren't buffering a tool call
-            logger.debug("[FC DEBUG] processChunk writing NDJSON done for Ollama (OpenAI->Ollama)");
-            const donePayload = {
-              model: this.model ?? "unknown-model",
-              created_at: new Date().toISOString(),
-              response: "",
-            } as Record<string, unknown>;
-            logger.debug("[FC DEBUG] Done signal:", JSON.stringify({ ...donePayload, done: true }));
-            this.writeOllamaDone(donePayload);
-            logger.debug("[FC DEBUG] Calling this.end()");
+            // end() flushes pending lines before the terminal frame
+            this.sseLineRemainder = "";
             this.end();
             return;
           }
@@ -376,8 +357,9 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         ],
       };
 
-      // Write the tool call in Ollama format (NDJSON or SSE wrapper)
-      this.writeOllamaChunk(ollamaToolCall);
+      // Queue text that preceded the call first
+      this.processBuffer();
+      this.enqueueWrite(() => this.writeOllamaChunk(ollamaToolCall));
       logger.debug("[STREAM PROCESSOR] FC: Sent Ollama tool_call chunk.");
 
       // Don't send done message here! Let backend's done signal propagate naturally.
@@ -407,13 +389,12 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       bufferContent,
     );
     if (bufferContent) {
-      // Use NdjsonFormatter for consistent NDJSON formatting
       const formatted = this.ndjsonFormatter.formatResponse(
         bufferContent,
         this.model ?? referenceChunk.model ?? "unknown-model",
         false
       );
-      this.writeOllamaFormattedChunk(formatted);
+      this.enqueueWrite(() => this.writeOllamaFormattedChunk(formatted));
     }
     this.resetToolCallState();
   }
@@ -449,24 +430,49 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       "[STREAM PROCESSOR] FC: Failed to handle/validate XML at end of stream, flushing as text.",
     );
     this.flushXMLBufferAsTextForOllama({ model: this.model ?? undefined });
-    // Send final done message after flushing text
-    this.res.write(
-      JSON.stringify({
-        model: this.model ?? "unknown-model",
-        created_at: new Date().toISOString(),
-        response: "",
-        done: true,
-      }) + "\n",
-    );
+    this.enqueueDone();
   }
 
-
-  private enqueueConversion(task: () => Promise<void>, piece: string): void {
+  // Every client write goes through this queue so output keeps backend order.
+  private enqueueConversion(task: () => void | Promise<void>, piece: string): void {
     this.conversionQueue = this.conversionQueue
       .then(() => task())
       .catch((error) => {
         this.handleConversionError(error, piece);
       });
+  }
+
+  private enqueueWrite(write: () => void): void {
+    this.enqueueConversion(() => {
+      if (!this.res.writableEnded) {
+        write();
+      }
+    }, "");
+  }
+
+  private enqueueSSEChunks(chunks: unknown[]): void {
+    const payload = chunks.map((c) => formatSSEChunk(c as OpenAIStreamChunk)).join("");
+    if (payload) {
+      this.enqueueWrite(() => this.res.write(payload));
+    }
+  }
+
+  private enqueueDone(): void {
+    if (this.doneSent) {
+      return;
+    }
+    this.doneSent = true;
+    this.enqueueWrite(() => {
+      if (this.targetFormat === FORMAT_OPENAI) {
+        this.res.write("data: [DONE]\n\n");
+      } else {
+        this.writeOllamaDone({
+          model: this.model ?? "unknown-model",
+          created_at: new Date().toISOString(),
+          response: "",
+        });
+      }
+    });
   }
 
   /**
@@ -551,7 +557,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.unifiedDetectionBuffer.getContent(),
       null
     );
-    this.res.write(formatSSEChunk(textChunk));
+    this.enqueueSSEChunks([textChunk]);
     this.unifiedDetectionBuffer.clear();
   }
 
@@ -577,7 +583,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         preface,
         null
       );
-      this.res.write(formatSSEChunk(textChunk));
+      this.enqueueSSEChunks([textChunk]);
     }
 
     const seq = this.openaiConverter.createToolCallStreamSequence(
@@ -591,7 +597,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.model ?? 'unknown-model'
     );
     for (const c of seq) {
-      this.res.write(formatSSEChunk(c));
+      this.enqueueSSEChunks([c]);
     }
 
     // Update state: mark sent, reset buffers, but keep any trailing remainder
@@ -698,7 +704,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             model: this.model ?? 'unknown-model',
             choices: [{ index: 0, delta: { role: 'assistant', content: preface }, finish_reason: null }]
           };
-          this.res.write(formatSSEChunk(textChunk));
+          this.enqueueSSEChunks([textChunk]);
         }
 
         const toolCallChunk = {
@@ -726,7 +732,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             finish_reason: null
           }]
         };
-        this.res.write(formatSSEChunk(toolCallChunk));
+        this.enqueueSSEChunks([toolCallChunk]);
 
         const finishChunk = {
           id: `chatcmpl-${Date.now()}`,
@@ -735,7 +741,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
           model: this.model ?? 'unknown-model',
           choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' as const }]
         };
-        this.res.write(formatSSEChunk(finishChunk));
+        this.enqueueSSEChunks([finishChunk]);
 
         this.toolCallAlreadySent = true;
       } else if (this.unifiedDetectionBuffer.hasContent()) {
@@ -745,7 +751,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
           this.unifiedDetectionBuffer.getContent(),
           null
         );
-        this.res.write(formatSSEChunk(textChunk));
+        this.enqueueSSEChunks([textChunk]);
       }
     } finally {
       this.unifiedDetectionBuffer.clear();
@@ -832,20 +838,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       // then send [DONE] after conversion completes
       if (this.targetFormat === FORMAT_OPENAI) {
         const chunkPayload = sourceJson as OpenAIResponse | OllamaStreamChunkFields;
-        // Convert and send the final chunk with finish_reason
-        this.enqueueConversion(async () => {
-          await this.convertAndSendChunk(chunkPayload);
-          // Then send [DONE] signal after the chunk is sent
-          if (!this.doneSent) {
-            this.res.write("data: [DONE]\n\n");
-            this.doneSent = true;
-            logger.debug("[STREAM PROCESSOR] FC: Sent [DONE] after backend done signal");
-          }
-        }, piece);
+        this.enqueueConversion(() => this.convertAndSendChunk(chunkPayload), piece);
+        this.enqueueDone();
         return { shouldContinue: true };
       } else {
         // Forward the 'done' message for Ollama target
-        this.writeOllamaChunk(sourceJson);
+        this.doneSent = true;
+        this.enqueueWrite(() => this.writeOllamaChunk(sourceJson));
         logger.debug("[STREAM PROCESSOR] FC: Forwarded backend done signal to Ollama client");
         return { shouldContinue: true };
       }
@@ -949,7 +948,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
               preface,
               null
             );
-            this.res.write(formatSSEChunk(textChunk));
+            this.enqueueSSEChunks([textChunk]);
           }
           const seq = this.openaiConverter.createToolCallStreamSequence(
             {
@@ -962,7 +961,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             this.model ?? 'unknown-model'
           );
           for (const c of seq) {
-            this.res.write(formatSSEChunk(c));
+            this.enqueueSSEChunks([c]);
           }
           this.toolCallAlreadySent = true;
         } else {
@@ -973,7 +972,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             model: this.model ?? 'unknown-model',
             choices: [{ index: 0, delta: { role: 'assistant', content: this.unifiedDetectionBuffer.getContent() }, finish_reason: null }]
           };
-          this.res.write(formatSSEChunk(textChunk));
+          this.enqueueSSEChunks([textChunk]);
         }
       } finally {
         this.unifiedDetectionBuffer.clear();
@@ -1014,45 +1013,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
           finish_reason: null
         }]
       };
-      // We can't await this in synchronous end(), but we can fire-and-forget 
-      // or try to write directly if we trust the converter.
-      // Better to use queue if possible, but end() is sync.
-      // However, convertAndSendChunk is async.
-      // We should try to process it.
-      // Since end() is called, we are finishing up.
-      // We'll treat this specially - synchronous best-effort or forcing async behavior?
-      // processChunk is sync-ish. 
-      // Actually, convertAndSendChunk queues it.
-      this.convertAndSendChunk(syntheticChunk).catch(err => {
-        logger.error("[STREAM PROCESSOR] Failed to flush final OpenAI->Ollama buffer:", err);
-      });
-
+      this.enqueueConversion(() => this.convertAndSendChunk(syntheticChunk), content);
       this.unifiedDetectionBufferOpenAI.clear();
     }
 
     logger.debug("[STREAM PROCESSOR] Finalizing client stream.");
-    logger.debug(`[FC DEBUG] end() called: targetFormat=${this.targetFormat}, doneSent=${this.doneSent}, mainBuffer="${this.mainBuffer.getContent().substring(0, 100)}"`);
     if (!this.res.writableEnded) {
-      // Send final termination signal based solely on targetFormat and doneSent.
-      if (!this.doneSent) {
-        if (this.targetFormat === FORMAT_OPENAI) {
-          logger.debug("[FC DEBUG] end(): Writing SSE [DONE] for OpenAI target");
-          this.res.write("data: [DONE]\n\n");
-          this.doneSent = true;
-        } else if (this.targetFormat === FORMAT_OLLAMA) {
-          logger.debug("[FC DEBUG] end(): Writing done signal for Ollama target");
-          this.writeOllamaDone({
-            model: this.model ?? "unknown-model",
-            created_at: new Date().toISOString(),
-            response: "",
-          });
-        }
-      } else {
-        logger.debug("[FC DEBUG] end(): Skipping final signal (already sent)");
-      }
-
-      // Wait for any pending conversions (including final flushes) to complete
-      // This ensures that async conversions triggered in end() are sent before closing
+      this.enqueueDone();
       void this.conversionQueue.finally(() => {
         if (!this.res.writableEnded) {
           this.res.end();
