@@ -26,7 +26,7 @@ import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./
 import { escapeRegExp } from "./utils/escapeRegExp.js";
 import { parseJSONToolCall } from "./utils/jsonFallback.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
-import { parseStartTag } from "./utils/xmlParsing.js";
+import { parseStartTag, readUntil } from "./utils/xmlParsing.js";
 
 import type {
   ExtractedToolCall,
@@ -193,6 +193,51 @@ export const extractToolCallFromWrapper = (
   return extractToolCall(unwrapped, knownToolNames);
 };
 
+/**
+ * Top-level elements of the wrapper content that name a known tool.
+ * Descendants, comments and CDATA are skipped.
+ */
+const findTopLevelToolElements = (inner: string, knownToolNames: string[]): string[] => {
+  const known = normalizeKnownToolNames(knownToolNames);
+  const snippets: string[] = [];
+  let pointer = 0;
+  while (pointer < inner.length) {
+    const lt = inner.indexOf('<', pointer);
+    if (lt < 0) {
+      break;
+    }
+    if (inner.startsWith('<!--', lt)) {
+      pointer = readUntil(inner, lt + 4, '-->');
+      continue;
+    }
+    if (inner.startsWith('<![CDATA[', lt)) {
+      pointer = readUntil(inner, lt + 9, ']]>');
+      continue;
+    }
+    if (inner.startsWith('<?', lt)) {
+      pointer = readUntil(inner, lt + 2, '?>');
+      continue;
+    }
+    const startTag = parseStartTag(inner, lt);
+    if (!startTag) {
+      pointer = lt + 1;
+      continue;
+    }
+    const isKnown = known.has(startTag.local.toLowerCase());
+    const region = findBalancedElement(inner, startTag.local, lt)
+      ?? (isKnown ? synthesizeRegionForUnbalancedElement(inner, startTag) : null);
+    if (!region) {
+      pointer = startTag.end;
+      continue;
+    }
+    if (isKnown) {
+      snippets.push(inner.slice(region.start, region.end));
+    }
+    pointer = Math.max(region.end, startTag.end);
+  }
+  return snippets;
+};
+
 export const extractToolCallsFromWrapper = (
   text: string | null | undefined,
   knownToolNames: string[] = [],
@@ -206,21 +251,9 @@ export const extractToolCallsFromWrapper = (
     return [];
   }
 
-  const segments: Array<{ snippet: string; index: number }> = [];
-  for (const toolName of knownToolNames) {
-    const pattern = new RegExp(`<\\s*(?:[A-Za-z0-9_.:-]+:)?${escapeRegExp(toolName)}\\b[\\s\\S]*?<\\/${escapeRegExp(toolName)}>`, 'gi');
-    for (const match of unwrapped.matchAll(pattern)) {
-      if (match[0]) {
-        segments.push({ snippet: match[0], index: match.index ?? 0 });
-      }
-    }
-  }
-
-  segments.sort((a, b) => a.index - b.index);
-
   const results: ExtractedToolCall[] = [];
-  for (const segment of segments) {
-    const toolCall = extractToolCall(segment.snippet, knownToolNames);
+  for (const snippet of findTopLevelToolElements(unwrapped, knownToolNames)) {
+    const toolCall = extractToolCall(snippet, knownToolNames);
     if (toolCall) {
       results.push(toolCall);
     }
@@ -240,20 +273,26 @@ export const extractToolCallsFromWrapper = (
  * @param content - Current accumulated content
  * @param knownToolNames - List of known tool names
  * @param previousState - State from previous extraction attempt
- * @returns Extraction result with either complete tool call or partial state
+ * @param options.final - The stream has ended; accept a wrapper that was never closed
+ * @returns Extraction result with either complete tool calls or partial state
  */
 export const attemptPartialToolCallExtraction = (
   content: string,
   knownToolNames: string[] = [],
   previousState: PartialToolCallState | null = null,
+  options: { final?: boolean } = {},
 ): PartialExtractionResult => {
-  // Create a composed extractor that tries strict XML first, then JSON fallback
-  // This ensures streaming detection (which detects both) can extract both
-  const composedExtractor = (text: string, tools: string[]) => {
-    return extractToolCall(text, tools) ?? parseJSONToolCall(text, tools);
-  };
+  // Strict XML first, then JSON fallback, matching what streaming detection accepts
+  const extractOne = (text: string, tools: string[]): ExtractedToolCall | null =>
+    extractToolCall(text, tools) ?? parseJSONToolCall(text, tools);
 
-  return attemptPartialExtraction(content, knownToolNames, previousState, composedExtractor);
+  return attemptPartialExtraction(
+    content,
+    knownToolNames,
+    previousState,
+    { extractOne, extractWrapped: extractToolCallsFromWrapper },
+    options.final ?? false,
+  );
 };
 
 // Re-export wrapper detection utilities

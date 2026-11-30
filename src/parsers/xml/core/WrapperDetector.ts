@@ -28,16 +28,69 @@ export const hasToolCallWrapper = (text: string | null | undefined): boolean => 
   return text.includes(WRAPPER_START);
 };
 
+const THINK_BLOCK = /◁think▷[\s\S]*?◁\/think▷|<thinking>[\s\S]*?<\/thinking>|<think>[\s\S]*?<\/think>|\[thinking\][\s\S]*?\[\/thinking\]/gi;
+const THINK_OPENER = /◁think▷|<thinking>|<think>|\[thinking\]/i;
+export const THINK_OPENERS = ["◁think▷", "<thinking>", "<think>", "[thinking]"] as const;
+
+const findThinkOpener = (text: string, from: number, to: number): number => {
+  const match = THINK_OPENER.exec(text.slice(from, to));
+  return match ? from + match.index : -1;
+};
+
+const scanThinking = (text: string): { ranges: Array<[number, number]>; openStart: number } => {
+  const ranges: Array<[number, number]> = [];
+  let gapStart = 0;
+  for (const match of text.matchAll(THINK_BLOCK)) {
+    const start = match.index ?? 0;
+    const open = findThinkOpener(text, gapStart, start);
+    if (open >= 0) {
+      ranges.push([open, text.length]);
+      return { ranges, openStart: open };
+    }
+    ranges.push([start, start + match[0].length]);
+    gapStart = start + match[0].length;
+  }
+  const open = findThinkOpener(text, gapStart, text.length);
+  if (open >= 0) {
+    ranges.push([open, text.length]);
+  }
+  return { ranges, openStart: open };
+};
+
 /**
- * Remove thinking tags from content
- * LLMs sometimes wrap tool calls in thinking/reasoning tags
+ * Ranges of thinking blocks; a block that is never closed runs to the end of the text.
+ */
+export const findThinkingRanges = (text: string): Array<[number, number]> => scanThinking(text).ranges;
+
+/**
+ * Start of a thinking block that is still open, or -1
+ */
+export const findOpenThinkStart = (text: string): number => scanThinking(text).openStart;
+
+/**
+ * Remove thinking blocks, including one that is still open
  */
 export const removeThinkingTags = (text: string): string => {
-  return text
-    .replace(/◁think▷[\s\S]*?◁\/think▷/g, '')
-    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
-    .replace(/\[thinking\][\s\S]*?\[\/thinking\]/gi, '');
+  let out = "";
+  let pos = 0;
+  for (const [start, end] of findThinkingRanges(text)) {
+    out += text.slice(pos, start);
+    pos = end;
+  }
+  return out + text.slice(pos);
+};
+
+/**
+ * Blank out thinking blocks, keeping offsets intact
+ */
+export const maskThinkingTags = (text: string): string => {
+  let out = "";
+  let pos = 0;
+  for (const [start, end] of findThinkingRanges(text)) {
+    out += text.slice(pos, start) + " ".repeat(end - start);
+    pos = end;
+  }
+  return out + text.slice(pos);
 };
 
 /**

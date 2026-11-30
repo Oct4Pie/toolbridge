@@ -107,11 +107,11 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
    * @private
    */
   private generateToolCallResult(
-    extraction: { toolCall: { name: string; arguments: unknown }; content?: string },
+    extraction: { toolCall: { name: string; arguments: unknown }; content?: string; startIndex?: number },
     bufferContent: string
   ): ToolExtractionResult {
     const xmlContent = extraction.content ?? "";
-    const idx = bufferContent.indexOf(xmlContent);
+    const idx = extraction.startIndex ?? bufferContent.indexOf(xmlContent);
     const preface = idx > 0 ? bufferContent.substring(0, idx) : "";
 
     const toolCallChunks = this.openaiConverter.createToolCallStreamSequence(
@@ -158,7 +158,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     );
 
     if (extraction.complete && extraction.toolCall) {
-      return this.generateToolCallResult(extraction as { toolCall: { name: string; arguments: unknown }; content?: string }, this.state.unifiedBuffer);
+      return this.generateToolCallResult(extraction as { toolCall: { name: string; arguments: unknown }; content?: string; startIndex?: number }, this.state.unifiedBuffer);
     }
 
     // Update partial state
@@ -214,7 +214,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
 
     if (extraction.complete && extraction.toolCall) {
       const result = this.generateToolCallResult(
-        extraction as { toolCall: { name: string; arguments: unknown }; content?: string },
+        extraction as { toolCall: { name: string; arguments: unknown }; content?: string; startIndex?: number },
         this.state.unifiedBuffer
       );
       // Clear remainder since this is final

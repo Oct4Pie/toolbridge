@@ -133,11 +133,18 @@ export interface PartialToolCallState {
   mightBeToolCall: boolean;
   buffer: string;
   identifiedToolName: string | null;
+  // Open think block from already-flushed text, prepended to the next buffer
+  thinkCarry?: string;
 }
 
 export interface PartialExtractionResult {
   complete: boolean;
   toolCall?: ExtractedToolCall;
+  // Every call in the matched span (several for a wrapper)
+  toolCalls?: ExtractedToolCall[];
+  // The matched XML span
   content?: string;
+  // Offset of `content` in the text passed in
+  startIndex?: number;
   partialState?: PartialToolCallState;
 }

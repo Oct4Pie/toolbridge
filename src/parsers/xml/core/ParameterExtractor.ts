@@ -73,6 +73,9 @@ export const buildArgumentsFromXml = (
     } else if (shouldPreserveForThink) {
       // Special handling for think tool - preserve points/thoughts as raw XML
       paramValue = match[2];
+    } else if (typeof paramValue === 'string' && paramValue.includes('<![CDATA[')) {
+      // CDATA is literal text, never nested parameters
+      paramValue = decodeCdataAndEntities(paramValue);
     } else if (typeof paramValue === 'string' && paramValue.includes('<') && paramValue.includes('>')) {
       // Try to extract as nested XML object
       const nestedObj = extractNestedObject(paramValue);

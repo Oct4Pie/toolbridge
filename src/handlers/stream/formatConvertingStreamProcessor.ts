@@ -245,7 +245,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
               if (extraction.complete && extraction.toolCall) {
                 const xmlContent = extraction.content ?? "";
                 const bufferContent = this.unifiedDetectionBufferOpenAI.getContent();
-                const idx = bufferContent.indexOf(xmlContent);
+                const idx = extraction.startIndex ?? bufferContent.indexOf(xmlContent);
                 const before = idx > 0 ? bufferContent.substring(0, idx) : "";
                 if (before) {
                   const beforeChunk = {
@@ -565,14 +565,14 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
    * Handle detected complete tool call for Ollama → OpenAI conversion
    * Flushes preface text, sends tool call sequence, updates state
    */
-  private sendCompleteToolCallToOpenAI(extraction: { complete: boolean; toolCall?: any; content?: string }): void {
+  private sendCompleteToolCallToOpenAI(extraction: { complete: boolean; toolCall?: any; content?: string; startIndex?: number }): void {
     if (!extraction.complete || !extraction.toolCall) {
       return;
     }
 
     const xmlContent = extraction.content ?? "";
     const detectionBufferContent = this.unifiedDetectionBuffer.getContent();
-    const idx = detectionBufferContent.indexOf(xmlContent);
+    const idx = extraction.startIndex ?? detectionBufferContent.indexOf(xmlContent);
 
     // Flush any preface text before the wrapper
     const preface = idx > 0 ? detectionBufferContent.substring(0, idx) : "";
@@ -694,7 +694,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       if (finalExtraction.complete && finalExtraction.toolCall) {
         const xmlContent = finalExtraction.content ?? "";
         const detectionContent = this.unifiedDetectionBuffer.getContent();
-        const idx = detectionContent.indexOf(xmlContent);
+        const idx = finalExtraction.startIndex ?? detectionContent.indexOf(xmlContent);
         const preface = idx > 0 ? detectionContent.substring(0, idx) : "";
         if (preface) {
           const textChunk = {
@@ -939,7 +939,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         if (finalExtraction.complete && finalExtraction.toolCall) {
           const xmlContent = finalExtraction.content ?? "";
           const detectionContent = this.unifiedDetectionBuffer.getContent();
-          const idx = detectionContent.indexOf(xmlContent);
+          const idx = finalExtraction.startIndex ?? detectionContent.indexOf(xmlContent);
           const preface = idx > 0 ? detectionContent.substring(0, idx) : "";
           if (preface) {
             const textChunk = this.openaiConverter.createStreamChunk(
