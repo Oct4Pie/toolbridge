@@ -13,6 +13,7 @@ import {
   PROXY_PORT,
   SERVING_MODE,
   OLLAMA_EFFECTIVE_BACKEND_URL,
+  TOOLBRIDGE_API_KEYS,
   IS_OLLAMA_MODE,
   validateConfig,
 } from "./config.js";
@@ -25,6 +26,7 @@ import ollamaVersionHandler from "./handlers/ollamaVersionHandler.js";
 import openaiModelInfoHandler from "./handlers/openaiModelInfoHandler.js";
 import openaiModelsHandler from "./handlers/openaiModelsHandler.js";
 import { logger } from "./logging/index.js";
+import { createClientAuth } from "./server/clientAuth.js";
 import genericProxy from "./server/genericProxy.js";
 import ollamaProxy from "./server/ollamaProxy.js";
 import { modelService } from "./services/index.js";
@@ -37,6 +39,17 @@ validateConfig();
 
 const app = express();
 
+app.disable("x-powered-by");
+
+app.use(createClientAuth(TOOLBRIDGE_API_KEYS));
+
+app.get("/healthz", (_req: Request, res: Response) => {
+  res.status(200).json({ status: "ok", uptime_s: Math.round(process.uptime()) });
+});
+
+app.get("/readyz", (_req: Request, res: Response) => {
+  res.status(200).json({ status: "ready" });
+});
 app.get("/", (_req: Request, res: Response) => {
   res.json({
     message: "OpenAI Tool Proxy Server is running.",

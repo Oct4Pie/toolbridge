@@ -1,6 +1,7 @@
 import {
   BACKEND_LLM_API_KEY,
   HTTP_REFERER,
+  OLLAMA_API_KEY,
   PLACEHOLDER_API_KEY,
   X_TITLE,
 } from "../../config.js";
@@ -115,4 +116,12 @@ export function redactHeaders(
     redacted[name] = scheme ? `${scheme} [REDACTED]` : "[REDACTED]";
   }
   return redacted;
+}
+
+/** Client Authorization header, falling back to OLLAMA_API_KEY. */
+export function resolveOllamaAuthHeader(clientHeader: string | undefined): string | undefined {
+  if (clientHeader) {
+    return clientHeader;
+  }
+  return OLLAMA_API_KEY ? `Bearer ${OLLAMA_API_KEY}` : undefined;
 }

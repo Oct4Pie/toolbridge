@@ -261,6 +261,7 @@ export const PLACEHOLDER_API_KEY = config.validation.placeholders.apiKey;
 export const SERVING_MODE = config.server.servingMode.toLowerCase() as "openai" | "ollama";
 export const PROXY_PORT = Number(getEnv("PROXY_PORT") ?? config.server.defaultPort);
 export const PROXY_HOST = config.server.defaultHost;
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
 
 // BACKEND CONFIGURATION - Where ToolBridge connects (SSOT: config.json)
 // BACKEND_MODE MUST be explicitly set in config.json - auto-detection is NOT supported
@@ -310,8 +311,14 @@ const ENV_BACKEND_LLM_API_KEY = coalesceEnv(
   "OPENAI_API_KEY",
   "OpenAI Backend_API_KEY",
 ) ?? "";
-const OLLAMA_API_KEY = getEnv("OLLAMA_API_KEY") ?? "";
+export const OLLAMA_API_KEY = getEnv("OLLAMA_API_KEY") ?? "";
 export const BACKEND_LLM_API_KEY = IS_OLLAMA_MODE ? OLLAMA_API_KEY : ENV_BACKEND_LLM_API_KEY;
+
+// Client API keys (comma-separated). Empty disables client auth.
+export const TOOLBRIDGE_API_KEYS: string[] = (getEnv("TOOLBRIDGE_API_KEYS") ?? "")
+  .split(",")
+  .map((key) => key.trim())
+  .filter((key) => key.length > 0);
 
 // ============================================================================
 // TOOL CONFIGURATION (from config.json)
@@ -392,6 +399,22 @@ export function validateConfig(): void {
     errors.push("PROXY_PORT must be a valid port number between 1 and 65535");
   }
 
+  if (TOOLBRIDGE_API_KEYS.some((key) => key.length < 16)) {
+    errors.push("TOOLBRIDGE_API_KEYS entries must be at least 16 characters");
+  }
+
+  if (
+    TOOLBRIDGE_API_KEYS.length === 0
+    && !LOOPBACK_HOSTS.includes(PROXY_HOST)
+    && process.env["NODE_ENV"] === "production"
+    && getEnv("TOOLBRIDGE_ALLOW_UNAUTHENTICATED")?.toLowerCase() !== "true"
+  ) {
+    errors.push(
+      `TOOLBRIDGE_API_KEYS is required in production when listening on ${PROXY_HOST}. ` +
+      "Set it, bind to 127.0.0.1, or set TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true if an upstream gateway authenticates clients.",
+    );
+  }
+
   if (errors.length > 0) {
     const errorMessage = `Configuration validation failed:\n${errors.map((error) => `- ${error}`).join("\n")}`;
     logger.error(errorMessage);
@@ -405,4 +428,8 @@ export function validateConfig(): void {
   logger.info(`  Backend URL: ${BACKEND_LLM_BASE_URL}`);
   logger.info(`  Proxy: ${PROXY_HOST}:${PROXY_PORT}`);
   logger.info(`  Tool Configuration: Pass Tools=${PASS_TOOLS}, Reinjection=${ENABLE_TOOL_REINJECTION}`);
+  logger.info(`  Client Auth: ${TOOLBRIDGE_API_KEYS.length > 0 ? `ENABLED (${TOOLBRIDGE_API_KEYS.length} key(s))` : "DISABLED"}`);
+  if (TOOLBRIDGE_API_KEYS.length === 0 && !LOOPBACK_HOSTS.includes(PROXY_HOST)) {
+    logger.warn(`  WARNING: listening on ${PROXY_HOST} without TOOLBRIDGE_API_KEYS. Anyone who can reach this port can use the backend API key.`);
+  }
 }

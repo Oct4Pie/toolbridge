@@ -11,7 +11,7 @@ import { createProxyMiddleware } from "http-proxy-middleware";
 
 import { OLLAMA_EFFECTIVE_BACKEND_URL } from "../config.js";
 import { logger } from "../logging/index.js";
-import { redactHeaders } from "../utils/http/index.js";
+import { redactHeaders, resolveOllamaAuthHeader } from "../utils/http/index.js";
 import { logRequestDetails } from "../utils/http/proxyLogging.js";
 import {
   buildProxyRequestInfo,
@@ -52,10 +52,9 @@ const ollamaProxyOptions = {
         undefined, // Body forwarded raw by proxy
       );
 
-      // Forward authorization header if present
-      const clientAuthHeader = expressReq.headers["authorization"];
-      if (clientAuthHeader !== undefined) {
-        proxyReq.setHeader("authorization", clientAuthHeader);
+      const backendAuth = resolveOllamaAuthHeader(expressReq.headers["authorization"]);
+      if (backendAuth !== undefined) {
+        proxyReq.setHeader("authorization", backendAuth);
       }
 
       // Set content-type for POST requests

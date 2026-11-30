@@ -20,6 +20,7 @@ import { modelService } from '../services/index.js';
 import { modelConverter } from '../translation/converters/modelConverter.js';
 import { sendHTTPError, sendValidationError } from '../utils/http/errorResponseHandler.js';
 import { extractAuthHeader, sendSuccessJSON } from '../utils/http/handlerUtils.js';
+import { resolveOllamaAuthHeader } from '../utils/http/index.js';
 
 import type { OllamaModel } from '../translation/types/models.js';
 import type { ShowResponse } from '../types/generated/ollama/show.js';
@@ -114,11 +115,12 @@ When calling tools, use this XML format:
       // Backend is Ollama → Fetch from backend
       const backendUrl = configService.getOllamaBackendUrl();
 
+      const backendAuth = resolveOllamaAuthHeader(authHeader);
       const backendResponse = await axios.post<ShowResponse>(
         `${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
         { name: modelName },
         {
-          headers: authHeader ? { 'Authorization': authHeader } : {},
+          headers: backendAuth ? { 'Authorization': backendAuth } : {},
           timeout: 30000,
         }
       );

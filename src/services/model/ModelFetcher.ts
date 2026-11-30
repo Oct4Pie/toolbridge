@@ -10,6 +10,7 @@ import axios from 'axios';
 import { OLLAMA_ENDPOINTS } from '../../constants/endpoints.js';
 import { logger } from '../../logging/index.js';
 import { modelConverter } from '../../translation/converters/modelConverter.js';
+import { resolveOllamaAuthHeader } from '../../utils/http/index.js';
 import { joinOpenAIApiPath } from '../../utils/url/index.js';
 import { configService } from '../configService.js';
 
@@ -19,6 +20,11 @@ import type {
   OllamaModelInfo,
   UniversalModel,
 } from '../../translation/types/models.js';
+
+function ollamaAuthHeaders(clientHeader?: string): Record<string, string> {
+  const auth = resolveOllamaAuthHeader(clientHeader);
+  return auth ? { Authorization: auth } : {};
+}
 
 export class ModelFetcher {
   /**
@@ -76,7 +82,7 @@ export class ModelFetcher {
       const response = await axios.get<OllamaModelsResponse>(
         `${backendUrl}${OLLAMA_ENDPOINTS.TAGS}`,
         {
-          headers: authHeader ? { 'Authorization': authHeader } : {},
+          headers: ollamaAuthHeaders(authHeader),
           timeout: 30000,
         }
       );
@@ -111,7 +117,7 @@ export class ModelFetcher {
         `${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
         { name: modelName },
         {
-          headers: authHeader ? { 'Authorization': authHeader } : {},
+          headers: ollamaAuthHeaders(authHeader),
           timeout: 30000,
         }
       );
