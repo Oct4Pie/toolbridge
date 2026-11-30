@@ -38,6 +38,16 @@ jobs:
         with:
           context: .
           push: false
+          load: true
           tags: toolbridge:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Smoke test
+        run: |
+          docker run -d --name tb -p 3200:3200 -e PROXY_PORT=3200 \
+            -e BACKEND_LLM_API_KEY=test -e TOOLBRIDGE_API_KEYS=ci-smoke-test-key-0123456789 toolbridge:ci
+          for i in $(seq 1 20); do curl -fs localhost:3200/healthz && break; sleep 1; done
+          curl -fs localhost:3200/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3200/v1/models)" = 401
+          test "$(docker inspect -f '{{.State.Health.Status}}' tb)" != unhealthy
+          docker rm -f tb

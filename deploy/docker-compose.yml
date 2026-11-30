@@ -11,6 +11,7 @@ services:
     env_file: .env
     environment:
       DEBUG_MODE: ${DEBUG_MODE:-false}
+      PROXY_PORT: ${PROXY_PORT:-3100}
 
     read_only: true
     tmpfs:
@@ -43,7 +44,7 @@ services:
       - traefik.http.routers.toolbridge-http.middlewares=toolbridge-https-redirect
       - traefik.http.middlewares.toolbridge-https-redirect.redirectscheme.scheme=https
       - traefik.http.middlewares.toolbridge-https-redirect.redirectscheme.permanent=true
-      - traefik.http.services.toolbridge.loadbalancer.server.port=3100
+      - traefik.http.services.toolbridge.loadbalancer.server.port=${PROXY_PORT:-3100}
 
 networks:
   traefik:
