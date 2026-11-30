@@ -1,5 +1,7 @@
 import { logger } from '../../logging/index.js';
 
+import { describeError } from './errorResponseHandler.js';
+
 import type { Response } from 'express';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { Readable } from 'stream';
@@ -54,12 +56,12 @@ export async function pipeSSE(up: SSEUpstreamResponse, res: Response): Promise<v
     });
 
     up.body.on('error', (error) => {
-      logger.error('Error in SSE stream:', error);
+      logger.error(`Error in SSE stream: ${describeError(error)}`);
       res.end();
     });
 
   } catch (error) {
-    logger.error('Error piping SSE stream:', error);
+    logger.error(`Error piping SSE stream: ${describeError(error)}`);
     res.end();
   }
 }

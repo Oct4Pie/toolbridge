@@ -5,6 +5,7 @@ import express, { type Request, type Response } from "express";
 
 import { logger } from "../logging/index.js";
 import { translationService } from "../services/translationService.js";
+import { describeError } from "../utils/http/errorResponseHandler.js";
 
 import type { LLMProvider } from "../translation/types/index.js";
 import type { OpenAITool } from "../types/index.js";
@@ -117,7 +118,7 @@ app.post("/translate", async (req: Request<{}, unknown, TranslateRequestBody>, r
     res.json({ success: true, data: translated });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown translation error";
-    logger.error("[translation-demo] Request translation failed", error);
+    logger.error(`[translation-demo] Request translation failed: ${describeError(error)}`);
     res.status(500).json({ success: false, error: message });
   }
 });
@@ -142,14 +143,14 @@ app.post(
       res.json({ success: true, data: translated });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown translation error";
-      logger.error("[translation-demo] Response translation failed", error);
+      logger.error(`[translation-demo] Response translation failed: ${describeError(error)}`);
       res.status(500).json({ success: false, error: message });
     }
   },
 );
 
 app.use((error: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
-  logger.error("[translation-demo] Unhandled error", error);
+  logger.error(`[translation-demo] Unhandled error: ${describeError(error)}`);
   res.status(500).json({ success: false, error: "Internal server error" });
 });
 

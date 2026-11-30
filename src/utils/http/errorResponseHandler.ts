@@ -8,6 +8,8 @@
  * - All error response formatting lives here
  */
 
+import axios from "axios";
+
 import type { BackendError } from "../../types/toolbridge.js";
 import type { Response } from "express";
 
@@ -164,19 +166,40 @@ export function extractErrorMessage(error: unknown): string {
  * BackendError logging
  */
 export function logBackendError(context: string, error: BackendError): void {
-  logger.error(`\n--- ${context} ---`);
-  logger.error('Error Message:', error.message);
+  const status = error.response?.status ?? error.status;
+  logger.error(`[${context}] ${error.message}${status ? ` (status ${status})` : ""}`);
+}
 
-  if (error.stack) {
-    logger.error('Stack Trace:', error.stack);
-  }
+const MAX_UPSTREAM_MESSAGE_LENGTH = 300;
 
-  if (error.response) {
-    logger.error('Backend Response Status:', error.response.status);
-    logger.error('Backend Response Data:', error.response.data);
-  } else if (error.request) {
-    logger.error('Backend Request Data:', error.request);
+/** Short error message from an upstream error body, safe to log and return to clients. */
+export function upstreamErrorMessage(body: string): string {
+  let message = body;
+  try {
+    message = extractErrorMessage(JSON.parse(body));
+  } catch {
+    // not JSON
   }
+  message = message.replace(/\s+/g, " ").trim();
+  if (!message) {
+    return "no error message";
+  }
+  return message.length > MAX_UPSTREAM_MESSAGE_LENGTH ? `${message.slice(0, MAX_UPSTREAM_MESSAGE_LENGTH)}...` : message;
+}
+
+/** One-line description of an error without request config or headers. */
+export function describeError(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const method = error.config?.method?.toUpperCase() ?? "";
+    const target = error.config?.url ?? "";
+    const status = error.response?.status;
+    return [error.code, method, target, status, error.message].filter(Boolean).join(" ");
+  }
+  if (error instanceof Error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code ? `${code} ${error.message}` : error.message;
+  }
+  return extractErrorMessage(error);
 }
 
 /**
@@ -188,7 +211,7 @@ export function logBackendError(context: string, error: BackendError): void {
  * @param context - Error context for logging (e.g., "OPENAI MODELS")
  */
 export function sendHTTPError(res: Response, error: unknown, context: string): void {
-  logger.error(`[${context}] Error:`, error);
+  logger.error(`[${context}] Error: ${describeError(error)}`);
 
   const errorMessage = extractErrorMessage(error);
   const httpError = detectHTTPError(errorMessage);

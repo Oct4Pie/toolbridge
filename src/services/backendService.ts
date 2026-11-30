@@ -6,7 +6,8 @@ import { config } from "../config.js";
 import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from "../constants/endpoints.js";
 import { FORMAT_OLLAMA } from "../handlers/formatDetector.js";
 import { logger } from "../logging/index.js";
-import { buildBackendHeaders, redactHeaders, streamToString } from "../utils/http/index.js";
+import { upstreamErrorMessage } from "../utils/http/errorResponseHandler.js";
+import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
 
 import { configService } from "./configService.js";
 
@@ -110,66 +111,35 @@ class BackendServiceImpl implements BackendService {
     clientFormat: RequestFormat,
     url: string,
   ): Promise<BackendError> {
-    let errorMessage = `Backend ${clientFormat.toUpperCase()} request to ${url} failed.`;
+    let errorMessage = `Backend ${clientFormat.toUpperCase()} request failed.`;
     let errorStatus = 500;
 
     if (error.response) {
       errorStatus = error.response.status;
-      const rawContentType: unknown = error.response.headers["content-type"];
-      const contentType = typeof rawContentType === "string" ? rawContentType : undefined;
-      let errorBody = "[Could not read error body]";
-
-      if (contentType?.includes("stream") &&
-        error.response.data &&
-        typeof error.response.data === 'object' &&
-        'readable' in error.response.data) {
-        try {
-          errorBody = await streamToString(error.response.data as Readable);
-          errorMessage += ` Status ${errorStatus}. Stream Error Body: ${errorBody}`;
-        } catch (streamError: unknown) {
-          const streamErrorMessage = streamError instanceof Error ? streamError.message : 'Unknown stream error';
-          errorMessage += ` Status ${errorStatus}. Failed to read error stream: ${streamErrorMessage}`;
+      let errorBody = "";
+      try {
+        const data: unknown = error.response.data;
+        if (data && typeof data === "object" && "readable" in data) {
+          errorBody = await streamToString(data as Readable);
+        } else {
+          errorBody = typeof data === "string" ? data : JSON.stringify(data);
         }
-      } else if (contentType?.includes("json")) {
-        try {
-          errorBody = JSON.stringify(error.response.data);
-          errorMessage += ` Status ${errorStatus}. Error Body: ${errorBody}`;
-        } catch {
-          // If stringify fails, try to extract useful info from the object
-          try {
-            errorBody = JSON.stringify(error.response.data, null, 2);
-          } catch {
-            errorBody = String(error.response.data);
-          }
-          errorMessage += ` Status ${errorStatus}. Error Body: ${errorBody}`;
-        }
-      } else {
-        errorBody = typeof error.response.data === "string"
-          ? error.response.data
-          : JSON.stringify(error.response.data, null, 2);
-        errorMessage += ` Status ${errorStatus}. Error Body: ${errorBody}`;
+      } catch (readError: unknown) {
+        errorBody = `[unreadable error body: ${readError instanceof Error ? readError.message : String(readError)}]`;
       }
-
-      logger.error(`[BACKEND ERROR] Response Status: ${errorStatus}`);
-      logger.error(
-        `[BACKEND ERROR] Response Headers:`,
-        JSON.stringify(redactHeaders(error.response.headers as Record<string, string>), null, 2),
-      );
-      logger.error(`[BACKEND ERROR] Response Body:`, errorBody);
+      const upstreamMessage = upstreamErrorMessage(errorBody);
+      errorMessage += ` Status ${errorStatus}: ${upstreamMessage}`;
+      logger.error(`[BACKEND ERROR] ${url} returned ${errorStatus}: ${upstreamMessage}`);
+      logger.debug("[BACKEND ERROR] Response body:", errorBody);
     } else if (error.request) {
-      errorMessage += ` No response received from server. This could indicate a network issue, timeout, or incorrect URL/port.`;
+      errorMessage += " No response received from the backend.";
       errorStatus = 504;
-      logger.error(
-        `[BACKEND ERROR] No response received for request to ${url}. Error Code: ${error.code ?? "N/A"}`,
-      );
+      logger.error(`[BACKEND ERROR] No response from ${url}: ${error.code ?? error.message}`);
     } else {
       errorMessage += ` Request setup failed: ${error.message}`;
-      logger.error(
-        `[BACKEND ERROR] Request setup failed for ${url}: ${error.message}`,
-      );
+      logger.error(`[BACKEND ERROR] Request setup failed for ${url}: ${error.message}`);
     }
 
-    logger.error(`[ERROR] ${errorMessage}`);
 
     const backendError = new Error(errorMessage) as BackendError;
     backendError.status = errorStatus;

@@ -1,5 +1,6 @@
 
 import { logger } from "../logging/index.js";
+import { describeError } from "../utils/http/errorResponseHandler.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 import { FormatConvertingStreamProcessor } from "./stream/formatConvertingStreamProcessor.js";
@@ -174,7 +175,7 @@ streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
     });
 
     sourceStream.on("error", (error: Error) => {
-      logger.error("[STREAM] Backend stream error:", error);
+      logger.error(`[STREAM] Backend stream error: ${describeError(error)}`);
       this.closeStreamWithError(`Stream error from backend: ${error.message}`);
     });
   };

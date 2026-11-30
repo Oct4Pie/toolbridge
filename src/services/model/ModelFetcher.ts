@@ -10,6 +10,7 @@ import axios from 'axios';
 import { OLLAMA_ENDPOINTS } from '../../constants/endpoints.js';
 import { logger } from '../../logging/index.js';
 import { modelConverter } from '../../translation/converters/modelConverter.js';
+import { describeError } from '../../utils/http/errorResponseHandler.js';
 import { resolveOllamaAuthHeader } from '../../utils/http/index.js';
 import { joinOpenAIApiPath } from '../../utils/url/index.js';
 import { configService } from '../configService.js';
@@ -65,7 +66,7 @@ export class ModelFetcher {
       logger.error(`[ModelFetcher] Failed to fetch OpenAI models from ${modelsUrl}`);
       logger.error(`[ModelFetcher] Status: ${axiosError.response?.status ?? 'N/A'}`);
       logger.error(`[ModelFetcher] Error: ${axiosError.message ?? 'Unknown'}`);
-      logger.error(`[ModelFetcher] Response data: ${JSON.stringify(axiosError.response?.data ?? {})}`);
+      logger.debug(`[ModelFetcher] Response data: ${JSON.stringify(axiosError.response?.data ?? {})}`);
       throw new Error(`Failed to fetch models from OpenAI backend: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
@@ -99,7 +100,7 @@ export class ModelFetcher {
       // Convert all Ollama models to universal format
       return responseData.models.map(model => modelConverter.fromOllama(model));
     } catch (error) {
-      logger.error(`[ModelFetcher] Failed to fetch Ollama models:`, error);
+      logger.error(`[ModelFetcher] Failed to fetch Ollama models: ${describeError(error)}`);
       throw new Error(`Failed to fetch models from Ollama backend: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
@@ -125,7 +126,7 @@ export class ModelFetcher {
       logger.debug(`[ModelFetcher] Fetched info for model: ${modelName}`);
       return response.data;
     } catch (error) {
-      logger.error(`[ModelFetcher] Failed to fetch Ollama model info:`, error);
+      logger.error(`[ModelFetcher] Failed to fetch Ollama model info: ${describeError(error)}`);
       throw new Error(`Failed to fetch model info from Ollama backend: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }

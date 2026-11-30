@@ -2,6 +2,7 @@ import { createProxyMiddleware } from "http-proxy-middleware";
 
 import { BACKEND_LLM_BASE_URL } from "../config.js";
 import { logger } from "../logging/index.js";
+import { describeError } from "../utils/http/errorResponseHandler.js";
 import { buildBackendHeaders, redactHeaders } from "../utils/http/index.js";
 import { logRequestDetails } from "../utils/http/proxyLogging.js";
 import {
@@ -79,7 +80,7 @@ const proxyOptions = {
     },
 
     error: (err: Error & { code?: string }, _req: IncomingMessage, res: ServerResponse): void => {
-      logger.error("Proxy error:", err);
+      logger.error(`[PROXY] Error: ${describeError(err)}`);
 
       if (!res.headersSent) {
         if (err.code === "ECONNREFUSED") {

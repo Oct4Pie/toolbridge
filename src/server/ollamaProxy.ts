@@ -11,6 +11,7 @@ import { createProxyMiddleware } from "http-proxy-middleware";
 
 import { OLLAMA_EFFECTIVE_BACKEND_URL } from "../config.js";
 import { logger } from "../logging/index.js";
+import { describeError } from "../utils/http/errorResponseHandler.js";
 import { redactHeaders, resolveOllamaAuthHeader } from "../utils/http/index.js";
 import { logRequestDetails } from "../utils/http/proxyLogging.js";
 import {
@@ -90,7 +91,7 @@ const ollamaProxyOptions = {
 
     error: (err: Error & { code?: string }, req: IncomingMessage, res: ServerResponse): void => {
       const expressReq = req as Request;
-      logger.error(`[OLLAMA PROXY] Error proxying ${expressReq.originalUrl}:`, err);
+      logger.error(`[OLLAMA PROXY] Error proxying ${expressReq.originalUrl}: ${describeError(err)}`);
 
       if (!res.headersSent) {
         if (err.code === "ECONNREFUSED") {
