@@ -55,6 +55,11 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     if (data === "[DONE]") {
       logger.debug(`[${this.processorName}] Received [DONE]`);
+      if (this.state.toolCallAlreadySent) {
+        this.emitFinalChunk();
+        this.end();
+        return;
+      }
       // CRITICAL: Finalize any pending tool call detection before ending
       const finalResult = this.finalizeToolCallDetection();
       if (finalResult.handled && finalResult.toolCallChunks) {
@@ -97,6 +102,11 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
     if (chunk.usage) {
       this.totalPromptTokens = chunk.usage.prompt_tokens ?? 0;
       this.totalCompletionTokens = chunk.usage.completion_tokens ?? 0;
+    }
+
+    // The tool call sequence already ended the turn with finish_reason "tool_calls"
+    if (this.state.toolCallAlreadySent) {
+      return;
     }
 
     // Check if this chunk has a finish_reason (important for signaling stream end)

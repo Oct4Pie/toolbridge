@@ -288,6 +288,36 @@ describe("OpenAISSEStreamProcessor - Comprehensive Tests", function () {
     });
 
     describe("Tool Call Detection Accuracy", function () {
+        it("should not emit content or a second finish after a tool call", function (done) {
+            const mockRes = new MockResponse();
+            const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+            processor.setTools(defaultTools);
+
+            const parts = ["<toolbridge_calls>\n<search><query>x</query>", "</search>\n</tool", "bridge_calls", ">"];
+            parts.forEach((part, i) => {
+                processor.processChunk(Buffer.from(createChunk(`${i}`, part)));
+            });
+            processor.processChunk(Buffer.from(`data: ${JSON.stringify({
+                id: "end", object: "chat.completion.chunk", created: Date.now(), model: "test-model",
+                choices: [{ index: 0, delta: { content: "" }, finish_reason: "stop" }],
+            })}\n\n`));
+            processor.processChunk(Buffer.from("data: [DONE]\n\n"));
+
+            setTimeout(() => {
+                const events = mockRes.getChunks()
+                    .filter((c) => c.startsWith("data: ") && !c.includes("[DONE]"))
+                    .map((c) => JSON.parse(c.substring(6)));
+                const finishes = events.map((e) => e.choices?.[0]?.finish_reason).filter(Boolean);
+                const lastToolCall = events.findIndex((e) => e.choices?.[0]?.finish_reason === "tool_calls");
+                const contentAfter = events.slice(lastToolCall + 1).map((e) => e.choices?.[0]?.delta?.content ?? "").join("");
+
+                expect(hasToolCall(mockRes.getChunks(), "search")).to.be.true;
+                expect(finishes).to.deep.equal(["tool_calls"]);
+                expect(contentAfter).to.equal("");
+                done();
+            }, 100);
+        });
+
         it("should detect complete tool call and NOT emit raw XML", function (done) {
             const mockRes = new MockResponse();
             const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
