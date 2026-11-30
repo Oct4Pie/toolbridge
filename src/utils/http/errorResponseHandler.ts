@@ -1,9 +1,8 @@
 /**
- * Error Response Handler - SSOT for HTTP Error Handling
+ * HTTP error handling
  *
  * Centralizes error handling logic across all handlers to eliminate duplication.
  *
- * SSOT Compliance:
  * - All HTTP error mapping logic lives here
  * - All BackendError logging lives here
  * - All error response formatting lives here
@@ -35,7 +34,7 @@ export interface HTTPErrorResponse {
 
 /**
  * Maps common error patterns to HTTP status codes and error types
- * SSOT for error-to-status-code mapping
+ * Error-to-status-code mapping
  */
 export function detectHTTPError(errorMessage: string): HTTPErrorResponse {
   const msg = errorMessage.toLowerCase();
@@ -95,7 +94,7 @@ export function detectHTTPError(errorMessage: string): HTTPErrorResponse {
 
 /**
  * Extracts error message from unknown error type
- * SSOT for error message extraction
+ * Error message extraction
  * 
  * Handles various error formats:
  * - Error instances (message property)
@@ -162,7 +161,7 @@ export function extractErrorMessage(error: unknown): string {
 
 /**
  * Logs detailed BackendError information
- * SSOT for BackendError logging
+ * BackendError logging
  */
 export function logBackendError(context: string, error: BackendError): void {
   logger.error(`\n--- ${context} ---`);
@@ -182,7 +181,7 @@ export function logBackendError(context: string, error: BackendError): void {
 
 /**
  * Sends an HTTP error response (for non-streaming handlers)
- * SSOT for HTTP error response sending
+ * HTTP error response sending
  *
  * @param res - Express response object
  * @param error - Unknown error object
@@ -202,7 +201,7 @@ export function sendHTTPError(res: Response, error: unknown, context: string): v
 
 /**
  * Sends a validation error response (400 Bad Request)
- * SSOT for validation error handling
+ * Validation error handling
  *
  * @param res - Express response object
  * @param message - Validation error message
@@ -221,7 +220,7 @@ export function sendValidationError(res: Response, message: string, context?: st
 
 /**
  * Handles BackendError for streaming handlers
- * SSOT for streaming error handling
+ * Streaming error handling
  *
  * Checks response state and either:
  * - Sends error JSON (if headers not sent)

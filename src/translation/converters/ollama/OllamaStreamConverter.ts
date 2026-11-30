@@ -111,7 +111,7 @@ export class OllamaStreamConverter {
     } else {
       const knownToolNames = Array.isArray(context.knownToolNames) ? context.knownToolNames : [];
       if (context.enableXMLToolParsing && knownToolNames.length > 0 && responseContent) {
-        // SSOT: Use unified extraction (tries wrapper first, then direct extraction)
+        // Use unified extraction (tries wrapper first, then direct extraction)
         // This handles both models that follow instructions (use wrapper) and those that don't
         const extracted = extractToolCallUnified(responseContent, knownToolNames);
         if (extracted?.name) {

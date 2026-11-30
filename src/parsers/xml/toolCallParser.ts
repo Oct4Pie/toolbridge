@@ -1,6 +1,5 @@
 /**
  * Tool Call Parser - Thin Orchestrator
- * Refactored from 754-line monolith for KISS compliance
  *
  * This file now orchestrates specialized modules:
  * - core/XmlBalancer: Element balancing and region finding

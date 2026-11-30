@@ -11,7 +11,7 @@ export {
 
 export { detectPotentialToolCall } from "./utils/toolCallDetection.js";
 
-// SSOT: Unified extraction functions - prefer these over wrapper-only or direct-only extraction
+// Unified extraction functions - prefer these over wrapper-only or direct-only extraction
 export {
   extractToolCallUnified,
   extractToolCallsUnified,

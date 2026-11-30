@@ -5,7 +5,7 @@
  *
  * This file contains ONLY constant exports for backward compatibility.
  * DO NOT add executable code here. All detection logic lives in
- * src/services/formatDetectionService.ts (SSOT).
+ * src/services/formatDetectionService.ts.
  *
  * Migration Guide:
  * ------------------------------------------------------------------
@@ -13,7 +13,7 @@
  *   import { detectRequestFormat } from './formatDetector.js'
  *   const format = detectRequestFormat(req);
  *
- * NEW (use SSOT):
+ * NEW (use):
  *   import { formatDetectionService } from '../services/formatDetectionService.js'
  *   const format = formatDetectionService.detectRequestFormat(
  *     req.body,
@@ -27,7 +27,7 @@
  * - Prevents breaking changes during refactoring
  * - Will be removed in v2.0.0
  *
- * SSOT Location:
+ * Location:
  * - Format detection: src/services/formatDetectionService.ts
  * - Format constants: src/translation/types/providers.ts
  */
@@ -52,7 +52,7 @@ export const DEPRECATED_NOTICE =
 // ═══════════════════════════════════════════════════════════════════
 //
 // All detection logic has been moved to:
-// - src/services/formatDetectionService.ts (SSOT)
+// - src/services/formatDetectionService.ts
 //
 // ESLint enforces this via no-restricted-syntax rule.
 // If you need detection logic, use formatDetectionService.

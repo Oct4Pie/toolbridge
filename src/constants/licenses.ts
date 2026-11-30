@@ -1,8 +1,7 @@
 /**
  * License Constants
  *
- * SSOT for license texts used throughout the application.
- * Extracted to reduce file sizes and maintain DRY principle.
+ * License texts used throughout the application.
  */
 
 export const APACHE_LICENSE_TEXT = `                                 Apache License

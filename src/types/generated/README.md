@@ -1,6 +1,6 @@
-# Generated API Types - SSOT
+# Generated API Types
 
-**Single Source of Truth (SSOT) for OpenAI and Ollama API types**
+**Generated OpenAI and Ollama API types**
 
 This directory contains TypeScript types auto-generated from **live API endpoints** using `quicktype`. These types are guaranteed to match the actual API responses, providing 100% compatibility.
 
@@ -65,16 +65,16 @@ const chat: ChatCompletionResponse = await fetch('/v1/chat/completions');
 const tags: TagsResponse = await fetch('/api/tags');
 ```
 
-## 🎯 SSOT Principles
+## Principles
 
-### Why This is SSOT
+### Why generated
 
 1. **Single Source:** Types generated from actual API responses (not manually written)
 2. **Auto-Generated:** Eliminates human error in type definitions
 3. **Reproducible:** `npm run generate:types` regenerates from live APIs
 4. **Validated:** Types match reality, not documentation
 
-### How to Maintain SSOT
+### Maintenance
 
 **✅ DO:**
 - Import types from `src/types/generated/`
@@ -159,4 +159,4 @@ To add coverage for a new endpoint:
 ---
 
 **Last Generated:** Run `npm run generate:types` to update
-**Maintained By:** Auto-generation script (SSOT principle)
+**Maintained by:** auto-generation script

@@ -1,9 +1,4 @@
-/**
- * Backend Service Implementation
- * 
- * SSOT for all backend LLM communication.
- * Handles request dispatch, retries, error handling.
- */
+/** Sends requests to the backend LLM: dispatch, retries, error handling. */
 
 import axios, { type AxiosError, type AxiosResponse } from "axios";
 

@@ -1,18 +1,13 @@
 /**
  * XmlDetector - XML Tool Call Detection Component
  *
- * SSOT Compliance: Delegates to attemptPartialToolCallExtraction (SSOT for XML parsing).
- * Extracted from formatConvertingStreamProcessor to follow KISS principle.
- *
  * Purpose: Detect and extract XML tool calls from text streams.
  *
  * Responsibilities:
  * - Detect potential XML tool calls in text
  * - Identify wrapper types (toolbridge, wrapper)
  * - Extract XML chunks from mixed content
- * - Delegate to SSOT parser for actual extraction
- *
- * KISS Compliance: <100 lines, single responsibility, delegates to SSOT
+ * - Delegate to parser for actual extraction
  */
 
 import { logger } from "../../../logging/index.js";
@@ -93,7 +88,7 @@ export class XmlDetector {
   }
 
   /**
-   * Attempt to extract tool call from text using SSOT parser
+   * Attempt to extract tool call from text using parser
    * @param text - Accumulated text buffer
    * @param knownToolNames - List of known tool names
    * @param partialState - Previous partial extraction state
@@ -104,7 +99,7 @@ export class XmlDetector {
     knownToolNames: string[],
     partialState: PartialToolCallState | null = null
   ): XmlExtractionResult {
-    // Delegate to SSOT parser
+    // Delegate to parser
     const extraction = attemptPartialToolCallExtraction(
       text,
       knownToolNames,

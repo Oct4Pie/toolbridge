@@ -1,9 +1,5 @@
 /**
- * HTTP Module
- *
- * HTTP-related utilities for headers, streaming, and SSE.
- * Note: OpenAI-specific chunk creation functions have been moved to
- * the translation layer (OpenAIConverter) to maintain SSOT.
+ * HTTP utilities for headers, streaming, and SSE.
  */
 
 export { buildBackendHeaders, redactHeaders, resolveOllamaAuthHeader } from './headerUtils.js';

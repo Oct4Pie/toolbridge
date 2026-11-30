@@ -3,8 +3,6 @@
  *
  * Backend-agnostic model management with automatic format translation.
  * Orchestrates fetching, conversion, and formatting of model data.
- *
- * SSOT for all model listing and info retrieval operations.
  */
 
 import { createHash } from 'crypto';

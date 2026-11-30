@@ -6,8 +6,6 @@
  * - Handles `[DONE]` terminator
  * - Forwards delta.content, delta.tool_calls, finish_reason
  * - Emits final usage chunk when stream_options.include_usage was requested
- *
- * REFACTORED: Now extends BaseStreamProcessor for DRY compliance
  */
 
 import { logger } from "../../../logging/index.js";
@@ -60,7 +58,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
         this.end();
         return;
       }
-      // CRITICAL: Finalize any pending tool call detection before ending
+      // Finalize any pending tool call detection before ending
       const finalResult = this.finalizeToolCallDetection();
       if (finalResult.handled && finalResult.toolCallChunks) {
         // Emit any preface content first
@@ -120,7 +118,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       }
     }
 
-    // Run SSOT tool-call detection before forwarding
+    // Run tool-call detection before forwarding
     const detectionResult = contentDelta
       ? this.processToolCallDetection(contentDelta)
       : { handled: false };
@@ -147,7 +145,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       const flushedChunk = this.createContentChunk(detectionResult.prefaceContent);
       this.sendSSE(flushedChunk);
 
-      // CRITICAL: If original chunk had finish_reason, send a separate finish chunk
+      // If original chunk had finish_reason, send a separate finish chunk
       // This ensures the client knows the stream is complete
       if (finishReason) {
         const finishChunk: OpenAIStreamChunk = {

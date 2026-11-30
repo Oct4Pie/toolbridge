@@ -1,5 +1,5 @@
 /**
- * Handler Utilities - SSOT for shared request handler functionality
+ * Shared request handler utilities
  *
  * Centralizes common logic used across handlers:
  * - Auth header extraction

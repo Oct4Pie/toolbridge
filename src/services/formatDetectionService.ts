@@ -1,9 +1,4 @@
-/**
- * Format Detection Service Implementation
- *
- * SSOT for format detection and provider determination.
- * This is the canonical implementation - all detection must go through here.
- */
+/** Request format detection and provider determination. */
 
 import { OLLAMA_ENDPOINTS } from '../constants/endpoints.js';
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from '../handlers/formatDetector.js';

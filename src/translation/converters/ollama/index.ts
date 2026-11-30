@@ -2,7 +2,6 @@
  * Ollama Converter - Main Orchestrator
  *
  * Coordinates all Ollama conversion operations by delegating to specialized converters.
- * This file maintains KISS principle (<150 lines) by delegating to focused modules.
  */
 
 import { PROVIDER_CAPABILITIES } from '../../types/providers.js';

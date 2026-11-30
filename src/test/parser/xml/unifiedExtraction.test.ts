@@ -16,7 +16,7 @@ import {
   extractToolCallsUnified,
 } from "../../../parsers/xml/utils/unifiedToolExtraction.js";
 
-describe("Unified Tool Extraction (SSOT)", function () {
+describe("Unified Tool Extraction", function () {
   const knownToolNames = ["create_file", "read_file", "search", "run_code"];
 
   describe("extractToolCallUnified - Single Tool Call", function () {

@@ -1,9 +1,4 @@
-/**
- * Configuration Service Implementation
- * 
- * SSOT for all configuration. Environment variables are read ONCE at startup.
- * All config access MUST go through this service.
- */
+/** Configuration access. Environment variables are read once at startup. */
 
 import {
   BACKEND_LLM_BASE_URL,

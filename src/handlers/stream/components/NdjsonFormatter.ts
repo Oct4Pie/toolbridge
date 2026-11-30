@@ -1,17 +1,12 @@
 /**
  * NdjsonFormatter - Newline-Delimited JSON Formatting Component
  *
- * SSOT Compliance: Single source of truth for NDJSON formatting (Ollama format).
- * Extracted from ollamaStreamProcessor to follow KISS principle.
- *
  * Purpose: Format chunks as newline-delimited JSON (NDJSON).
  *
  * Responsibilities:
  * - Format data chunks as "{json}\n"
  * - Format done signal with done: true flag
  * - Format error messages as NDJSON
- *
- * KISS Compliance: <80 lines, single responsibility, simple interface
  */
 
 import { logger } from "../../../logging/index.js";

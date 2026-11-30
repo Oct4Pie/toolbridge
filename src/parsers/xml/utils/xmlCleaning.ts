@@ -1,6 +1,5 @@
 /**
  * XML text cleaning and preprocessing utilities
- * Extracted from toolCallParser.ts for KISS compliance
  */
 
 /**

@@ -21,9 +21,7 @@ import { TEST_MODEL_OPENAI_COMPATIBLE } from "../utils/testConfig.js";
 const RUN_REAL_BACKEND_TESTS = process.env["RUN_REAL_BACKEND_TESTS"] === "true";
 const describeReal = RUN_REAL_BACKEND_TESTS ? describe : describe.skip;
 
-// ============================================================================
 // SECTION 1: DEEPLY NESTED STRUCTURES
-// ============================================================================
 
 // Type definitions for plan_trip
 interface PlanTripArgs {
@@ -137,9 +135,7 @@ const ingestDatasetTool: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
-// ============================================================================
 // SECTION 2: LARGE RAW CONTENT PRESERVATION
-// ============================================================================
 
 interface GenerateDocArgs {
   title: string;
@@ -190,9 +186,7 @@ const generateDocumentTool: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
-// ============================================================================
 // SECTION 3: COMPLEX PARAMETERS
-// ============================================================================
 
 interface TransformDataArgs {
   json: string; // raw JSON string
@@ -221,9 +215,7 @@ const transformDataTool: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
-// ============================================================================
 // FUNCTION IMPLEMENTATIONS
-// ============================================================================
 
 type AvailableFn =
   | ((a: PlanTripArgs) => Promise<PlanTripResult>)
@@ -268,9 +260,7 @@ const functions: Record<string, AvailableFn> = {
   },
 };
 
-// ============================================================================
 // TEST SUITES
-// ============================================================================
 
 describeReal("🧪 Complex Tool Schemas E2E", function () {
   this.timeout(120000);
@@ -328,9 +318,7 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
     await server.cleanup();
   });
 
-  // ============================================================================
   // SECTION 1: DEEPLY NESTED STRUCTURES
-  // ============================================================================
 
   describe("1️⃣ Deeply Nested Structures", () => {
     it("handles nested/array-heavy plan_trip tool call end-to-end", async function () {
@@ -501,9 +489,7 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
     });
   });
 
-  // ============================================================================
   // SECTION 2: LARGE RAW CONTENT PRESERVATION
-  // ============================================================================
 
   describe("2️⃣ Large Raw Content Preservation", () => {
     it("handles raw HTML/code/markdown in generate_document", async function () {
@@ -665,9 +651,7 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
     });
   });
 
-  // ============================================================================
   // SECTION 3: COMPLEX PARAMETERS
-  // ============================================================================
 
   describe("3️⃣ Complex Parameters (JSON strings, operations)", () => {
     it("handles transform_data with operations array and JSON payload", async function () {
@@ -725,9 +709,7 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
     });
   });
 
-  // ============================================================================
   // SECTION 4: STREAMING WITH COMPLEX TOOLS
-  // ============================================================================
 
   describe("4️⃣ Streaming with Complex Tools", () => {
     it("streams tool calls and wrapper-aware processor converts to tool_calls", async function () {

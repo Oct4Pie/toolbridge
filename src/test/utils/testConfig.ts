@@ -51,13 +51,11 @@ interface TestConfig {
   };
 }
 
-// Load config from SSOT
 const config = testConfigLoader.getConfig();
 
 /**
  * Unified TEST_CONFIG object that wraps the testing configuration
  * All values come from testConfigLoader (config.json + environment variables)
- * This maintains backward compatibility while consuming from SSOT
  */
 export const TEST_CONFIG: TestConfig = {
   PROXY_PORT: config.server.proxyPort,

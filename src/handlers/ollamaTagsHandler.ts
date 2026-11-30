@@ -1,13 +1,13 @@
 /**
  * Ollama /api/tags Handler
  *
- * CRITICAL: Supports bidirectional translation based on backend mode
+ * Supports bidirectional translation based on backend mode
  * - If backend=Ollama: Passthrough to Ollama backend
  * - If backend=OpenAI: Fetch from OpenAI and translate to Ollama format
  *
  * This ensures ALL endpoints translate based on the configured backend mode.
  *
- * SSOT: Uses ModelFetcher for bidirectional translation
+ * Uses ModelFetcher for bidirectional translation
  */
 
 import { logger } from '../logging/index.js';

@@ -1,9 +1,6 @@
 /**
  * StateTracker - Stream State Management Component
  *
- * SSOT Compliance: Single source of truth for streaming state.
- * Extracted from formatConvertingStreamProcessor to follow KISS principle.
- *
  * Purpose: Track streaming state (tool calls, content emission, flags).
  *
  * Responsibilities:
@@ -11,8 +8,6 @@
  * - Track content emission state
  * - Track chunk counts
  * - Provide state queries and updates
- *
- * KISS Compliance: <120 lines, single responsibility, simple state machine
  */
 
 import { logger } from "../../../logging/index.js";

@@ -1,17 +1,10 @@
 /**
- * BaseStreamProcessor - Abstract Base Class for Stream Processors
- *
- * SSOT/DRY/KISS Compliance:
- * - Extracts common functionality from OllamaLineJSONStreamProcessor and OpenAISSEStreamProcessor
- * - Single source for buffer management, tool call detection, and stream lifecycle
- * - Reduces code duplication by ~40% across stream processors
- *
- * This base class handles:
+ * Base class for OllamaLineJSONStreamProcessor and OpenAISSEStreamProcessor. Handles:
  * - Response/buffer lifecycle management
  * - Tool name extraction and storage
  * - Stream options (include_usage)
  * - Common SSE header setup
- * - Unified tool call detection via SSOT parser
+ * - Unified tool call detection via parser
  */
 
 import { config } from "../../../config.js";
@@ -148,7 +141,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
   }
 
   /**
-   * Process content through SSOT tool call detection
+   * Process content through tool call detection
    * Returns extraction result with handled status and any generated chunks
    */
   protected processToolCallDetection(content: string): ToolExtractionResult {

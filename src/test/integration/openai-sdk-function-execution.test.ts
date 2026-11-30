@@ -22,7 +22,7 @@ import {
 
 dotenv.config();
 
-// Tool definitions and functions imported from fixtures (SSOT)
+// Tool definitions and functions imported from fixtures
 // Alias for backward compatibility in this file
 const tools = allTools;
 

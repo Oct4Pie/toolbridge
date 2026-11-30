@@ -1,7 +1,7 @@
 /**
  * Format and Provider Utilities
  *
- * SSOT for format detection, type guards, and feature detection.
+ * Format detection, type guards, and feature detection.
  * All converters and handlers should use these utilities instead of duplicating logic.
  *
  * @module translation/utils/formatUtils
@@ -134,7 +134,6 @@ export function getToolCount(req: GenericLLMRequest): number {
 
 /**
  * Get tool names from a tools array
- * Extracted to eliminate duplication (DRY principle)
  * Accepts both GenericTool[] and OpenAI-style tool arrays
  *
  * @param tools - Array of tools (generic or OpenAI format)

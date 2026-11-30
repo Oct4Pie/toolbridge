@@ -66,7 +66,7 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
   const clientProvider = formatDetectionService.getProviderFromFormat(clientFormat);
   const backendProvider = formatDetectionService.getProviderFromFormat(backendTargetFormat);
 
-  // Use formatUtils SSOT for tool extraction instead of duplicating logic
+  // Use formatUtils for tool extraction instead of duplicating logic
   const originalTools: OpenAITool[] = Array.isArray(req.body.tools)
     ? (req.body.tools as OpenAITool[])
     : [];

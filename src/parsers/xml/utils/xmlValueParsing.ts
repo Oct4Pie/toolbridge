@@ -1,6 +1,5 @@
 /**
  * XML value parsing and type conversion utilities
- * Extracted from toolCallParser.ts for KISS compliance
  */
 
 import { decodeCdataAndEntities } from "./xmlCleaning.js";

@@ -1,6 +1,5 @@
 /**
  * Low-level XML parsing utilities
- * Extracted from toolCallParser.ts for KISS compliance
  */
 
 /**
@@ -50,7 +49,6 @@ export const skipTagBody = (text: string, start: number): number => {
 
 /**
  * Parse tag name from text at given position
- * Extracted to eliminate duplication between parseStartTag and parseEndTag (DRY)
  */
 const parseTagName = (text: string, startPointer: number): { name: string; endPointer: number } | null => {
   let pointer = startPointer;

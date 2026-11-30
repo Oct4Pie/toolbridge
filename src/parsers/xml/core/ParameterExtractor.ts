@@ -1,6 +1,5 @@
 /**
  * Tool call parameter extraction from XML
- * Extracted from toolCallParser.ts for KISS compliance
  */
 
 import { logger } from "../../../logging/index.js";

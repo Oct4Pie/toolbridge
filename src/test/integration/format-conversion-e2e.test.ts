@@ -83,9 +83,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     console.log("✓ ToolBridge proxy stopped");
   });
 
-  // ============================================================================
   // SECTION 1: OpenAI SDK → OpenAI-compatible Backend
-  // ============================================================================
 
   describe("1️⃣ OpenAI SDK → OpenAI-compatible Backend", () => {
     let client: OpenAI;
@@ -233,9 +231,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 2: Ollama Format → OpenAI-compatible Backend
-  // ============================================================================
 
   describe("2️⃣ Ollama Format → OpenAI-compatible Backend", () => {
     it("should convert Ollama /api/chat to OpenAI format", async () => {
@@ -349,9 +345,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 3: OpenAI SDK → Ollama Backend (if available)
-  // ============================================================================
 
   describe("3️⃣ OpenAI SDK → Ollama Backend (if available)", () => {
     it("should convert OpenAI format to Ollama native", async function() {
@@ -380,9 +374,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 4: Ollama Format → Ollama Backend (if available)
-  // ============================================================================
 
   describe("4️⃣ Ollama Format → Ollama Backend (if available)", () => {
     it("should handle native Ollama to Ollama", async function() {
@@ -415,9 +407,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 5: Advanced Features
-  // ============================================================================
 
   describe("5️⃣ Advanced Features", () => {
     let client: OpenAI;
@@ -559,9 +549,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 6: Format Validation
-  // ============================================================================
 
   describe("6️⃣ Format Validation", () => {
     let client: OpenAI;
@@ -621,9 +609,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 7: Tool Calling Across Backends
-  // ============================================================================
 
   describe("7️⃣ Tool Calling Across Backends", () => {
     let client: OpenAI;
@@ -770,9 +756,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 8: Error Handling
-  // ============================================================================
 
   describe("8️⃣ Error Handling", () => {
     let client: OpenAI;
@@ -882,9 +866,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 9: Performance Validation
-  // ============================================================================
 
   describe("9️⃣ Performance & Streaming Validation", () => {
     let client: OpenAI;

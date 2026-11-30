@@ -1,6 +1,5 @@
 /**
  * Test utilities barrel export
- * SSOT for all test helper imports
  */
 
 // Server lifecycle and setup

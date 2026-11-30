@@ -134,7 +134,7 @@ const chatCompletionsHandler = async (
 
   try {
     // Extract tools from request body (both OpenAI and Ollama formats support tools field)
-    // Use formatUtils SSOT for tool extraction instead of duplicating logic
+    // Use formatUtils for tool extraction instead of duplicating logic
     const requestBody = req.body as OpenAIRequest | OllamaRequest;
     const originalTools: OpenAITool[] = Array.isArray(requestBody.tools)
       ? requestBody.tools as OpenAITool[]

@@ -1,5 +1,5 @@
 /**
- * Test Configuration Loader - Single Source of Truth (SSOT)
+ * Test Configuration Loader
  *
  * This module provides centralized, immutable test configuration loaded from:
  * 1. Environment variables (highest priority)

@@ -1,5 +1,5 @@
 /**
- * Unified Tool Extraction - Single Source of Truth
+ * Unified Tool Extraction
  *
  * This module provides a unified extraction strategy that:
  * 1. First tries wrapper-based extraction (<toolbridge_calls>)
@@ -9,12 +9,11 @@
  * This ensures compatibility with models that follow instructions (use wrapper)
  * AND models that don't follow instructions perfectly (emit raw XML or JSON).
  *
- * SSOT Compliance:
  * - All tool extraction should route through extractToolCallUnified/extractToolCallsUnified
  * - Eliminates duplicate extraction logic across handlers
  * - Single place to modify extraction strategy
  *
- * IMPORTANT: Strips thinking tags before extraction to prevent parsing
+ * Strips thinking tags before extraction to prevent parsing
  * tool calls inside <think></think> blocks (model reasoning).
  */
 

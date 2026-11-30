@@ -1,6 +1,5 @@
 /**
  * Partial/incomplete tool call extraction for streaming
- * Extracted from toolCallParser.ts for KISS compliance
  *
  * Handles incomplete XML in streaming scenarios where tool calls
  * arrive chunk by chunk.
@@ -23,7 +22,6 @@ const MAX_BUFFER_SIZE = config.performance.maxToolCallBufferSize;
 
 /**
  * Create reset state for when content is confirmed not to be a tool call
- * Extracted to eliminate duplicate code (DRY principle)
  */
 const createResetState = (): PartialExtractionResult => ({
   complete: false,

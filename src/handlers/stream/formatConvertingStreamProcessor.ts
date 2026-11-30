@@ -32,7 +32,6 @@ import type { Response } from "express";
 /**
  * FormatConvertingStreamProcessor
  *
- * SSOT Compliance: This processor maintains Single Source of Truth by routing
  * all chunk conversions through the TranslationEngine's public API (translateChunk).
  *
  * Architecture:
@@ -42,13 +41,13 @@ import type { Response } from "express";
  * - No direct converter instantiation or method calls
  *
  * This approach ensures:
- * 1. All format conversions route through the translation layer (SSOT Principle #1)
+ * 1. All format conversions route through the translation layer
  * 2. Clean separation between HTTP streaming and translation concerns (Principle #2)
- * 3. No duplication of conversion logic (DRY Principle #3)
+ * 3. No duplication of conversion logic
  * 4. Explicit contract with TranslationEngine (Principle #4)
  *
  * Historical Context:
- * Previously violated SSOT by directly calling converter.chunkToGeneric() and
+ * Previously violated by directly calling converter.chunkToGeneric() and
  * converter.chunkFromGeneric(). Now properly delegates to translation engine.
  */
 
@@ -74,7 +73,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private readonly sourceFormat: RequestFormat;
   private readonly targetFormat: RequestFormat;
   private readonly targetStreamMode: 'ndjson' | 'sse';
-  // SSOT: Use BufferManager components for all buffering
+  // Use BufferManager components for all buffering
   private readonly mainBuffer: BufferManager;
   private readonly toolCallBuffer: BufferManager;
   private readonly unifiedDetectionBuffer: BufferManager; // Ollama→OpenAI XML accumulation
@@ -91,11 +90,11 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private readonly targetProvider: LLMProvider;
   private translationContext: ConversionContext;
   private conversionQueue: Promise<void>;
-  // Unified partial XML detection state (SSOT)
+  // Unified partial XML detection state
   private partialToolCallState: PartialToolCallState | null = null;
-  // SSOT state for OpenAI→Ollama path
+  // State for OpenAI→Ollama path
   private partialToolCallStateOpenAI: PartialToolCallState | null = null;
-  // SSOT: Use reusable components
+  // Use reusable components
   private readonly openaiConverter: OpenAIConverter = new OpenAIConverter();
   private readonly ndjsonFormatter: NdjsonFormatter = new NdjsonFormatter();
 
@@ -112,7 +111,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.targetFormat = targetFormat;
     this.targetStreamMode = options?.targetStreamMode
       ?? (targetFormat === FORMAT_OPENAI ? 'sse' : 'ndjson');
-    // Initialize BufferManager instances (SSOT for buffering)
+    // Initialize BufferManager instances (for buffering)
     this.mainBuffer = new BufferManager(
       config.performance.maxStreamBufferSize,
       "MainStreamBuffer"
@@ -191,7 +190,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.doneSent = true;
   }
   setTools(tools?: OpenAITool[]): void {
-    // Use formatUtils SSOT for tool name extraction
+    // Use formatUtils for tool name extraction
     this.knownToolNames = extractToolNames(tools ?? []);
     logger.debug(
       `[STREAM PROCESSOR] FormatConverter known tool names set (${this.knownToolNames.length}):`,
@@ -254,7 +253,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             const contentDelta = parsedChunk.choices[0]?.delta?.content;
 
             if (contentDelta) {
-              // SSOT: use unified partial extraction for OpenAI→Ollama with BufferManager
+              // Use unified partial extraction for OpenAI→Ollama with BufferManager
               this.unifiedDetectionBufferOpenAI.append(contentDelta);
               const extraction = attemptPartialToolCallExtraction(
                 this.unifiedDetectionBufferOpenAI.getContent(),
@@ -341,7 +340,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       bufferContent,
     );
     try {
-      // SSOT: Use unified extraction (tries wrapper first, then direct extraction)
+      // Use unified extraction (tries wrapper first, then direct extraction)
       // This handles both models that follow instructions (use wrapper) and those that don't
       const toolCall: ExtractedToolCall | null = extractToolCallUnified(
         bufferContent,
@@ -381,7 +380,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.writeOllamaChunk(ollamaToolCall);
       logger.debug("[STREAM PROCESSOR] FC: Sent Ollama tool_call chunk.");
 
-      // CRITICAL FIX: Don't send done message here! Let backend's done signal propagate naturally.
+      // Don't send done message here! Let backend's done signal propagate naturally.
       // Sending done immediately causes client to think stream is complete,
       // but we need to wait for backend's natural done signal to properly close the stream.
       // This was causing clients to loop because stream never properly completed.
@@ -408,7 +407,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       bufferContent,
     );
     if (bufferContent) {
-      // Use NdjsonFormatter for consistent NDJSON formatting (SSOT)
+      // Use NdjsonFormatter for consistent NDJSON formatting
       const formatted = this.ndjsonFormatter.formatResponse(
         bufferContent,
         this.model ?? referenceChunk.model ?? "unknown-model",
@@ -471,17 +470,12 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   /**
-   * Convert and send a chunk using the translation engine's public API.
-   *
-   * SSOT-Compliant: Uses translateChunk() from the translation layer instead of
-   * directly accessing converters. This ensures all conversion logic stays in one place.
+   * Convert and send a chunk via translateChunk().
    *
    * @param sourceChunk - The chunk in the source provider's format
    */
   private async convertAndSendChunk(sourceChunk: unknown): Promise<void> {
-    // Use the translation engine's public API (translateChunk) to convert the chunk.
-    // This maintains SSOT by routing all conversions through the translation layer.
-    // The translation engine handles: source → generic → target internally.
+    // source → generic → target
     const convertedChunk = await translateChunk(
       sourceChunk,
       this.sourceProvider,
@@ -646,7 +640,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
     logger.debug(`[STREAM PROCESSOR] FC: Got content: "${responseContent.substring(0, 50)}..." (${responseContent.length} chars)`);
 
-    // Accumulate to unified buffer and run SSOT parser
+    // Accumulate to unified buffer and run parser
     this.unifiedDetectionBuffer.append(responseContent);
 
     const extraction = attemptPartialToolCallExtraction(
@@ -665,7 +659,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
     if (this.partialToolCallState?.mightBeToolCall) {
       // Keep buffering - BufferManager already enforces size cap
-      logger.debug("[STREAM PROCESSOR] FC: Buffering for potential tool call (SSOT)");
+      logger.debug("[STREAM PROCESSOR] FC: Buffering for potential tool call");
       return true; // Continue to next chunk (skip enqueueing)
     }
 
@@ -829,9 +823,9 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         "[STREAM PROCESSOR] Detected 'done: true' from Ollama source.",
       );
 
-      // CRITICAL FIX: Always process backend's done signal, even if we sent a tool call
+      // Always process backend's done signal, even if we sent a tool call
       // This ensures proper stream completion and prevents client loops
-      // Before closing, flush any pending unified SSOT buffer
+      // Before closing, flush any pending unified buffer
       this.handleDoneSignalWithPendingBuffer();
 
       // For OpenAI target, convert the final chunk (which will have finish_reason: "stop" or "tool_calls")
@@ -935,7 +929,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.targetFormat === FORMAT_OPENAI &&
       this.unifiedDetectionBuffer.hasContent()
     ) {
-      // Finalize any pending unified buffer using SSOT parser
+      // Finalize any pending unified buffer using parser
       try {
         const finalExtraction = attemptPartialToolCallExtraction(
           this.unifiedDetectionBuffer.getContent(),
@@ -1008,7 +1002,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     ) {
       logger.debug("[STREAM PROCESSOR] Flushing pending OpenAI->Ollama buffer at end of stream");
       const content = this.unifiedDetectionBufferOpenAI.getContent();
-      // Create synthetic OpenAI chunk to route through SSOT conversion
+      // Create synthetic OpenAI chunk to route through conversion
       const syntheticChunk = {
         id: `chatcmpl-${Date.now()}`,
         object: 'chat.completion.chunk',

@@ -1,6 +1,5 @@
 /**
  * Wrapper tag detection and unwrapping
- * Extracted from toolCallParser.ts for KISS compliance
  *
  * Handles <toolbridge_calls> wrapper tags used to group multiple tool calls
  */
@@ -45,7 +44,7 @@ export const removeThinkingTags = (text: string): string => {
  * Extract content from within wrapper tags
  * Returns null if no wrapper found
  * 
- * IMPORTANT: Strips thinking tags BEFORE extraction to prevent parsing
+ * Strips thinking tags BEFORE extraction to prevent parsing
  * tool calls that appear inside <think></think> blocks (model reasoning).
  * The thinking tags are preserved in the actual output stream - this
  * stripping only affects tool call parsing.

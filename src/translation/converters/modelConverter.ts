@@ -1,8 +1,7 @@
 /**
  * Model Format Converter
  *
- * SSOT for all model format conversions between OpenAI and Ollama.
- * Provides bi-directional translation through a universal intermediate format.
+ * Converts model metadata between OpenAI and Ollama via a universal intermediate format.
  */
 
 import type {

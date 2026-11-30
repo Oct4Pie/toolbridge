@@ -4,7 +4,6 @@ import { TEST_CONFIG } from './testConfig.js';
 
 /**
  * Test server setup with automatic port allocation and cleanup
- * SSOT for all integration test server management
  */
 export interface TestServerSetup {
   /** Dynamically allocated port number */
@@ -39,7 +38,7 @@ export interface TestServerOptions {
 /**
  * Set up ToolBridge proxy server for integration testing
  *
- * SSOT for test server lifecycle:
+ * Test server lifecycle:
  * - Allocates dynamic port (prevents conflicts)
  * - Starts ToolBridge proxy server
  * - Waits for readiness

@@ -1,5 +1,5 @@
 /**
- * Proxy Utilities - SSOT for shared proxy middleware functionality
+ * Shared proxy middleware utilities
  *
  * Centralizes common logic used by both genericProxy and ollamaProxy:
  * - ProxyResponse type definition

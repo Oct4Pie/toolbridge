@@ -1,16 +1,14 @@
 /**
  * Model Translation Types
  *
- * SSOT Strategy: Use generated types from src/types/generated/
+ * Strategy: Use generated types from src/types/generated/
  * This file provides type aliases and the universal intermediate format.
  */
 
 import type { Model as GeneratedOllamaModel } from '../../types/generated/ollama/tags.js';
 import type { Datum } from '../../types/generated/openai/models-list.js';
 
-// ============================================================
-// GENERATED TYPES (SSOT) - Re-export with aliases
-// ============================================================
+// GENERATED TYPES - Re-export with aliases
 
 /**
  * OpenAI model format (from /v1/models endpoint)
@@ -43,9 +41,7 @@ export type { TagsResponse as OllamaModelsResponse } from '../../types/generated
  */
 export type { ShowResponse as OllamaModelInfo } from '../../types/generated/ollama/show.js';
 
-// ============================================================
 // INTERNAL UNIVERSAL FORMAT (not generated - ToolBridge specific)
-// ============================================================
 
 /**
  * Universal model representation (intermediate format)
@@ -74,9 +70,7 @@ export interface UniversalModel {
   metadata: Record<string, unknown>;
 }
 
-// ============================================================
 // MODEL CONVERTER INTERFACE
-// ============================================================
 
 /**
  * Model converter interface

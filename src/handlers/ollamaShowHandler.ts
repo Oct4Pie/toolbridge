@@ -1,13 +1,13 @@
 /**
  * Ollama /api/show Handler
  *
- * CRITICAL: Supports bidirectional translation based on backend mode
+ * Supports bidirectional translation based on backend mode
  * - If backend=Ollama: Fetch from Ollama and add ToolBridge capabilities
  * - If backend=OpenAI: Synthesize Ollama format response from OpenAI model
  *
  * This ensures ALL endpoints translate based on the configured backend mode.
  *
- * SSOT: Uses ModelConverter for capability determination and format translation
+ * Uses ModelConverter for capability determination and format translation
  */
 
 import axios from 'axios';
@@ -72,7 +72,7 @@ export default async function ollamaShowHandler(req: Request, res: Response): Pr
       // Convert to Ollama format
       const ollamaModel = modelConverter.toOllama(targetModel);
 
-      // Synthesize detailed response using GENERATED TYPE (SSOT)
+      // Synthesize detailed response using GENERATED TYPE
       response = {
         license: APACHE_LICENSE_TEXT,
         modelfile: `# Model: ${modelName}\n# ToolBridge: Tool calling enabled via XML translation layer\nFROM ${modelName}\nLICENSE """${APACHE_LICENSE_TEXT}"""`,
@@ -127,9 +127,9 @@ When calling tools, use this XML format:
 
       response = backendResponse.data;
 
-      // CRITICAL: Add capabilities array to response
+      // Add capabilities array to response
       // ToolBridge enables tool calling for ALL models via XML translation
-      // Use modelConverter (SSOT) to determine capabilities
+      // Use modelConverter to determine capabilities
       if (response.details) {
         // Build a minimal OllamaModel from the response to pass through converter
         const ollamaModel: OllamaModel = {
@@ -145,7 +145,7 @@ When calling tools, use this XML format:
         const universalModel = modelConverter.fromOllama(ollamaModel);
         const withCapabilities = modelConverter.toOllama(universalModel);
 
-        // Add capabilities array to response (SSOT from modelConverter)
+        // Add capabilities array to response (from modelConverter)
         response.capabilities = withCapabilities.capabilities ?? ['completion', 'tools'];
 
         logger.info(`[OLLAMA SHOW] Added capabilities for ${modelName}:`, response.capabilities);

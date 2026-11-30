@@ -1,6 +1,5 @@
 /**
  * XML element balancing and region finding
- * Extracted from toolCallParser.ts for KISS compliance
  */
 
 import {

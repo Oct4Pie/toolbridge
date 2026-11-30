@@ -71,7 +71,7 @@ describe("passTools integration test: Ollama → OpenAI", () => {
   });
 
   it("should strip native tool fields when passTools=false (OpenAI client → OpenAI backend - SAME PROVIDER)", async () => {
-    // This tests the CRITICAL case where client and backend are the same provider
+    // This tests the case where client and backend are the same provider
     // The translator was bypassing applyTransformations() in this case!
     const openaiRequest: OpenAIRequest = {
       model: "gpt-4",

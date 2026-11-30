@@ -8,8 +8,6 @@
  * - Converts to OpenAI SSE chunks with `data: {...}` format
  * - Handles XML tool wrapper detection
  * - Emits final usage chunk when requested
- *
- * REFACTORED: Now extends BaseStreamProcessor for DRY compliance
  */
 
 import { logger } from "../../../logging/index.js";
@@ -65,7 +63,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
 
     const content = typeof response.response === "string" ? response.response : "";
 
-    // If tools configured, use SSOT partial extraction before emitting text
+    // If tools configured, use partial extraction before emitting text
     if (!this.state.toolCallAlreadySent && this.state.knownToolNames.length > 0 && content) {
       const result = this.processToolCallDetection(content);
 

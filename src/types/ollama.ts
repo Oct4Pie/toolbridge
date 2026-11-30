@@ -1,13 +1,11 @@
 /**
  * Ollama API Types
  *
- * SSOT Strategy: ALL types come from src/types/generated/ollama/
+ * Strategy: ALL types come from src/types/generated/ollama/
  * This file ONLY re-exports and adds request types (which cannot be auto-generated).
  */
 
-// ============================================================
-// GENERATED RESPONSE TYPES (SSOT) - Re-export ONLY
-// ============================================================
+// GENERATED RESPONSE TYPES - Re-export ONLY
 export type {
   ChatResponse,
   ChatStreamChunk,
@@ -38,9 +36,7 @@ export type {
   Function as OllamaToolFunction
 } from './generated/ollama/index.js';
 
-// ============================================================
 // UNION TYPES FOR CONVERTERS
-// ============================================================
 
 // Converters handle both /api/chat (ChatResponse with message) and /api/generate (GenerateResponse with response)
 import type { ChatResponse, GenerateResponse, ChatStreamChunk } from './generated/ollama/index.js';
@@ -82,9 +78,7 @@ export type OllamaStreamChunkFields = {
   choices?: import('./openai.js').OpenAIStreamChunk['choices'];
 };
 
-// ============================================================
 // REQUEST TYPES (Manual - cannot be auto-generated)
-// ============================================================
 
 export interface OllamaMessage {
   role: 'system' | 'user' | 'assistant';

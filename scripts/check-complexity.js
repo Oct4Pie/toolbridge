@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Complexity Checker Script
- *
- * Enforces KISS principle by checking:
+ * Checks:
  * - Cyclomatic complexity (max: 10)
  * - File size (max: 300 lines)
  * - Function size (max: 50 lines)
- *
- * Part of SSOT/DRY/KISS enforcement system.
+
  */
 
 import { readFileSync, readdirSync, statSync } from 'fs';

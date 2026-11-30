@@ -1,6 +1,5 @@
 /**
  * HTML tag detection and filtering
- * Extracted from toolCallParser.ts for KISS compliance
  *
  * LLMs sometimes start responses with HTML tags before tool calls.
  * This module detects and handles that case.

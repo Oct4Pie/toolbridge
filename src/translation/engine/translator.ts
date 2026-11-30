@@ -77,7 +77,7 @@ export class TranslationEngine {
         throw new Error(`Incompatible features: ${compatibility.unsupportedFeatures.join(', ')}`);
       }
 
-      // Step 3: Apply transformations (CRITICAL: ALWAYS run this for passTools enforcement)
+      // Step 3: Apply transformations (ALWAYS run this for passTools enforcement)
       // This ensures passTools=false strips tools even when source === target provider
       const transformedRequest = applyTransformations(genericRequest, compatibility, context, this.logStep.bind(this));
 
@@ -175,9 +175,7 @@ export class TranslationEngine {
   /**
    * Convert a single stream chunk from one provider format to another
    *
-   * This is the public API for stream processors to use instead of directly
-   * accessing converter methods. Maintains SSOT by routing through the
-   * translation engine.
+   * Public API for stream processors; use instead of calling converters directly.
    *
    * @param chunk - The chunk to convert (unknown format from source provider)
    * @param from - Source provider
@@ -311,8 +309,6 @@ export async function translateStream(options: StreamTranslationOptions): Promis
 
 /**
  * Convert a single stream chunk (convenience function for stream processors)
- *
- * This is the SSOT-compliant way for stream processors to convert chunks.
  * Use this instead of directly accessing converters.
  */
 export async function translateChunk(

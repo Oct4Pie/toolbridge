@@ -1,15 +1,8 @@
-/**
- * SHARED TOOL FIXTURES FOR INTEGRATION TESTS
- *
- * SSOT for all test tool definitions to eliminate duplication.
- * All integration tests should import tools from this file.
- */
+/** Shared tool definitions for integration tests. */
 
 import type OpenAI from 'openai';
 
-// ============================================================================
 // TYPE DEFINITIONS
-// ============================================================================
 
 export interface WeatherArgs {
   location: string;
@@ -85,9 +78,7 @@ export interface SendEmailResult {
   status: string;
 }
 
-// ============================================================================
 // TOOL DEFINITIONS (OpenAI Format)
-// ============================================================================
 
 /**
  * Weather tool - Get current weather information for a location
@@ -201,9 +192,7 @@ export const sendEmailTool: OpenAI.Chat.ChatCompletionTool = {
   }
 };
 
-// ============================================================================
 // TOOL COLLECTIONS
-// ============================================================================
 
 /**
  * Basic tools - Weather and calculator (most commonly used)
@@ -221,9 +210,7 @@ export const allTools = [
   sendEmailTool
 ];
 
-// ============================================================================
 // FUNCTION IMPLEMENTATIONS (For execution tests)
-// ============================================================================
 
 /**
  * Type for available function implementations

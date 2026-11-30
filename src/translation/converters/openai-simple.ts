@@ -307,9 +307,7 @@ export class OpenAIConverter extends BaseConverter {
     return "";
   }
 
-  // ============================================================================
-  // Stream Chunk Creation Methods (SSOT for OpenAI streaming format)
-  // ============================================================================
+  // Stream Chunk Creation Methods (for OpenAI streaming format)
 
   /**
    * Creates an OpenAI-compatible stream chunk for text content.

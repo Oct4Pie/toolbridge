@@ -141,9 +141,7 @@ function validateTimeout(timeoutMs: number, timeoutLabel: string): string {
 function collectValidationErrors(config: TestingConfig): ValidationResult {
   const errors: string[] = [];
 
-  // ========================================================================
   // Validate server configuration
-  // ========================================================================
 
   const portError = validatePort(config.server.proxyPort, "server.proxyPort");
   if (portError) errors.push(portError);
@@ -170,9 +168,7 @@ function collectValidationErrors(config: TestingConfig): ValidationResult {
     errors.push(`server.proxyPort (${config.server.proxyPort}) is in reserved range (< 1024)`);
   }
 
-  // ========================================================================
   // Validate mock servers configuration
-  // ========================================================================
 
   const openaiPortError = validatePort(config.mockServers.openaiPort, "mockServers.openaiPort");
   if (openaiPortError) errors.push(openaiPortError);
@@ -204,9 +200,7 @@ function collectValidationErrors(config: TestingConfig): ValidationResult {
   );
   if (responseDelayError) errors.push(responseDelayError);
 
-  // ========================================================================
   // Validate models configuration
-  // ========================================================================
 
   const modelError = validateModelName(config.models.openaiCompatible, "models.openaiCompatible");
   if (modelError) errors.push(modelError);
@@ -226,9 +220,7 @@ function collectValidationErrors(config: TestingConfig): ValidationResult {
   );
   if (fallbackOllamaError) errors.push(fallbackOllamaError);
 
-  // ========================================================================
   // Validate backends configuration
-  // ========================================================================
 
   if (!isValidUrl(config.backends.openaiCompatibleUrl)) {
     errors.push(
@@ -242,9 +234,7 @@ function collectValidationErrors(config: TestingConfig): ValidationResult {
     );
   }
 
-  // ========================================================================
   // Validate timeouts configuration
-  // ========================================================================
 
   const standardTimeoutError = validateTimeout(config.timeouts.standard, "timeouts.standard");
   if (standardTimeoutError) errors.push(standardTimeoutError);
@@ -258,9 +248,7 @@ function collectValidationErrors(config: TestingConfig): ValidationResult {
   const portWaitTimeoutError = validateTimeout(config.timeouts.portWait, "timeouts.portWait");
   if (portWaitTimeoutError) errors.push(portWaitTimeoutError);
 
-  // ========================================================================
   // Validate features configuration
-  // ========================================================================
 
   if (typeof config.features.enableStreamTesting !== "boolean") {
     errors.push(

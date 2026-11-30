@@ -1,9 +1,6 @@
 /**
  * BufferManager - Stream Buffering Component
  *
- * SSOT Compliance: Single source of truth for string buffering in stream processing.
- * Extracted from formatConvertingStreamProcessor to follow KISS principle.
- *
  * Purpose: Manage string buffering with overflow protection and buffer limits.
  *
  * Responsibilities:
@@ -11,8 +8,6 @@
  * - Detect buffer overflow conditions
  * - Provide buffer content and state queries
  * - Clear buffer when needed
- *
- * KISS Compliance: <150 lines, single responsibility, simple interface
  */
 
 import { config } from "../../../config.js";

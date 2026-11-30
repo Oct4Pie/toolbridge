@@ -61,9 +61,7 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-// ============================================================================
 // CHAT COMPLETIONS ENDPOINTS (with translation support)
-// ============================================================================
 
 // OpenAI-compatible chat completions endpoint
 app.post(OPENAI_ENDPOINTS.CHAT_COMPLETIONS, express.json({ limit: "50mb" }), chatCompletionsHandler);
@@ -74,16 +72,12 @@ app.post(OLLAMA_ENDPOINTS.CHAT, express.json({ limit: "50mb" }), chatCompletions
 // Ollama legacy generate endpoint (uses translation engine for all backends)
 app.post(OLLAMA_ENDPOINTS.GENERATE, express.json({ limit: "50mb" }), ollamaGenerateHandler);
 
-// ============================================================================
 // OPENAI MODEL ENDPOINTS (with translation support)
-// ============================================================================
 
 app.get(OPENAI_ENDPOINTS.MODELS, openaiModelsHandler);
 app.get(`${OPENAI_ENDPOINTS.MODELS}/:model`, openaiModelInfoHandler);
 
-// ============================================================================
 // OLLAMA API ENDPOINTS (with cross-backend translation)
-// ============================================================================
 //
 // Two categories of Ollama endpoints:
 //
@@ -150,9 +144,7 @@ if (SERVING_MODE === "ollama" && !IS_OLLAMA_MODE) {
   logger.info(`[SERVER] Ollama endpoints DISABLED (serving mode is ${SERVING_MODE.toUpperCase()})`);
 }
 
-// ============================================================================
 // OPENAI API PROXY (for other /v1/* endpoints)
-// ============================================================================
 
 // Generic proxy for all other /v1/* endpoints (models, embeddings, etc.)
 app.use("/v1", rejectUnsafeProxyPath, genericProxy);

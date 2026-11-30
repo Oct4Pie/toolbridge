@@ -2,7 +2,6 @@
  * Ollama Tool Handler
  *
  * Handles tool instruction injection and management for Ollama requests.
- * This is the SSOT for tool instruction logic, consolidating from payloadHandler.
  */
 
 import {
@@ -31,7 +30,6 @@ export class OllamaToolHandler {
 
   /**
    * Inject tool instructions into the Ollama request messages.
-   * This is the SSOT for tool instruction injection, consolidating logic from payloadHandler.
    */
   injectToolInstructions(
     ollamaRequest: Partial<OllamaRequest>,

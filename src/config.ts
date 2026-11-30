@@ -71,13 +71,13 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
     defaultMode: "openai",
     defaultChatPath: "/chat/completions",
     defaultBaseUrls: {
-      // SSOT: config.json - these are just hardcoded fallbacks if config.json is missing
+      // These are just hardcoded fallbacks if config.json is missing
       openai: "https://api.openai.com/v1",
       ollama: "http://localhost:11434",
     },
     ollama: {
       defaultContextLength: 32768,
-      // SSOT: config.json - this is just a hardcoded fallback if config.json is missing
+      // This is just a hardcoded fallback if config.json is missing
       defaultUrl: "http://localhost:11434",
     },
   },
@@ -149,7 +149,7 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> {
 
 const fileConfig = loadConfigFromFile();
 
-// Create logger using debug mode from config.json (SSOT)
+// Create logger using debug mode from config.json
 const debugMode = fileConfig.server?.defaultDebugMode ?? DEFAULT_CONFIG.server.defaultDebugMode;
 const logger = createLogger(debugMode);
 
@@ -246,14 +246,12 @@ export const config: ToolBridgeConfig = {
 
 export const PLACEHOLDER_API_KEY = config.validation.placeholders.apiKey;
 
-// ============================================================================
-// CONFIGURATION (SSOT: config.json)
+// CONFIGURATION (from config.json)
 // All configuration values (modes, URLs, ports, timeouts) come from config.json
 // Environment variables are ONLY used for secrets (API keys, credentials)
 // EXCEPTION: Tests can override backend mode and URLs via env vars
-// ============================================================================
 
-// SERVER CONFIGURATION - What ToolBridge serves to clients (SSOT: config.json)
+// SERVER CONFIGURATION - What ToolBridge serves to clients (from config.json)
 // SERVING_MODE defines the API format that clients see when connecting to ToolBridge
 // - "openai": Clients connect using OpenAI SDK/format → /v1/chat/completions endpoint
 // - "ollama": Clients connect using Ollama SDK/format → /api/chat endpoint
@@ -263,7 +261,7 @@ export const PROXY_PORT = Number(getEnv("PROXY_PORT") ?? config.server.defaultPo
 export const PROXY_HOST = config.server.defaultHost;
 const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
 
-// BACKEND CONFIGURATION - Where ToolBridge connects (SSOT: config.json)
+// BACKEND CONFIGURATION - Where ToolBridge connects (from config.json)
 // BACKEND_MODE MUST be explicitly set in config.json - auto-detection is NOT supported
 // - "openai": Connect to OpenAI-compatible provider (e.g., OpenAI, OpenRouter)
 // - "ollama": Connect to Ollama provider
@@ -273,7 +271,7 @@ export const BACKEND_MODE = (getEnv("BACKEND_MODE") ?? config.backends.defaultMo
 export const IS_OLLAMA_MODE = BACKEND_MODE === "ollama";
 export const IS_OPENAI_MODE = BACKEND_MODE === "openai";
 
-// Backend URLs - resolved from config.json only (SSOT)
+// Backend URLs - resolved from config.json only
 // EXCEPTION: Tests can override via BACKEND_LLM_BASE_URL env var
 const defaultBackendUrls = config.backends.defaultBaseUrls;
 export const OPENAI_BACKEND_URL = getEnv("BACKEND_LLM_BASE_URL") ?? defaultBackendUrls?.openai ?? "";
@@ -301,9 +299,7 @@ export const DEBUG_MODE = DEBUG_MODE_ENV === undefined
   ? config.server.defaultDebugMode
   : DEBUG_MODE_ENV === "true" || DEBUG_MODE_ENV === "1";
 
-// ============================================================================
-// SECRETS (from .env - SSOT for all sensitive data)
-// ============================================================================
+// SECRETS (from .env)
 
 // API Keys (sensitive - from env only)
 const ENV_BACKEND_LLM_API_KEY = coalesceEnv(
@@ -320,9 +316,7 @@ export const TOOLBRIDGE_API_KEYS: string[] = (getEnv("TOOLBRIDGE_API_KEYS") ?? "
   .map((key) => key.trim())
   .filter((key) => key.length > 0);
 
-// ============================================================================
 // TOOL CONFIGURATION (from config.json)
-// ============================================================================
 
 export const MAX_TOOL_ITERATIONS = config.tools.maxIterations;
 export const PASS_TOOLS = config.tools.passTools;
@@ -331,35 +325,27 @@ export const TOOL_REINJECTION_MESSAGE_COUNT = config.tools.reinjectionMessageCou
 export const TOOL_REINJECTION_TOKEN_COUNT = config.tools.reinjectionTokenCount;
 export const TOOL_REINJECTION_TYPE: "system" | "user" = config.tools.reinjectionType;
 
-// ============================================================================
 // PERFORMANCE CONFIGURATION (from config.json)
-// ============================================================================
 
 export const MAX_BUFFER_SIZE = config.performance.maxBufferSize;
 export const CONNECTION_TIMEOUT = config.performance.connectionTimeout;
 export const MAX_STREAM_BUFFER_SIZE = config.performance.maxStreamBufferSize;
 export const STREAM_CONNECTION_TIMEOUT = config.performance.streamConnectionTimeout;
 
-// ============================================================================
 // HEADERS (from config.json)
-// ============================================================================
 
 export const HTTP_REFERER = config.headers.httpReferer;
 export const X_TITLE = config.headers.xTitle;
 
 export const OPENAI_API_KEY = getEnv("OPENAI_API_KEY") ?? "";
 
-// ============================================================================
 // TEST MODELS (from config.json)
-// ============================================================================
 
 export const TEST_MODEL = config.testing?.models?.openai ?? "gpt-4o";
 export const TEST_MODEL_OPENAI = config.testing?.models?.openai ?? "gpt-4o";
 export const TEST_MODEL_OLLAMA = config.testing?.models?.ollama ?? "qwen3:latest";
 
-// ============================================================================
 // COMPUTED VALUES
-// ============================================================================
 
 const sanitizedBackendBaseUrl = BACKEND_LLM_BASE_URL.replace(/\/+$/, "");
 const normalizedChatPath = BACKEND_LLM_CHAT_PATH.startsWith("/")
@@ -422,7 +408,7 @@ export function validateConfig(): void {
   }
 
   // Log configuration for debugging
-  logger.info("ToolBridge Configuration (SSOT: config.json):");
+  logger.info("ToolBridge configuration:");
   logger.info(`  Serving Mode: ${SERVING_MODE.toUpperCase()} (clients use ${SERVING_MODE.toUpperCase()} API format)`);
   logger.info(`  Backend Mode: ${BACKEND_MODE.toUpperCase()} (connecting to ${BACKEND_MODE.toUpperCase()} provider)`);
   logger.info(`  Backend URL: ${BACKEND_LLM_BASE_URL}`);

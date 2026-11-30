@@ -1,13 +1,11 @@
 /**
  * OpenAI API Types
  *
- * SSOT Strategy: ALL types come from src/types/generated/openai/
+ * Strategy: ALL types come from src/types/generated/openai/
  * This file ONLY re-exports and adds request types (which cannot be auto-generated).
  */
 
-// ============================================================
-// GENERATED RESPONSE TYPES (SSOT) - Re-export ONLY
-// ============================================================
+// GENERATED RESPONSE TYPES - Re-export ONLY
 export type {
   ChatCompletionResponse,
   ChatCompletionStreamChunk,
@@ -35,17 +33,13 @@ export type {
   Delta as OpenAIStreamDelta
 } from './generated/openai/index.js';
 
-// ============================================================
 // UTILITY TYPES FOR CONVERTERS/HANDLERS
-// ============================================================
 
 // Streaming delta can have partial fields during streaming (first chunk has role, content chunks have content)
 import type { Delta } from './generated/openai/index.js';
 export type StreamingDelta = Partial<Delta>;
 
-// ============================================================
 // REQUEST TYPES (Manual - cannot be auto-generated)
-// ============================================================
 
 export interface OpenAIFunction {
   name: string;

@@ -39,7 +39,7 @@ console.log(`Ollama Model: ${OLLAMA_MODEL}`);
 console.log(`Ollama Backend: ${OLLAMA_BASE}`);
 console.log("");
 
-// Tool definitions imported from fixtures (SSOT)
+// Tool definitions imported from fixtures
 
 describeReal("🔧 Tool Calling with Real Backends", function() {
   this.timeout(120000);
@@ -92,9 +92,7 @@ describeReal("🔧 Tool Calling with Real Backends", function() {
     await server.cleanup();
   });
 
-  // ============================================================================
   // SECTION 1: OpenAI SDK → OpenAI Backend
-  // ============================================================================
 
   describe("1️⃣ OpenAI SDK → OpenAI Backend", function() {
 
@@ -178,9 +176,7 @@ describeReal("🔧 Tool Calling with Real Backends", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 2: OpenAI SDK → Ollama Backend (XML Tool Calling)
-  // ============================================================================
 
   describe("2️⃣ OpenAI SDK → Ollama Backend (XML Tool Calling)", function() {
     this.timeout(120000);
@@ -456,9 +452,7 @@ describeReal("🔧 Tool Calling with Real Backends", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 3: Ollama SDK → OpenAI Backend
-  // ============================================================================
 
   describe("3️⃣ Ollama SDK → OpenAI Backend", function() {
 
@@ -500,9 +494,7 @@ describeReal("🔧 Tool Calling with Real Backends", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 4: Ollama SDK → Ollama Backend
-  // ============================================================================
 
   describe("4️⃣ Ollama SDK → Ollama Backend", function() {
     this.timeout(120000);
@@ -598,9 +590,7 @@ describeReal("🔧 Tool Calling with Real Backends", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 5: XML Wrapper Detection Validation
-  // ============================================================================
 
   describe("5️⃣ XML Wrapper Detection Validation", () => {
     let ollamaServer: Awaited<ReturnType<typeof import("../utils/testServerHelpers.js").setupTestServer>>;
@@ -664,9 +654,7 @@ describeReal("🔧 Tool Calling with Real Backends", function() {
     });
   });
 
-  // ============================================================================
   // SECTION 6: Format Conversion Verification
-  // ============================================================================
 
   describe("6️⃣ Format Conversion Verification", () => {
     let ollamaServer: Awaited<ReturnType<typeof import("../utils/testServerHelpers.js").setupTestServer>>;

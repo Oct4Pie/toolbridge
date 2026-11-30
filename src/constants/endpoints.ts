@@ -1,11 +1,4 @@
-/**
- * API Endpoint Constants - SSOT for all API routes
- *
- * This file defines all API endpoint paths in ONE place to prevent duplication
- * and ensure consistency across the codebase.
- *
- * SSOT Principle: All endpoint references must import from this file.
- */
+/** API endpoint paths. */
 
 /**
  * Ollama API Endpoints

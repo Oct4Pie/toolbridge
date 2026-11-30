@@ -5,7 +5,6 @@ import type { ToolCallDetectionResult } from "../../../types/index.js";
 
 /**
  * Create negative detection result (no tool call detected)
- * Extracted to eliminate duplication (DRY principle)
  */
 const createNegativeResult = (): ToolCallDetectionResult => ({
   isPotential: false,
@@ -21,7 +20,7 @@ const createNegativeResult = (): ToolCallDetectionResult => ({
  * MOVED FROM HANDLER LAYER (src/handlers/toolCallHandler.ts)
  * Parsers should not depend on handlers - this is the correct location.
  *
- * IMPORTANT: Strips thinking tags before detection to prevent detecting
+ * Strips thinking tags before detection to prevent detecting
  * tool calls inside <think></think> blocks (model reasoning).
  *
  * @param content - Text content to analyze
@@ -69,7 +68,7 @@ export function detectPotentialToolCall(
     return createNegativeResult();
   }
 
-  // CRITICAL: Check for toolbridge_calls wrapper - this is ALWAYS a tool call container
+  // Check for toolbridge_calls wrapper - this is ALWAYS a tool call container
   // Even if incomplete, if we see this tag, we know it's a tool call attempt
   const hasWrapperStart = contentToCheck.includes("<toolbridge_calls");
   const hasWrapperEnd = contentToCheck.includes("</toolbridge_calls>");

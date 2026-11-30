@@ -7,7 +7,7 @@ const GENERIC_MESSAGE_ROLES: ReadonlySet<GenericMessageRole> = new Set([
   'tool',
 ]);
 /**
- * Type Guards - SSOT for Runtime Type Checking
+ * Runtime type guards
  *
  * Centralizes type guard utilities used across converters.
  * Prevents duplication of type-checking logic.
@@ -21,7 +21,7 @@ export type UnknownRecord = Record<string, unknown>;
 /**
  * Type guard to check if value is a plain object (not array, not null)
  * 
- * SSOT for object type checking across all converters.
+ * Object type checking across all converters.
  * Used for parameter normalization and validation.
  */
 export const isRecord = (value: unknown): value is UnknownRecord =>

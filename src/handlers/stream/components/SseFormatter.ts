@@ -1,17 +1,12 @@
 /**
  * SseFormatter - Server-Sent Events Formatting Component
  *
- * SSOT Compliance: Single source of truth for SSE formatting.
- * Extracted from openaiStreamProcessor to follow KISS principle.
- *
  * Purpose: Format chunks as Server-Sent Events (SSE) protocol.
  *
  * Responsibilities:
  * - Format data chunks as SSE "data: {json}\n\n"
  * - Format done signal as "data: [DONE]\n\n"
  * - Format error messages as SSE chunks
- *
- * KISS Compliance: <100 lines, single responsibility, simple interface
  */
 
 import { logger } from "../../../logging/index.js";

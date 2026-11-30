@@ -1,9 +1,4 @@
-/**
- * Translation Service Implementation
- *
- * SSOT for all format conversions. All handlers MUST use this service.
- * Direct converter imports in handlers are FORBIDDEN.
- */
+/** Format conversions between providers. Handlers use this instead of converters directly. */
 
 import { setupStreamHandler } from '../handlers/streamingHandler.js';
 import { translate, translateResponse } from '../translation/index.js';

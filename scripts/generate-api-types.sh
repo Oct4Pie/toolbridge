@@ -407,7 +407,6 @@ EOF
 
 cat > "${OUTPUT_DIR}/index.ts" << 'EOF'
 // Auto-generated API types from live endpoints
-// SSOT for OpenAI and Ollama API types
 // DO NOT EDIT - regenerate with: npm run generate:types
 
 export * as OpenAI from './openai/index.js';

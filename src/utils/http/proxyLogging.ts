@@ -1,6 +1,5 @@
 /**
  * Proxy logging utilities
- * SSOT for request/response logging in proxy middleware
  */
 
 import { logger } from "../../logging/index.js";
