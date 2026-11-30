@@ -27,7 +27,7 @@ export function extractAuthHeader(req: Request): string | undefined {
  */
 export function logDebugResponse(context: string, response: unknown): void {
   if (configService.isDebugMode()) {
-    logger.debug(`[${context}] Response payload:`, JSON.stringify(response, null, 2));
+    logger.debugJson(`[${context}] Response payload:`, response);
   }
 }
 

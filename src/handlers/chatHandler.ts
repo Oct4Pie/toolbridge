@@ -90,11 +90,8 @@ const chatCompletionsHandler = async (
   res: ChatCompletionResponse
 ): Promise<void> => {
   logger.debug("\n--- New Chat Completions Request ---");
-  logger.debug(
-    "[CLIENT REQUEST] Headers:",
-    JSON.stringify(redactHeaders(req.headers), null, 2),
-  );
-  logger.debug("[CLIENT REQUEST] Body:", JSON.stringify(req.body, null, 2));
+  logger.debugJson("[CLIENT REQUEST] Headers:", redactHeaders(req.headers));
+  logger.debugJson("[CLIENT REQUEST] Body:", req.body);
   logger.debug("[CLIENT REQUEST] URL:", req.url);
 
   const clientRequestFormat: RequestFormat = formatDetectionService.detectRequestFormat(
@@ -162,10 +159,7 @@ const chatCompletionsHandler = async (
         knownToolNames,
       );
 
-      logger.debug(
-        "[CONVERTED REQUEST] Payload for backend:",
-        JSON.stringify(translated, null, 2),
-      );
+      logger.debugJson("[CONVERTED REQUEST] Payload for backend:", translated);
 
       return translated;
     };
@@ -231,10 +225,7 @@ const chatCompletionsHandler = async (
         knownToolNames,
       ) as OpenAIResponse;
 
-      logger.debug(
-        "[FINAL RESPONSE] Sending to client:",
-        JSON.stringify(finalResponse, null, 2),
-      );
+      logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);
       res.json(finalResponse);
     } else {
       logger.debug(

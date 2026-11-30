@@ -1,5 +1,6 @@
 export interface Logger {
   debug: (...args: unknown[]) => void;
+  debugJson: (label: string, value: unknown) => void;
   log: (...args: unknown[]) => void;
   error: (...args: unknown[]) => void;
   warn: (...args: unknown[]) => void;
@@ -45,6 +46,12 @@ export function createLogger(debugMode: boolean | string = false): Logger {
   
   return {
     debug: (...args: unknown[]) => debug(isDebugEnabled, ...args),
+    // Serializes only when debug is on
+    debugJson: (label: string, value: unknown) => {
+      if (isDebugEnabled) {
+        debug(true, label, JSON.stringify(value, null, 2));
+      }
+    },
     log: (...args: unknown[]) => debug(isDebugEnabled, ...args),
     error,
     warn,

@@ -59,12 +59,9 @@ class BackendServiceImpl implements BackendService {
       loggedHeaders["Referer"] = loggedHeaders["HTTP-Referer"];
       delete loggedHeaders["HTTP-Referer"];
     }
-    logger.debug(
-      `[BACKEND REQUEST] Headers:`,
-      JSON.stringify(loggedHeaders, null, 2),
-    );
+    logger.debugJson(`[BACKEND REQUEST] Headers:`, loggedHeaders);
 
-    logger.debug(`[BACKEND REQUEST] Payload:`, JSON.stringify(payload, null, 2));
+    logger.debugJson(`[BACKEND REQUEST] Payload:`, payload);
   }
 
   private async postWithRetries<T>(

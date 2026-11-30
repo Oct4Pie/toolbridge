@@ -36,8 +36,8 @@ interface GenerateRequest extends Request {
 
 const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promise<void> => {
   logger.debug("\n--- New Ollama Generate Request ---");
-  logger.debug("[CLIENT REQUEST] Headers:", JSON.stringify(redactHeaders(req.headers), null, 2));
-  logger.debug("[CLIENT REQUEST] Body:", JSON.stringify(req.body, null, 2));
+  logger.debugJson("[CLIENT REQUEST] Headers:", redactHeaders(req.headers));
+  logger.debugJson("[CLIENT REQUEST] Body:", req.body);
   logger.debug("[CLIENT REQUEST] URL:", req.url);
 
   // Basic validation – Ollama generate requires a model plus either prompt or messages
@@ -85,7 +85,7 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
         knownToolNames,
       );
 
-      logger.debug('[CONVERTED REQUEST] Payload for backend:', JSON.stringify(backendPayload, null, 2));
+      logger.debugJson('[CONVERTED REQUEST] Payload for backend:', backendPayload);
     } else {
       logger.debug(`[FORMAT] Request format matches backend format. Passing through translation layer for tool injection.`);
 
@@ -123,7 +123,7 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
         knownToolNames,
       ) as OllamaResponse;
 
-      logger.debug('[FINAL RESPONSE] Sending generate result to client:', JSON.stringify(finalResponse, null, 2));
+      logger.debugJson('[FINAL RESPONSE] Sending generate result to client:', finalResponse);
       res.json(finalResponse);
       return;
     }

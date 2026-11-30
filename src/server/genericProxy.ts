@@ -69,7 +69,7 @@ const proxyOptions = {
         `[PROXY RESPONSE] Status: ${proxyRes.statusCode} (${contentType ?? "N/A"}) for ${expressReq.method} ${expressReq.originalUrl}`,
       );
       logger.debug(`[PROXY RESPONSE] Headers received from backend:`);
-      logger.debug(JSON.stringify(redactHeaders(proxyRes.headers), null, 2));
+      logger.debugJson("headers:", redactHeaders(proxyRes.headers));
 
       if (typeof contentType === "string" && contentType.includes("text/event-stream")) {
         res.setHeader("Content-Type", "text/event-stream");

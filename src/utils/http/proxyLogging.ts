@@ -30,7 +30,7 @@ export const logRequestDetails = (
   if (req.ip && req.ip !== "") {
     logger.debug(`[${label}] Client IP: ${req.ip}`);
   }
-  logger.debug(`[${label}] Headers:`, JSON.stringify(redactHeaders(headers), null, 2));
+  logger.debugJson(`[${label}] Headers:`, redactHeaders(headers));
 
   if (body && req.method !== "GET" && req.method !== "HEAD") {
     let safeBody: unknown;
@@ -42,7 +42,7 @@ export const logRequestDetails = (
     } catch {
       safeBody = "[Unable to parse or clone body]";
     }
-    logger.debug(`[${label}] Body:`, JSON.stringify(safeBody, null, 2));
+    logger.debugJson(`[${label}] Body:`, safeBody);
   }
   logger.debug(`[${label}] =====================\n`);
 };

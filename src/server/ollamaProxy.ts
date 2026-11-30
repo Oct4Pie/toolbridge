@@ -76,7 +76,7 @@ const ollamaProxyOptions = {
         `[OLLAMA PROXY RESPONSE] Status: ${proxyRes.statusCode} (${contentType ?? "N/A"}) for ${expressReq.method} ${expressReq.originalUrl}`,
       );
       logger.debug(`[OLLAMA PROXY RESPONSE] Headers received from backend:`);
-      logger.debug(JSON.stringify(redactHeaders(proxyRes.headers), null, 2));
+      logger.debugJson("headers:", redactHeaders(proxyRes.headers));
 
       // Preserve streaming for endpoints that support it
       if (typeof contentType === "string" &&
