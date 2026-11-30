@@ -135,19 +135,28 @@ function coalesceEnv(...keys: string[]): string | undefined {
   return undefined;
 }
 
-function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> {
+function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
+  const configPath = join(process.cwd(), "config.json");
+  let configFile: string;
   try {
-    const configPath = join(process.cwd(), "config.json");
-    const configFile = readFileSync(configPath, "utf8");
+    configFile = readFileSync(configPath, "utf8");
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      console.warn(`[CONFIG] ${configPath} not found. Using defaults.`);
+      return null;
+    }
+    throw new Error(`Cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
     return JSON.parse(configFile) as DeepPartial<ToolBridgeConfig>;
   } catch (error: unknown) {
-    // Can't use logger here as it's not created yet
-    console.warn(`[CONFIG] Unable to load config.json (${error instanceof Error ? error.message : "Unknown error"}). Using defaults.`);
-    return {};
+    throw new Error(`Invalid JSON in ${configPath}: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-const fileConfig = loadConfigFromFile();
+const loadedConfig = loadConfigFromFile();
+const CONFIG_FILE_FOUND = loadedConfig !== null;
+const fileConfig = loadedConfig ?? {};
 
 // Create logger using debug mode from config.json
 const debugMode = fileConfig.server?.defaultDebugMode ?? DEFAULT_CONFIG.server.defaultDebugMode;
@@ -390,6 +399,10 @@ export function validateConfig(): void {
 
   if (Number.isNaN(PROXY_PORT) || PROXY_PORT < 1 || PROXY_PORT > 65_535) {
     errors.push("PROXY_PORT must be a valid port number between 1 and 65535");
+  }
+
+  if (!CONFIG_FILE_FOUND && getEnv("BACKEND_LLM_BASE_URL") === undefined) {
+    errors.push("config.json not found: set BACKEND_LLM_BASE_URL so the backend key is not sent to a default URL");
   }
 
   if (TOOLBRIDGE_API_KEYS.some((key) => key.length < 16)) {
