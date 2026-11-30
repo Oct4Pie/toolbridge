@@ -81,12 +81,14 @@ export type OllamaStreamChunkFields = {
 // REQUEST TYPES (Manual - cannot be auto-generated)
 
 export interface OllamaMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
   images?: string[];
   thinking?: string;
+  tool_name?: string;
+  tool_call_id?: string;
   tool_calls?: Array<{
-    id: string;
+    id?: string;
     function: {
       index?: number;
       name: string;

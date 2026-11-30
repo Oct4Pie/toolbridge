@@ -10,9 +10,23 @@ import { isRecord, type UnknownRecord } from '../../utils/typeGuards.js';
 import type { OllamaMessage, OllamaRequest } from '../../../types/ollama.js';
 import type {
   GenericLLMRequest,
+  GenericMessage,
   GenericTool,
+  GenericToolCall,
   ConversionContext,
 } from '../../types/index.js';
+
+function parseToolArguments(args: string | Record<string, unknown>): Record<string, unknown> {
+  if (typeof args !== 'string') {
+    return args;
+  }
+  try {
+    const parsed: unknown = args.trim() === '' ? {} : JSON.parse(args);
+    return isRecord(parsed) ? parsed : { input: parsed };
+  } catch {
+    return { input: args };
+  }
+}
 
 export class OllamaRequestConverter {
   /**
@@ -147,32 +161,124 @@ export class OllamaRequestConverter {
   /**
    * Convert messages from Ollama format to generic format
    */
-  private convertMessagesToGeneric(messages: unknown): GenericLLMRequest['messages'] {
+  private convertMessagesToGeneric(messages: unknown): GenericMessage[] {
     if (!Array.isArray(messages)) {
       return [];
     }
 
-    return messages
-      .filter((msg): msg is OllamaMessage => {
-        return isRecord(msg) &&
-               typeof (msg as Record<string, unknown>)['role'] === 'string' &&
-               ['system', 'user', 'assistant'].includes((msg as Record<string, unknown>)['role'] as string);
-      })
-      .map(msg => ({
-        role: msg.role,
-        content: msg.content,
-      }));
+    const result: GenericMessage[] = [];
+    let openCalls: GenericToolCall[] = [];
+
+    messages.forEach((msg: unknown, index) => {
+      if (!isRecord(msg) || typeof msg['role'] !== 'string') {
+        return;
+      }
+      const role = msg['role'];
+      const content = typeof msg['content'] === 'string' ? msg['content'] : '';
+
+      if (role === 'assistant') {
+        const toolCalls = this.toGenericToolCalls(msg['tool_calls'], index);
+        if (toolCalls.length > 0) {
+          openCalls = [...toolCalls];
+          result.push({ role, content, tool_calls: toolCalls });
+        } else {
+          result.push({ role, content });
+        }
+        return;
+      }
+
+      if (role === 'tool') {
+        const toolName = typeof msg['tool_name'] === 'string'
+          ? msg['tool_name']
+          : typeof msg['name'] === 'string' ? msg['name'] : undefined;
+        const explicitId = typeof msg['tool_call_id'] === 'string' ? msg['tool_call_id'] : undefined;
+
+        // Ollama results carry no id: pair with the oldest open call, preferring a name match
+        let matchIndex = explicitId !== undefined
+          ? openCalls.findIndex((call) => call.id === explicitId)
+          : openCalls.findIndex((call) => call.function.name === toolName);
+        if (matchIndex === -1 && explicitId === undefined) {
+          matchIndex = openCalls.length > 0 ? 0 : -1;
+        }
+        const match = matchIndex === -1 ? undefined : openCalls.splice(matchIndex, 1)[0];
+
+        const name = toolName ?? match?.function.name;
+        result.push({
+          role: 'tool',
+          content,
+          tool_call_id: explicitId ?? match?.id ?? `call_${index}`,
+          ...(name !== undefined && { name }),
+        });
+        return;
+      }
+
+      if (role === 'system' || role === 'user') {
+        result.push({ role, content });
+      }
+    });
+
+    return result;
+  }
+
+  private toGenericToolCalls(raw: unknown, messageIndex: number): GenericToolCall[] {
+    if (!Array.isArray(raw)) {
+      return [];
+    }
+
+    const calls: GenericToolCall[] = [];
+    raw.forEach((call: unknown, callIndex) => {
+      if (!isRecord(call) || !isRecord(call['function']) || typeof call['function']['name'] !== 'string') {
+        return;
+      }
+      const fn = call['function'];
+      const args = fn['arguments'];
+      calls.push({
+        // Position-based so the same history always yields the same ids
+        id: typeof call['id'] === 'string' && call['id'] !== '' ? call['id'] : `call_${messageIndex}_${callIndex}`,
+        type: 'function',
+        function: {
+          name: fn['name'] as string,
+          arguments: typeof args === 'string' ? args : JSON.stringify(isRecord(args) ? args : {}),
+        },
+      });
+    });
+    return calls;
   }
 
   /**
    * Convert messages from generic format to Ollama format
    */
-  private convertMessagesFromGeneric(messages: GenericLLMRequest['messages']): OllamaMessage[] {
-    return messages
-      .filter(msg => ['system', 'user', 'assistant'].includes(msg.role))
-      .map(msg => ({
-        role: msg.role as 'system' | 'user' | 'assistant',
-        content: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content),
-      }));
+  private convertMessagesFromGeneric(messages: GenericMessage[]): OllamaMessage[] {
+    const namesById = new Map<string, string>();
+    const result: OllamaMessage[] = [];
+
+    for (const msg of messages) {
+      const content = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content ?? '');
+
+      if (msg.role === 'assistant' && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+        result.push({
+          role: 'assistant',
+          content,
+          tool_calls: msg.tool_calls.map((call) => {
+            namesById.set(call.id, call.function.name);
+            return {
+              id: call.id,
+              function: { name: call.function.name, arguments: parseToolArguments(call.function.arguments) },
+            };
+          }),
+        });
+        continue;
+      }
+
+      if (msg.role === 'tool' || msg.role === 'function') {
+        const name = msg.name ?? (msg.tool_call_id !== undefined ? namesById.get(msg.tool_call_id) : undefined);
+        result.push({ role: 'tool', content, ...(name !== undefined && { tool_name: name }) });
+        continue;
+      }
+
+      result.push({ role: msg.role, content });
+    }
+
+    return result;
   }
 }
