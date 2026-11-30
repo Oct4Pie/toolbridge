@@ -280,6 +280,10 @@ Set `TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true` to override, e.g. when a gateway in 
 authenticates clients. Per-request `Authorization: Bearer ollama` routing is unavailable while
 client auth is on.
 
+Under `/v1`, only chat completions, models, embeddings, completions and moderations are
+served. With an Ollama backend, model management routes (`/api/pull`, `/api/delete`, ...) are
+off while client auth is on; set `TOOLBRIDGE_OLLAMA_MANAGEMENT=true` to enable them.
+
 ### Backend Modes
 
 - **OpenAI Mode** (`backends.defaultMode = "openai"`): Proxies to OpenAI-compatible APIs (OpenAI, Groq, OpenRouter).
