@@ -7,6 +7,7 @@
 
 import { config } from "../../../config.js";
 import { logger } from "../../../logging/index.js";
+import { escapeRegExp } from "../utils/escapeRegExp.js";
 import { detectPotentialToolCall } from "../utils/toolCallDetection.js";
 
 import { htmlStartRegex } from "./HtmlFilter.js";
@@ -46,7 +47,7 @@ const extractToolCallAfterHtml = (
   for (const toolName of knownToolNames) {
     const startIndex = content.indexOf(`<${toolName}`);
     if (startIndex > 0) {
-      const closingTagPattern = new RegExp(`</${toolName}>`, 'i');
+      const closingTagPattern = new RegExp(`</${escapeRegExp(toolName)}>`, 'i');
       const closingMatch = content.match(closingTagPattern);
       if (closingMatch?.index !== undefined && closingMatch.index > startIndex) {
         const endIndex = closingMatch.index + closingMatch[0].length;
@@ -80,7 +81,7 @@ const tryExtractCompleteToolCall = (
   if (detection.rootTagName) {
     for (const toolName of knownToolNames) {
       if (toolName.toLowerCase() === detection.rootTagName.toLowerCase()) {
-        const tagRegex = new RegExp(`<${toolName}[^>]*?>([\\s\\S]*?)<\\/${toolName}>`, 'gi');
+        const tagRegex = new RegExp(`<${escapeRegExp(toolName)}[^>]*?>([\\s\\S]*?)<\\/${escapeRegExp(toolName)}>`, 'gi');
         let match: RegExpExecArray | null;
         while ((match = tagRegex.exec(workingContent)) !== null) {
           const potentialTool = match[0];

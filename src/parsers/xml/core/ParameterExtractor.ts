@@ -3,6 +3,7 @@
  */
 
 import { logger } from "../../../logging/index.js";
+import { escapeRegExp } from "../utils/escapeRegExp.js";
 import { decodeCdataAndEntities } from "../utils/xmlCleaning.js";
 import { extractNestedObject, parseValue } from "../utils/xmlValueParsing.js";
 
@@ -27,7 +28,7 @@ export const buildArgumentsFromXml = (
   const rootToolName = options.rootToolName;
 
   const contentRegex = rootToolName
-    ? new RegExp(`<\\s*${rootToolName}[^>]*>([\\s\\S]*?)<\\/${rootToolName}>`, 'i')
+    ? new RegExp(`<\\s*${escapeRegExp(rootToolName)}[^>]*>([\\s\\S]*?)<\\/${escapeRegExp(rootToolName)}>`, 'i')
     : null;
 
   const contentMatch = contentRegex ? contentRegex.exec(xml) : null;

@@ -1,6 +1,8 @@
 
 import { logger } from "../../../logging/index.js";
 
+import { escapeRegExp } from "./escapeRegExp.js";
+
 import type { ExtractedToolCall } from "../../../types/index.js";
 
 /**
@@ -65,7 +67,7 @@ export function parseJSONToolCall(
 
     // Pattern: toolName...{
     for (const toolName of knownToolNames) {
-        const escapedName = toolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const escapedName = escapeRegExp(toolName);
 
         // Find start of tool call
         // Matches: toolName { or toolName({ or toolName( {

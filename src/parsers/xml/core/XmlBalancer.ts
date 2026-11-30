@@ -2,6 +2,7 @@
  * XML element balancing and region finding
  */
 
+import { escapeRegExp } from "../utils/escapeRegExp.js";
 import {
   parseStartTag,
   parseEndTag,
@@ -123,7 +124,7 @@ export const synthesizeRegionForUnbalancedElement = (
   startTag: StartTag,
 ): ElementRegion => {
   // First try: complete closing tag with '>'
-  const closeRegex = new RegExp(`<\\s*/\\s*${startTag.name}\\s*>`, 'i');
+  const closeRegex = new RegExp(`<\\s*/\\s*${escapeRegExp(startTag.name)}\\s*>`, 'i');
   const remainder = text.slice(startTag.end);
   const match = closeRegex.exec(remainder);
   if (match) {
@@ -133,7 +134,7 @@ export const synthesizeRegionForUnbalancedElement = (
   }
 
   // Second try: incomplete closing tag without '>' (streaming edge case)
-  const incompleteCloseRegex = new RegExp(`<\\s*/\\s*${startTag.name}\\s*$`, 'i');
+  const incompleteCloseRegex = new RegExp(`<\\s*/\\s*${escapeRegExp(startTag.name)}\\s*$`, 'i');
   const incompleteMatch = incompleteCloseRegex.exec(remainder);
   if (incompleteMatch) {
     const closeStart = startTag.end + incompleteMatch.index;

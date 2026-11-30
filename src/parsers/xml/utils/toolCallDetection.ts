@@ -1,6 +1,8 @@
 import { logger } from "../../../logging/index.js";
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 
+import { escapeRegExp } from "./escapeRegExp.js";
+
 import type { ToolCallDetectionResult } from "../../../types/index.js";
 
 /**
@@ -169,14 +171,14 @@ export function detectPotentialToolCall(
     // These are used by smaller LLMs that don't follow XML format
     for (const toolName of knownToolNames) {
       const jsonPatterns = [
-        new RegExp(`${toolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`, "i"),
-        new RegExp(`${toolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\(\\s*\\{`, "i"),
+        new RegExp(`${escapeRegExp(toolName)}\\s*\\{`, "i"),
+        new RegExp(`${escapeRegExp(toolName)}\\s*\\(\\s*\\{`, "i"),
       ];
 
       for (const pattern of jsonPatterns) {
         if (pattern.test(contentToCheck)) {
           // Check if JSON is complete (has matching closing brace)
-          const jsonMatch = contentToCheck.match(new RegExp(`${toolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(?:\\(\\s*)?(\\{[\\s\\S]*?\\})`, "i"));
+          const jsonMatch = contentToCheck.match(new RegExp(`${escapeRegExp(toolName)}\\s*(?:\\(\\s*)?(\\{[\\s\\S]*?\\})`, "i"));
           const isComplete = jsonMatch !== null;
 
           logger.debug(`[TOOL DETECTOR] Detected JSON format tool call "${toolName}" - complete: ${isComplete}`);
@@ -308,7 +310,7 @@ export function detectPotentialToolCall(
     // Also check for incomplete closing tag (missing final '>') - streaming edge case
     if (!hasMatchingClosingTag) {
       // Check if content ends with </tagname (without >)
-      const incompletePattern = new RegExp(`</${rootTagName}\\s*$`, 'i');
+      const incompletePattern = new RegExp(`</${escapeRegExp(rootTagName)}\\s*$`, 'i');
       hasIncompleteClosingTag = incompletePattern.test(trimmed);
     }
   } else if (prefixMatchKnownTool) {
@@ -323,7 +325,7 @@ export function detectPotentialToolCall(
     if (!hasMatchingClosingTag) {
       hasIncompleteClosingTag = knownToolNames.some(toolName => {
         if (toolName.toLowerCase().startsWith(rootTagName.toLowerCase())) {
-          const incompletePattern = new RegExp(`</${toolName}\\s*$`, 'i');
+          const incompletePattern = new RegExp(`</${escapeRegExp(toolName)}\\s*$`, 'i');
           return incompletePattern.test(trimmed);
         }
         return false;

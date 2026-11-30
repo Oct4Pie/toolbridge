@@ -25,6 +25,7 @@ import {
   extractToolCallsFromWrapper,
 } from "../toolCallParser.js";
 
+import { escapeRegExp } from "./escapeRegExp.js";
 import { parseJSONToolCall } from "./jsonFallback.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
@@ -154,8 +155,6 @@ export function extractToolCallsUnified(
   // Strategy 2: Fall back to direct extraction
   // Scan for each known tool name in the content
   const directResults: ExtractedToolCall[] = [];
-  const escapeRegExp = (value: string): string =>
-    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   for (const toolName of knownToolNames) {
     const pattern = new RegExp(

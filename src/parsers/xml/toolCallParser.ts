@@ -23,6 +23,7 @@ import {
   synthesizeRegionForUnbalancedElement,
 } from "./core/XmlBalancer.js";
 import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./processing/PartialToolExtractor.js";
+import { escapeRegExp } from "./utils/escapeRegExp.js";
 import { parseJSONToolCall } from "./utils/jsonFallback.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
 import { parseStartTag } from "./utils/xmlParsing.js";
@@ -72,6 +73,7 @@ export const extractToolCall = (
     if (knownToolNames.length > 0) {
       // First try: match complete closing tags (</name>)
       const toolRegexPattern = knownToolNames
+        .map(escapeRegExp)
         .map((name) => `<\\s*${name}[\\s\\S]*?<\\/${name}>`)
         .join('|');
       const toolFindRegex = new RegExp(`(${toolRegexPattern})`, 'i');
@@ -84,6 +86,7 @@ export const extractToolCall = (
         // This handles streaming edge cases where the > hasn't arrived yet
         // or is missing due to malformed output
         const lenientToolRegexPattern = knownToolNames
+          .map(escapeRegExp)
           .map((name) => `<\\s*${name}[\\s\\S]*?<\\/${name}>?`)
           .join('|');
         const lenientToolFindRegex = new RegExp(`(${lenientToolRegexPattern})`, 'i');
@@ -127,7 +130,7 @@ export const extractToolCall = (
   if (!chosen) {
     let earliest: { idx: number; tool: string } | null = null;
     for (const tool of knownToolNames) {
-      const regex = new RegExp(`<\\s*(?:[A-Za-z0-9_.-]+:)?${tool}\\b`, 'i');
+      const regex = new RegExp(`<\\s*(?:[A-Za-z0-9_.-]+:)?${escapeRegExp(tool)}\\b`, 'i');
       const match = regex.exec(working);
       if (match && (earliest === null || match.index < earliest.idx)) {
         earliest = { idx: match.index, tool };
@@ -189,8 +192,6 @@ export const extractToolCallFromWrapper = (
 
   return extractToolCall(unwrapped, knownToolNames);
 };
-
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const extractToolCallsFromWrapper = (
   text: string | null | undefined,
