@@ -38,7 +38,6 @@ import type { AddressInfo } from "net";
 validateConfig();
 
 const app = express();
-
 app.disable("x-powered-by");
 
 app.use(createClientAuth(TOOLBRIDGE_API_KEYS));
@@ -50,6 +49,7 @@ app.get("/healthz", (_req: Request, res: Response) => {
 app.get("/readyz", (_req: Request, res: Response) => {
   res.status(200).json({ status: "ready" });
 });
+
 app.get("/", (_req: Request, res: Response) => {
   res.json({
     message: "OpenAI Tool Proxy Server is running.",
@@ -134,7 +134,8 @@ if (IS_OLLAMA_MODE) {
 
   // Blob endpoints
   app.head("/api/blobs/:digest", ollamaProxy);                 // Check blob exists
-  app.post("/api/blobs/:digest", express.raw({ type: "application/octet-stream", limit: "10gb" }), ollamaProxy);
+  // Streamed by the proxy; no body parser
+  app.post("/api/blobs/:digest", ollamaProxy);
 
   logger.info(`[SERVER] Ollama proxy endpoints ENABLED (backend is Ollama)`);
   logger.info(`[SERVER]   Proxying management operations to: ${OLLAMA_EFFECTIVE_BACKEND_URL}`);
