@@ -11,6 +11,7 @@ import { createProxyMiddleware } from "http-proxy-middleware";
 
 import { OLLAMA_EFFECTIVE_BACKEND_URL } from "../config.js";
 import { logger } from "../logging/index.js";
+import { redactHeaders } from "../utils/http/index.js";
 import { logRequestDetails } from "../utils/http/proxyLogging.js";
 import {
   buildProxyRequestInfo,
@@ -75,7 +76,7 @@ const ollamaProxyOptions = {
         `[OLLAMA PROXY RESPONSE] Status: ${proxyRes.statusCode} (${contentType ?? "N/A"}) for ${expressReq.method} ${expressReq.originalUrl}`,
       );
       logger.debug(`[OLLAMA PROXY RESPONSE] Headers received from backend:`);
-      logger.debug(JSON.stringify(proxyRes.headers, null, 2));
+      logger.debug(JSON.stringify(redactHeaders(proxyRes.headers), null, 2));
 
       // Preserve streaming for endpoints that support it
       if (typeof contentType === "string" &&

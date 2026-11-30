@@ -114,9 +114,9 @@ export function detectPotentialToolCall(
     if (potentialToolCallPatterns.test(contentToCheck)) {
       logger.warn(
         "[TOOL DETECTOR] Detected potential tool call XML pattern but knownToolNames is empty. " +
-        "This may indicate tools were not passed correctly to the request. " +
-        `Content preview: "${contentToCheck.substring(0, 100)}..."`
+        "This may indicate tools were not passed correctly to the request."
       );
+      logger.debug(`[TOOL DETECTOR] Content preview: "${contentToCheck.substring(0, 100)}..."`);
     }
   }
 

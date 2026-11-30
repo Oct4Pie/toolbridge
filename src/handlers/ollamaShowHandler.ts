@@ -34,7 +34,7 @@ export default async function ollamaShowHandler(req: Request, res: Response): Pr
     const backendMode = configService.getBackendMode();
     const authHeader = extractAuthHeader(req);
 
-    logger.info(`[OLLAMA SHOW] Request body: ${JSON.stringify(req.body)} (backend mode: ${backendMode})`);
+    logger.debug(`[OLLAMA SHOW] Request body: ${JSON.stringify(req.body)} (backend mode: ${backendMode})`);
 
     // Extract model name from request body
     interface ShowRequest {

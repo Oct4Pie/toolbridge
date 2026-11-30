@@ -91,3 +91,28 @@ export function buildBackendHeaders(
 
   return headers;
 }
+
+const SENSITIVE_HEADERS = new Set([
+  "authorization",
+  "proxy-authorization",
+  "x-api-key",
+  "api-key",
+  "cookie",
+  "set-cookie",
+]);
+
+/** Copy of `headers` with credentials replaced, keeping the auth scheme. */
+export function redactHeaders(
+  headers: Record<string, string | string[] | number | undefined> | undefined,
+): Record<string, unknown> {
+  const redacted: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (!SENSITIVE_HEADERS.has(name.toLowerCase()) || value === undefined) {
+      redacted[name] = value;
+      continue;
+    }
+    const scheme = typeof value === "string" ? /^(\w+)\s+\S/.exec(value)?.[1] : undefined;
+    redacted[name] = scheme ? `${scheme} [REDACTED]` : "[REDACTED]";
+  }
+  return redacted;
+}

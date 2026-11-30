@@ -5,6 +5,8 @@
 
 import { logger } from "../../logging/index.js";
 
+import { redactHeaders } from "./headerUtils.js";
+
 interface ProxyRequest {
   method: string | undefined;
   headers: Record<string, string | string[] | undefined>;
@@ -29,7 +31,7 @@ export const logRequestDetails = (
   if (req.ip && req.ip !== "") {
     logger.debug(`[${label}] Client IP: ${req.ip}`);
   }
-  logger.debug(`[${label}] Headers:`, JSON.stringify(headers, null, 2));
+  logger.debug(`[${label}] Headers:`, JSON.stringify(redactHeaders(headers), null, 2));
 
   if (body && req.method !== "GET" && req.method !== "HEAD") {
     let safeBody: unknown;

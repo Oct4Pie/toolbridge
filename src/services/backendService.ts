@@ -11,7 +11,7 @@ import { config } from "../config.js";
 import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from "../constants/endpoints.js";
 import { FORMAT_OLLAMA } from "../handlers/formatDetector.js";
 import { logger } from "../logging/index.js";
-import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
+import { buildBackendHeaders, redactHeaders, streamToString } from "../utils/http/index.js";
 
 import { configService } from "./configService.js";
 
@@ -158,7 +158,7 @@ class BackendServiceImpl implements BackendService {
       logger.error(`[BACKEND ERROR] Response Status: ${errorStatus}`);
       logger.error(
         `[BACKEND ERROR] Response Headers:`,
-        JSON.stringify(error.response.headers, null, 2),
+        JSON.stringify(redactHeaders(error.response.headers as Record<string, string>), null, 2),
       );
       logger.error(`[BACKEND ERROR] Response Body:`, errorBody);
     } else if (error.request) {

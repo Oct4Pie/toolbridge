@@ -312,9 +312,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             logger.error(
               "[STREAM PROCESSOR] FC: Error parsing OpenAI SSE chunk data:",
               errorMessage,
-              "Data:",
-              data,
             );
+            logger.debug("[STREAM PROCESSOR] FC: Unparseable chunk data:", data);
 
             this.mainBuffer.append(line + "\n\n");
           }
@@ -512,7 +511,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       `[STREAM PROCESSOR] Error processing/converting chunk (${this.sourceFormat} -> ${this.targetFormat}):`,
       errorMessage,
     );
-    logger.error("[STREAM PROCESSOR] Failed Chunk Data:", piece);
+    logger.debug("[STREAM PROCESSOR] Failed Chunk Data:", piece);
     this.sendErrorToClient(`Error processing stream chunk: ${errorMessage}`);
   }
 

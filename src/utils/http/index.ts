@@ -6,6 +6,6 @@
  * the translation layer (OpenAIConverter) to maintain SSOT.
  */
 
-export { buildBackendHeaders } from './headerUtils.js';
+export { buildBackendHeaders, redactHeaders } from './headerUtils.js';
 export { formatSSEChunk, parseSSEDataLine } from './sseUtils.js';
 export { streamToString } from './streamUtils.js';

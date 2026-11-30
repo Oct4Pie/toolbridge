@@ -3,6 +3,7 @@ import { logger } from "../logging/index.js";
 import { configService, translationService, formatDetectionService, backendService } from "../services/index.js";
 import { extractToolNames } from "../translation/utils/formatUtils.js";
 import { handleStreamingBackendError, sendValidationError } from "../utils/http/errorResponseHandler.js";
+import { redactHeaders } from "../utils/http/index.js";
 
 import {
   FORMAT_OLLAMA,
@@ -91,7 +92,7 @@ const chatCompletionsHandler = async (
   logger.debug("\n--- New Chat Completions Request ---");
   logger.debug(
     "[CLIENT REQUEST] Headers:",
-    JSON.stringify(req.headers, null, 2),
+    JSON.stringify(redactHeaders(req.headers), null, 2),
   );
   logger.debug("[CLIENT REQUEST] Body:", JSON.stringify(req.body, null, 2));
   logger.debug("[CLIENT REQUEST] URL:", req.url);

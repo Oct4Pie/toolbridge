@@ -28,11 +28,7 @@ export default async function ollamaTagsHandler(req: Request, res: Response): Pr
     const backendMode = configService.getBackendMode();
     const authHeader = extractAuthHeader(req);
 
-    logger.info(`[OLLAMA TAGS] Request received from ${req.ip} (backend mode: ${backendMode})`);
-    logger.info(`[OLLAMA TAGS] Authorization header present: ${authHeader ? 'YES' : 'NO'}`);
-    if (authHeader) {
-      logger.info(`[OLLAMA TAGS] Auth header format: ${authHeader.substring(0, 20)}...`);
-    }
+    logger.debug(`[OLLAMA TAGS] Request received from ${req.ip} (backend mode: ${backendMode}, client auth header: ${authHeader ? 'yes' : 'no'})`);
 
     const response = await modelService.listModels('ollama', authHeader) as TagsResponse;
     logger.debug(`[OLLAMA TAGS] Returning ${response.models.length} models (backend=${backendMode})`);
