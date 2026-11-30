@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+dist
+coverage
+.nyc_output
+infra
+deploy
+*.md
+!README.md
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.vscode
+.idea
