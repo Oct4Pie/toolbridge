@@ -54,7 +54,7 @@ const extractToolCallAfterHtml = (
         const endIndex = closingMatch.index + closingMatch[0].length;
         const toolCallContent = content.substring(startIndex, endIndex);
         const extracted = extractToolCallFn(toolCallContent, knownToolNames);
-        if (extracted && extracted.name.toLowerCase() === toolName.toLowerCase()) {
+        if (extracted?.name.toLowerCase() === toolName.toLowerCase()) {
           return extracted;
         }
       }
@@ -87,7 +87,7 @@ const tryExtractCompleteToolCall = (
         while ((match = tagRegex.exec(workingContent)) !== null) {
           const potentialTool = match[0];
           const extracted = extractToolCallFn(potentialTool, knownToolNames);
-          if (extracted && extracted.name.toLowerCase() === toolName.toLowerCase()) {
+          if (extracted?.name.toLowerCase() === toolName.toLowerCase()) {
             return extracted;
           }
         }

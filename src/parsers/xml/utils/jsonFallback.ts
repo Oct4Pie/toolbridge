@@ -1,5 +1,6 @@
 
 import { logger } from "../../../logging/index.js";
+
 import type { ExtractedToolCall } from "../../../types/index.js";
 
 /**
@@ -72,7 +73,7 @@ export function parseJSONToolCall(
         const startPattern = new RegExp(`${escapedName}\\s*(?:\\(?\\s*)?({)`, "i");
         const match = text.match(startPattern);
 
-        if (match && match.index !== undefined) {
+        if (match?.index !== undefined) {
             // Calculate start index of the brace. 
             // match[0] is the full match, match[1] is the capturing group '{'
             // We need index of the '{' in the original text.

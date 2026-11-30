@@ -15,7 +15,7 @@ function normalizeGenericTools(tools: GenericTool[] = []): OpenAITool[] {
   if (!Array.isArray(tools) || tools.length === 0) { return []; }
 
   return tools
-    .filter((tool): tool is GenericTool => Boolean(tool && tool.type === 'function' && tool.function?.name))
+    .filter((tool): tool is GenericTool => Boolean(tool?.type === 'function' && tool.function?.name))
     .map((tool) => {
       const rawParams = tool.function.parameters;
       let parameters: OpenAIFunction['parameters'] = {

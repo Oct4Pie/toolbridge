@@ -19,7 +19,7 @@ export async function readNdjsonStream(response: Response): Promise<{ lines: str
         lines.push(line);
         try {
           const json = JSON.parse(line);
-          if (json && json.done === true) {
+          if (json?.done === true) {
             doneFlag = true;
           }
         } catch {

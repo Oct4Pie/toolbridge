@@ -19,7 +19,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
     const text = `Text <tool_name><param><value> & "quotes'</param></tool_name> After`;
     const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
 
-    if (result && result.name === "tool_name") {
+    if (result?.name === "tool_name") {
       assert.strictEqual(
         (result.arguments as Record<string, unknown>)['param'],
         "<value> & \"quotes'",
@@ -58,7 +58,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
       "Text <tool_name><param>some <tag> here</param></tool_name> After";
     const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
 
-    if (result && result.name === "tool_name") {
+    if (result?.name === "tool_name") {
       assert.strictEqual(
         (result.arguments as Record<string, unknown>)['param'],
         "some <tag> here",
@@ -129,7 +129,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
       "Text <tool_name><param>Line 1\nLine 2\r\nLine 3</param></tool_name> After";
     const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
 
-    if (result && result.name === "tool_name") {
+    if (result?.name === "tool_name") {
       assert.strictEqual(
         (result.arguments as Record<string, unknown>)['param'],
         "Line 1\nLine 2\r\nLine 3",

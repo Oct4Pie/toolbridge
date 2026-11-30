@@ -827,7 +827,7 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       if (toolName && argBuf) {
         parsedArgs = JSON.parse(argBuf);
         toolUsed = true;
-      } else if (contentBuf && contentBuf.includes("<render_report>")) {
+      } else if (contentBuf?.includes("<render_report>")) {
         throw new Error("PROXY FAILURE: Stream returned XML in content instead of tool_calls - translation layer not working");
       }
 

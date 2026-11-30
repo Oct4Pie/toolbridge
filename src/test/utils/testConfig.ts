@@ -159,7 +159,7 @@ export async function isProxyRunning(): Promise<boolean> {
     return true;
   } catch (error: unknown) {
     const err = error as NodeJS.ErrnoException | undefined;
-    if (err && err.code === "ECONNREFUSED") {
+    if (err?.code === "ECONNREFUSED") {
       return false;
     }
     return true;

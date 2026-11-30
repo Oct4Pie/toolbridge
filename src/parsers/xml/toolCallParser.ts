@@ -24,9 +24,9 @@ import {
   synthesizeRegionForUnbalancedElement,
 } from "./core/XmlBalancer.js";
 import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./processing/PartialToolExtractor.js";
+import { parseJSONToolCall } from "./utils/jsonFallback.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
 import { parseStartTag } from "./utils/xmlParsing.js";
-import { parseJSONToolCall } from "./utils/jsonFallback.js";
 
 import type {
   ExtractedToolCall,
@@ -138,7 +138,7 @@ export const extractToolCall = (
     if (earliest) {
       const local = earliest.tool.toLowerCase();
       const startAtIdx = parseStartTag(working, earliest.idx);
-      if (startAtIdx && startAtIdx.local.toLowerCase() === local) {
+      if (startAtIdx?.local.toLowerCase() === local) {
         const region = findBalancedElement(working, local, earliest.idx);
         const resolvedRegion = region ?? synthesizeRegionForUnbalancedElement(working, startAtIdx);
         if (resolvedRegion) {

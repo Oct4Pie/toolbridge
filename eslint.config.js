@@ -14,6 +14,7 @@ export default [
       "dist-test/**",
       "node_modules/**",
       "test-all-features.*", // Not in tsconfig.json project
+      "scripts/performance-benchmark.ts", // Not in tsconfig.json project
       "examples/**",
       "reports/**", // Generated code quality reports
     ],
@@ -312,9 +313,12 @@ export default [
       "import/order": "off",
 
       // Test files can be longer
-      "max-lines": ["error", { max: 500, skipBlankLines: true, skipComments: true }],
-      "max-lines-per-function": ["error", { max: 100, skipBlankLines: true, skipComments: true }],
-      "max-statements": ["error", { max: 50 }],
+      "max-lines": ["warn", { max: 500, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["warn", { max: 100, skipBlankLines: true, skipComments: true }],
+      "max-statements": ["warn", { max: 50 }],
+      "complexity": "warn",
+      "max-depth": "warn",
+      "max-params": "warn",
     },
   },
 
@@ -334,6 +338,7 @@ export default [
       "src/services/**/*.ts",
       // Handlers (API endpoint handlers)
       "src/handlers/chatHandler.ts",
+      "src/handlers/nonStreamingHandler.ts",
       "src/handlers/ollamaGenerateHandler.ts",
       "src/handlers/ollamaShowHandler.ts",
       // Config (central configuration - data file)

@@ -1,6 +1,6 @@
 import { logger } from "../logging/index.js";
-import { translationService, formatDetectionService } from "../services/index.js";
 import { extractToolCallsUnified } from "../parsers/xml/index.js";
+import { translationService, formatDetectionService } from "../services/index.js";
 import {
   extractErrorMessage,
   createOpenAIErrorPayload,
@@ -19,13 +19,13 @@ function processOpenAIXMLToolCalls(
   response: OpenAIResponse,
   knownToolNames: string[]
 ): void {
-  if (knownToolNames.length === 0) return;
+  if (knownToolNames.length === 0) {return;}
 
   const choice = response.choices?.[0];
-  if (!choice?.message?.content) return;
+  if (!choice?.message?.content) {return;}
 
   // Skip if already has native tool_calls
-  if (choice.message.tool_calls && choice.message.tool_calls.length > 0) return;
+  if (choice.message.tool_calls && choice.message.tool_calls.length > 0) {return;}
 
   const content = choice.message.content;
   const extractedCalls = extractToolCallsUnified(content, knownToolNames);
@@ -58,17 +58,18 @@ function processOllamaXMLToolCalls(
   response: OllamaResponse,
   knownToolNames: string[]
 ): void {
-  if (knownToolNames.length === 0) return;
+  if (knownToolNames.length === 0) {return;}
 
   // Cast to field-based type for unified access
   const resp = response as unknown as OllamaResponseFields;
 
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
   const content = resp.message?.content || resp.response;
-  if (!content) return;
+  if (!content) {return;}
 
   // Skip if already has native tool_calls
   const existingToolCalls = resp.message?.tool_calls;
-  if (Array.isArray(existingToolCalls) && existingToolCalls.length > 0) return;
+  if (Array.isArray(existingToolCalls) && existingToolCalls.length > 0) {return;}
 
   const extractedCalls = extractToolCallsUnified(content, knownToolNames);
 

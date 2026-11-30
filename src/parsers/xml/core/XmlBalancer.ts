@@ -82,7 +82,7 @@ export const findBalancedElement = (
         }
         if (text[innerLt + 1] === '/') {
           const endTag = parseEndTag(text, innerLt);
-          if (endTag && endTag.local.toLowerCase() === targetLocalName.toLowerCase()) {
+          if (endTag?.local.toLowerCase() === targetLocalName.toLowerCase()) {
             depth--;
             if (depth === 0) {
               return {

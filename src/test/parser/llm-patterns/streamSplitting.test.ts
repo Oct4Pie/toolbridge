@@ -53,7 +53,7 @@ describe("Stream Splitting LLM Pattern Tests", function () {
           return true;
         }
         return false;
-      } catch (e) {
+      } catch (_e) {
         return false;
       }
     });

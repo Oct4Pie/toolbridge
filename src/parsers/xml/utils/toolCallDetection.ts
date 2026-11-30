@@ -1,5 +1,4 @@
 import { logger } from "../../../logging/index.js";
-
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 
 import type { ToolCallDetectionResult } from "../../../types/index.js";

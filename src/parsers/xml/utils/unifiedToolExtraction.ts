@@ -19,7 +19,6 @@
  */
 
 import { logger } from "../../../logging/index.js";
-
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 import {
   extractToolCall,

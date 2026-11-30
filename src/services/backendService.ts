@@ -120,7 +120,8 @@ class BackendServiceImpl implements BackendService {
 
     if (error.response) {
       errorStatus = error.response.status;
-      const contentType = error.response.headers["content-type"];
+      const rawContentType: unknown = error.response.headers["content-type"];
+      const contentType = typeof rawContentType === "string" ? rawContentType : undefined;
       let errorBody = "[Could not read error body]";
 
       if (contentType?.includes("stream") &&
