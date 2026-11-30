@@ -1,45 +1,45 @@
-# 🌉 ToolBridge
+# ToolBridge
 
 A versatile proxy server that enables tool/function calling capabilities across LLM providers and bridges the gap between different LLM API formats.
 
-## 📑 Table of Contents
+## Table of Contents
 
-- [🚀 Introduction](#-introduction)
-- [🏁 Quick Start Guide](#-quick-start-guide)
-- [💻 Usage Examples](#-usage-examples)
-- [🆓 Free Models for Testing](#-free-models-for-testing)
-- [⚙️ Configuration](#%EF%B8%8F-configuration)
-- [🔧 Advanced Options](#-advanced-options)
-- [🔌 Integration Examples](#-integration-examples)
-- [🧩 Use Cases](#-use-cases)
-- [📜 License](#-license)
+- [Introduction](#introduction)
+- [Quick Start Guide](#quick-start-guide)
+- [Usage Examples](#usage-examples)
+- [Free Models for Testing](#free-models-for-testing)
+- [Configuration](#configuration)
+- [Advanced Options](#advanced-options)
+- [Integration Examples](#integration-examples)
+- [Use Cases](#use-cases)
+- [License](#license)
 
-## 🚀 Introduction
+## Introduction
 
-### ✨ Overview
+### Overview
 
 ToolBridge acts as a bridge between different LLM APIs (primarily OpenAI and Ollama), enabling seamless communication regardless of the underlying formats. Its most powerful feature is enabling tool/function calling capabilities for models that don't natively support it, making advanced AI agent capabilities accessible with any LLM provider.
 
-### 🔑 Key Features
+### Key Features
 
-- **🔄 Universal Tool/Function Calling**: Enable tool calling for any LLM, even those without native support
-- **🔀 Bidirectional Format Translation**: Seamlessly convert between OpenAI and Ollama API formats
-- **🎯 Flexible Backend Selection**: Choose your target backend (OpenAI-compatible or Ollama)
-- **🛠️ Robust XML Parsing**: Handles malformed XML, streaming fragments, and edge cases
-- **📡 Streaming Support**: Works with both streaming and non-streaming responses
-- **🔐 API Key Management**: Handle authentication for the configured backend
-- **🔁 Tool Instruction Reinjection**: Automatically reinsert tool definitions for long conversations
+- **Universal Tool/Function Calling**: Enable tool calling for any LLM, even those without native support
+- **Bidirectional Format Translation**: Seamlessly convert between OpenAI and Ollama API formats
+- **Flexible Backend Selection**: Choose your target backend (OpenAI-compatible or Ollama)
+- **Robust XML Parsing**: Handles malformed XML, streaming fragments, and edge cases
+- **Streaming Support**: Works with both streaming and non-streaming responses
+- **API Key Management**: Handle authentication for the configured backend
+- **Tool Instruction Reinjection**: Automatically reinsert tool definitions for long conversations
 
-## 🏁 Quick Start Guide
+## Quick Start Guide
 
-### 📋 Prerequisites
+### Prerequisites
 
 - Node.js 20+
 - npm or yarn
 - An API key for your endpoint API(s) or access to OpenAI API compatible LLM APIs
 - Optional: Ollama installation for local hosting
 
-### 🔧 Installation
+### Installation
 
 1. Clone the repository:
 
@@ -106,7 +106,7 @@ ToolBridge acts as a bridge between different LLM APIs (primarily OpenAI and Oll
    npm start
    ```
 
-### 🐳 Docker
+### Docker
 
 ```bash
 docker build -t toolbridge .
@@ -115,12 +115,12 @@ docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge
 
 The image runs with `NODE_ENV=production`, so set `TOOLBRIDGE_API_KEYS` in `.env`, or
 `TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true` for local-only use (see
-[Securing a Shared Deployment](#-securing-a-shared-deployment)). For a VPS behind Traefik, see
+[Securing a Shared Deployment](#securing-a-shared-deployment)). For a VPS behind Traefik, see
 [`deploy/`](deploy/README.md).
 
-## 💻 Usage Examples
+## Usage Examples
 
-### 👨‍💻 Demo: GitHub Copilot with Ollama
+### Demo: GitHub Copilot with Ollama
 
 1. Configure GitHub Copilot to use Ollama as the endpoint
 2. Then set up the proxy to communicate with your endpoint of choice
@@ -132,7 +132,7 @@ https://github.com/user-attachments/assets/1992fe23-4b41-472e-a443-836abc2f1cd9
 
 
 
-### 🔄 Using OpenAI Client with Ollama Backend
+### Using OpenAI Client with Ollama Backend
 
 ```javascript
 const openai = new OpenAI({
@@ -161,7 +161,7 @@ const response = await openai.chat.completions.create({
 });
 ```
 
-### 🔄 Using Ollama Client with OpenAI Backend
+### Using Ollama Client with OpenAI Backend
 
 ```javascript
 const response = await fetch("http://localhost:3100/api/chat", {
@@ -176,27 +176,27 @@ const response = await fetch("http://localhost:3100/api/chat", {
 ```
 
 
-## 🆓 Free Models for Testing
+## Free Models for Testing
 
 Several platforms provide free access to powerful open-source language models that work great with ToolBridge:
 
-### 🌐 Available Platforms
+### Available Platforms
 
-- **[🚀 Chutes.ai](https://chutes.ai)**: Numerous deployed open-source AI models, many free for experimental usage
-- **[🔄 OpenRouter](https://openrouter.ai)**: Access to many free-tier models with a unified API
-- **[⚡ Targon.com](https://targon.com)**: High-performance inference for multiple models, with free models
+- **[Chutes.ai](https://chutes.ai)**: Numerous deployed open-source AI models, many free for experimental usage
+- **[OpenRouter](https://openrouter.ai)**: Access to many free-tier models with a unified API
+- **[Targon.com](https://targon.com)**: High-performance inference for multiple models, with free models
 
-#### 🤖 Notable Free Models
+#### Notable Free Models
 
-- **🧠 DeepSeek V3 & R1**: 685B-parameter MoE model and 671B-parameter flagship model
-- **🔄 Qwen 2.5-3**: MoE model developed by Qwen, excellent reasoning
-- **🦙 Llama-4-Maverick/Scout**: Meta's latest models, including the 400B MoE model with 17B active parameters
-- **🔍 Google Gemini-2.5-Pro**: Advanced model with large context support
-- **🌟 Mistral Small 3.1 (24B)**: Tuned for instruction-following tasks
+- **DeepSeek V3 & R1**: 685B-parameter MoE model and 671B-parameter flagship model
+- **Qwen 2.5-3**: MoE model developed by Qwen, excellent reasoning
+- **Llama-4-Maverick/Scout**: Meta's latest models, including the 400B MoE model with 17B active parameters
+- **Google Gemini-2.5-Pro**: Advanced model with large context support
+- **Mistral Small 3.1 (24B)**: Tuned for instruction-following tasks
 
 These platforms make it easy to experiment with cutting-edge open-source models without investing in costly hardware or API credits.
 
-## ⚙️ Configuration
+## Configuration
 
 ToolBridge uses a dual-configuration approach for security and clarity:
 1. **`config.json`**: Primary configuration (server modes, ports, timeouts, URLs).
@@ -262,7 +262,7 @@ DEBUG_MODE=false
 RUN_REAL_BACKEND_TESTS=false
 ```
 
-### 🔒 Securing a Shared Deployment
+### Securing a Shared Deployment
 
 ToolBridge sends its own `BACKEND_LLM_API_KEY` with every backend request, so anyone who can
 reach the port can spend that key. Set client keys for anything not bound to `127.0.0.1`:
@@ -280,22 +280,22 @@ Set `TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true` to override, e.g. when a gateway in 
 authenticates clients. Per-request `Authorization: Bearer ollama` routing is unavailable while
 client auth is on.
 
-### 🔀 Backend Modes
+### Backend Modes
 
 - **OpenAI Mode** (`backends.defaultMode = "openai"`): Proxies to OpenAI-compatible APIs (OpenAI, Groq, OpenRouter).
 - **Ollama Mode** (`backends.defaultMode = "ollama"`): Proxies to a local or remote Ollama instance.
 
 
-## 🔧 Advanced Options
+## Advanced Options
 
-### 🔀 Backend Selection Header
+### Backend Selection Header
 
 You can override the default backend _per request_ by sending the `x-backend-format` header:
 
 - `x-backend-format: openai` - Force OpenAI format for backend communication
 - `x-backend-format: ollama` - Force Ollama format for backend communication
 
-### 🔁 Tool Instruction Reinjection
+### Tool Instruction Reinjection
 
 For long conversations, you can enable automatic reinjection of tool definitions:
 
@@ -308,7 +308,7 @@ For long conversations, you can enable automatic reinjection of tool definitions
 }
 ```
 
-### ⚡ Performance Settings
+### Performance Settings
 
 ```json
 "performance": {
@@ -317,9 +317,9 @@ For long conversations, you can enable automatic reinjection of tool definitions
 }
 ```
 
-## 🔌 Integration Examples
+## Integration Examples
 
-### 🌐 OpenWebUI + ToolBridge
+### OpenWebUI + ToolBridge
 
 [OpenWebUI](https://openwebui.com) is a web interface for LLM endpoints. By connecting it to ToolBridge:
 
@@ -327,7 +327,7 @@ For long conversations, you can enable automatic reinjection of tool definitions
 2. Gain full tool/function calling support for any model
 3. Benefit from bidirectional format translation
 
-### 🔗 LiteLLM + ToolBridge
+### LiteLLM + ToolBridge
 
 Create a powerful proxy chain with [LiteLLM](https://litellm.ai) and ToolBridge:
 
@@ -337,38 +337,38 @@ Client → LiteLLM Proxy → ToolBridge → Various LLM Providers
 
 This setup enables provider routing, load balancing, and universal tool calling capabilities.
 
-## 🧩 Use Cases
+## Use Cases
 
-### 1️⃣ Enable Agent Mode with Custom Models
+### Enable Agent Mode with Custom Models
 
 - Connect to Ollama/OpenAI Compatible API or any other provider (liteLLM/openrouter)
 - Enable agent functionality with any model
 - Use your preferred local or cloud-hosted models with full tool capabilities
 
-### 2️⃣ Add Function Calling to Open Source Models
+### Add Function Calling to Open Source Models
 
 - Transform XML outputs from open source models into structured function calls
 - Make models like Llama, Mistral, or Gemma compatible with tools-based applications
 - Eliminate the need to fine-tune models specifically for function calling
 
-### 3️⃣ LangChain/LlamaIndex Agent Development
+### LangChain/LlamaIndex Agent Development
 
 - Use the same code to test agents across different model providers
 - Develop with cheaper/faster models locally, then deploy with high-performance models
 
-### 4️⃣ API Gateway
+### API Gateway
 
 - Centralize authentication and API key management
 - Implement consistent logging and monitoring
 - Standardize the format of interactions with various LLM services
 
-### 🛠️ Featured Tools & Frameworks
+### Featured Tools & Frameworks
 
-- **🧰 Development Tools**: GitHub Copilot, VS Code AI Extensions, JetBrains AI Assistant
-- **🤖 AI Frameworks**: LangChain, LlamaIndex, CrewAI, Auto-GPT
-- **🖥️ Web Interfaces**: OpenWebUI, LiteLLM, etc.
+- **Development Tools**: GitHub Copilot, VS Code AI Extensions, JetBrains AI Assistant
+- **AI Frameworks**: LangChain, LlamaIndex, CrewAI, Auto-GPT
+- **Web Interfaces**: OpenWebUI, LiteLLM, etc.
 
 
-## 📜 License
+## License
 
 ToolBridge is released under the MIT [License](./LICENSE). See the LICENSE file for more details.
