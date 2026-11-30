@@ -27,7 +27,8 @@ export type {
   OllamaMessage,
   OllamaModelInfo,
   OllamaResponseFields,
-  OllamaStreamChunkFields
+  OllamaStreamChunkFields,
+  OllamaEndpoint
 } from './ollama.js';
 
 // Express extensions - REMOVED: Not used in codebase

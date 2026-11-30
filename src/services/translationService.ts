@@ -7,7 +7,7 @@ import { configService } from './configService.js';
 
 import type { TranslationService } from './contracts.js';
 import type { LLMProvider } from '../translation/types/index.js';
-import type { OpenAITool, RequestFormat } from '../types/index.js';
+import type { OllamaEndpoint, OpenAITool, RequestFormat } from '../types/index.js';
 import type { Response } from 'express';
 import type { Readable } from 'stream';
 
@@ -84,6 +84,7 @@ class TranslationServiceImpl implements TranslationService {
     options?: {
       streamOptions?: { include_usage?: boolean };
       clientRequestBody?: unknown;
+      ollamaEndpoint?: OllamaEndpoint;
     }
   ): void {
     setupStreamHandler(
@@ -93,7 +94,8 @@ class TranslationServiceImpl implements TranslationService {
       backendFormat,
       tools,
       options?.streamOptions,
-      options?.clientRequestBody
+      options?.clientRequestBody,
+      options?.ollamaEndpoint
     );
   }
 }

@@ -12,7 +12,7 @@ import type {
   RequestFormat,
   OpenAITool,
   StreamProcessor,
-  OllamaRequest
+  OllamaEndpoint,
 } from "../types/index.js";
 import type { Response } from "express";
 import type { Readable } from "stream";
@@ -29,15 +29,6 @@ interface StreamProcessorConstructor {
   };
 }
 
-const isOllamaChatStreamingRequest = (body: unknown): body is Pick<OllamaRequest, "messages" | "stream"> => {
-  if (!body || typeof body !== "object") {
-    return false;
-  }
-
-  const candidate = body as Partial<OllamaRequest>;
-  return candidate.stream === true && Array.isArray(candidate.messages) && candidate.messages.length > 0;
-};
-
 export function setupStreamHandler(
   backendStream: Readable,
   res: Response,
@@ -45,7 +36,8 @@ export function setupStreamHandler(
   backendFormat: RequestFormat = FORMAT_OPENAI,
   tools: OpenAITool[] = [],
   streamOptions?: { include_usage?: boolean },
-  clientRequestBody?: unknown,
+  _clientRequestBody?: unknown,
+  ollamaEndpoint: OllamaEndpoint = "chat",
 ): void {
   logger.debug(
     `[STREAM] Setting up handler: client=${clientRequestFormat}, backend=${backendFormat}`,
@@ -56,10 +48,6 @@ export function setupStreamHandler(
   logger.debug(`[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`);
 
   let processor: StreamProcessor;
-  const shouldUseOllamaSSE =
-    clientRequestFormat === FORMAT_OLLAMA &&
-    backendFormat === FORMAT_OPENAI &&
-    isOllamaChatStreamingRequest(clientRequestBody);
 
   if (
     clientRequestFormat === FORMAT_OPENAI &&
@@ -79,8 +67,7 @@ export function setupStreamHandler(
   ) {
     logger.debug("[STREAM] Using Ollama Line-JSON processor (Ollama native backend).");
     logger.debug("[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)");
-    processor = new OllamaLineJSONStreamProcessor(res);
-    processor.setStreamOptions?.(streamOptions);
+    processor = new OllamaLineJSONStreamProcessor(res, { endpoint: ollamaEndpoint });
     if (processor.setTools) {
       processor.setTools(tools);
     }
@@ -93,7 +80,7 @@ export function setupStreamHandler(
       res,
       backendFormat,
       clientRequestFormat,
-      shouldUseOllamaSSE ? { targetStreamMode: 'sse' } : undefined
+      { ollamaEndpoint }
     );
     if (processor.setTools) {
       processor.setTools(tools);

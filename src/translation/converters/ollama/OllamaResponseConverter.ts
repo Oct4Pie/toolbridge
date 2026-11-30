@@ -15,6 +15,22 @@ import type {
   ConversionContext,
 } from '../../types/index.js';
 
+// Ollama tool call arguments are objects, not JSON strings
+const parseToolArguments = (args: unknown): Record<string, unknown> => {
+  if (isRecord(args)) {
+    return args;
+  }
+  if (typeof args === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(args);
+      return isRecord(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+};
+
 export class OllamaResponseConverter {
   /**
    * Convert Ollama response to generic format
@@ -145,6 +161,13 @@ export class OllamaResponseConverter {
       },
       done: true,
     };
+    const toolCalls = choice?.message.tool_calls ?? [];
+    if (toolCalls.length > 0 && ollamaResponse.message) {
+      ollamaResponse.message.tool_calls = toolCalls.map((call, index) => ({
+        id: call.id,
+        function: { index, name: call.function.name, arguments: parseToolArguments(call.function.arguments) },
+      }));
+    }
     if (typeof content === 'string') {
       ollamaResponse.response = content;
     } else if (content !== undefined) {

@@ -14,7 +14,7 @@ import { formatSSEChunk, parseSSEDataLine } from "../../utils/http/index.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
 import { BufferManager } from "./components/BufferManager.js";
-import { NdjsonFormatter } from "./components/NdjsonFormatter.js";
+import { ollamaDoneChunk, ollamaTextChunk, ollamaToolCallChunk, toOllamaShape } from "./components/ollamaChunks.js";
 import { createToolCallStreamChunks, extractedCalls } from "./components/toolCallChunks.js";
 
 import type { ConversionContext, LLMProvider } from "../../translation/types/index.js";
@@ -28,6 +28,7 @@ import type {
   OllamaStreamChunkFields,
   PartialExtractionResult,
   PartialToolCallState,
+  OllamaEndpoint,
 } from "../../types/index.js";
 import type { Response } from "express";
 
@@ -60,21 +61,13 @@ interface ReferenceChunk {
   [key: string]: unknown;
 }
 
-type OllamaToolCallResponse = OllamaStreamChunkFields & {
-  tool_calls: Array<{
-    function: {
-      name: string;
-      arguments: Record<string, unknown>;
-    };
-  }>;
-  response?: string;
-};
-
 export class FormatConvertingStreamProcessor implements StreamProcessor {
   public res: Response;
   private readonly sourceFormat: RequestFormat;
   private readonly targetFormat: RequestFormat;
-  private readonly targetStreamMode: 'ndjson' | 'sse';
+  private readonly ollamaEndpoint: OllamaEndpoint;
+  // Stats from the backend's final chunk, sent with the Ollama done frame
+  private ollamaFinalStats: Record<string, unknown> = {};
   // Use BufferManager components for all buffering
   private readonly mainBuffer: BufferManager;
   private readonly toolCallBuffer: BufferManager;
@@ -99,21 +92,19 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private partialToolCallStateOpenAI: PartialToolCallState | null = null;
   // Use reusable components
   private readonly openaiConverter: OpenAIConverter = new OpenAIConverter();
-  private readonly ndjsonFormatter: NdjsonFormatter = new NdjsonFormatter();
 
   constructor(
     res: Response,
     sourceFormat: RequestFormat,
     targetFormat: RequestFormat,
     options?: {
-      targetStreamMode?: 'ndjson' | 'sse';
+      ollamaEndpoint?: OllamaEndpoint;
     }
   ) {
     this.res = res;
     this.sourceFormat = sourceFormat;
     this.targetFormat = targetFormat;
-    this.targetStreamMode = options?.targetStreamMode
-      ?? (targetFormat === FORMAT_OPENAI ? 'sse' : 'ndjson');
+    this.ollamaEndpoint = options?.ollamaEndpoint ?? "chat";
     // Initialize BufferManager instances (for buffering)
     this.mainBuffer = new BufferManager(
       config.performance.maxStreamBufferSize,
@@ -147,7 +138,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       `[STREAM PROCESSOR] Initialized FormatConvertingStreamProcessor (${sourceFormat} -> ${targetFormat})`,
     );
 
-    const contentType = this.targetStreamMode === 'sse'
+    const contentType = targetFormat === FORMAT_OPENAI
       ? "text/event-stream"
       : "application/x-ndjson";
     this.res.setHeader("Content-Type", contentType);
@@ -155,40 +146,12 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.res.setHeader("Connection", "keep-alive");
   }
 
-  private writeChunkString(payload: string): void {
-    if (this.targetStreamMode === 'sse') {
-      const trimmed = payload.trim();
-      this.res.write(`data: ${trimmed}\n\n`);
-      return;
-    }
-
-    if (payload.endsWith("\n")) {
-      this.res.write(payload);
-    } else {
-      this.res.write(`${payload}\n`);
-    }
-  }
-
   private writeOllamaChunk(chunk: unknown): void {
-    this.writeChunkString(JSON.stringify(chunk));
+    this.res.write(`${JSON.stringify(chunk)}\n`);
   }
 
-  private writeOllamaFormattedChunk(formatted: string): void {
-    this.writeChunkString(formatted);
-  }
-
-  private writeOllamaDone(data?: Record<string, unknown>): void {
-    const donePayload = {
-      ...(data ?? {}),
-      done: true,
-    };
-
-    if (this.targetStreamMode === 'sse') {
-      this.writeChunkString(JSON.stringify(donePayload));
-      this.res.write("data: [DONE]\n\n");
-    } else {
-      this.res.write(this.ndjsonFormatter.formatDone(data ?? {}));
-    }
+  private writeOllamaDone(): void {
+    this.writeOllamaChunk(ollamaDoneChunk(this.ollamaEndpoint, this.model ?? "unknown-model", this.ollamaFinalStats));
 
     this.doneSent = true;
   }
@@ -338,20 +301,11 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         return false;
       }
 
-      const ollamaToolCall: OllamaToolCallResponse = {
-        model: this.model ?? referenceChunk.model ?? "unknown-model",
-        created_at: new Date().toISOString(),
-        response: "",
-        done: false,
-        tool_calls: toolCalls.map((toolCall) => ({
-          function: {
-            name: toolCall.name,
-            arguments: (typeof toolCall.arguments === 'object')
-              ? toolCall.arguments
-              : {},
-          },
-        })),
-      };
+      const ollamaToolCall = ollamaToolCallChunk(
+        this.ollamaEndpoint,
+        this.model ?? referenceChunk.model ?? "unknown-model",
+        toolCalls,
+      );
 
       // Queue text that preceded the call first
       this.processBuffer();
@@ -385,12 +339,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       bufferContent,
     );
     if (bufferContent) {
-      const formatted = this.ndjsonFormatter.formatResponse(
-        bufferContent,
-        this.model ?? referenceChunk.model ?? "unknown-model",
-        false
-      );
-      this.enqueueWrite(() => this.writeOllamaFormattedChunk(formatted));
+      const chunk = ollamaTextChunk(this.ollamaEndpoint, this.model ?? referenceChunk.model ?? "unknown-model", bufferContent);
+      this.enqueueWrite(() => this.writeOllamaChunk(chunk));
     }
     this.resetToolCallState();
   }
@@ -462,11 +412,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       if (this.targetFormat === FORMAT_OPENAI) {
         this.res.write("data: [DONE]\n\n");
       } else {
-        this.writeOllamaDone({
-          model: this.model ?? "unknown-model",
-          created_at: new Date().toISOString(),
-          response: "",
-        });
+        this.writeOllamaDone();
       }
     });
   }
@@ -496,9 +442,23 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private forwardChunkDirectly(chunk: unknown): void {
     if (this.targetFormat === FORMAT_OPENAI) {
       this.res.write(formatSSEChunk(chunk as OpenAIStreamChunk));
-    } else {
-      this.writeOllamaChunk(chunk);
+      return;
     }
+    const shaped = toOllamaShape(this.ollamaEndpoint, chunk as Record<string, unknown>);
+    if (shaped["done"] === true) {
+      // enqueueDone writes the one terminal frame
+      const { eval_count, prompt_eval_count } = shaped;
+      this.ollamaFinalStats = {
+        ...(eval_count !== undefined ? { eval_count } : {}),
+        ...(prompt_eval_count !== undefined ? { prompt_eval_count } : {}),
+      };
+      const text = shaped["message"] ? (shaped["message"] as { content?: unknown }).content : shaped["response"];
+      if (!text) {
+        return;
+      }
+      shaped["done"] = false;
+    }
+    this.writeOllamaChunk(shaped);
   }
 
   private handleConversionError(error: unknown, piece: string): void {

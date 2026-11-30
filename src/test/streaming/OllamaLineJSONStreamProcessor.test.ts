@@ -66,18 +66,10 @@ const createOllamaChunk = (response: string, done: boolean = false): string => {
 const hasToolCall = (chunks: string[], toolName?: string): boolean => {
     return chunks.some(chunk => {
         try {
-            // For Ollama NDJSON, we may see SSE output after conversion
-            if (chunk.startsWith("data: ")) {
-                const data = chunk.substring(6).trim();
-                if (data === "[DONE]") return false;
-                const json = JSON.parse(data);
-                const choice = json.choices?.[0];
-                if (choice?.delta?.tool_calls) {
-                    if (toolName) {
-                        return choice.delta.tool_calls.some((tc: any) => tc.function?.name === toolName);
-                    }
-                    return true;
-                }
+            const json = JSON.parse(chunk);
+            const calls = json.message?.tool_calls;
+            if (Array.isArray(calls) && calls.length > 0) {
+                return toolName ? calls.some((tc: any) => tc.function?.name === toolName) : true;
             }
             return false;
         } catch {

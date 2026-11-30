@@ -15,7 +15,7 @@ import { handleStreamingBackendError } from "../../../utils/http/errorResponseHa
 import { createToolCallStreamChunks, extractedCalls } from "../components/toolCallChunks.js";
 
 import type { OpenAITool, OpenAIStreamChunk } from "../../../types/openai.js";
-import type { PartialExtractionResult, PartialToolCallState, StreamProcessor } from "../../../types/toolbridge.js";
+import type { ExtractedToolCall, PartialExtractionResult, PartialToolCallState, StreamProcessor } from "../../../types/toolbridge.js";
 import type { Response } from "express";
 
 /**
@@ -40,6 +40,7 @@ export interface ToolExtractionResult {
   handled: boolean;
   prefaceContent?: string | undefined;
   toolCallChunks?: OpenAIStreamChunk[] | undefined;
+  toolCalls?: ExtractedToolCall[] | undefined;
   remainder?: string | undefined;
 }
 
@@ -115,7 +116,8 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     const idx = extraction.startIndex ?? bufferContent.indexOf(xmlContent);
     const preface = idx > 0 ? bufferContent.substring(0, idx) : "";
 
-    const toolCallChunks = createToolCallStreamChunks(extractedCalls(extraction), this.state.model || "unknown");
+    const toolCalls = extractedCalls(extraction);
+    const toolCallChunks = createToolCallStreamChunks(toolCalls, this.state.model || "unknown");
 
     this.state.toolCallAlreadySent = true;
     const endPos = idx + xmlContent.length;
@@ -127,6 +129,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
       handled: true,
       prefaceContent: preface || undefined,
       toolCallChunks,
+      toolCalls,
       remainder: remainder || undefined,
     };
   }

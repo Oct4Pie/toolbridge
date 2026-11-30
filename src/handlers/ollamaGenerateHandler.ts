@@ -148,6 +148,7 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
       originalTools,
       {
         clientRequestBody: req.body,
+        ollamaEndpoint: 'generate',
       },
     );
   } catch (error: unknown) {

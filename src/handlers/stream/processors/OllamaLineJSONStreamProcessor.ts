@@ -1,46 +1,44 @@
 /**
  * Ollama Line-JSON Stream Processor
  *
- * Handles streaming responses from Ollama native API in line-delimited JSON format.
- * Converts to OpenAI SSE format for client consumption:
- * - Parses line-JSON format from Ollama (one JSON per line)
- * - Accumulates content until `done: true`
- * - Converts to OpenAI SSE chunks with `data: {...}` format
- * - Handles XML tool wrapper detection
- * - Emits final usage chunk when requested
+ * Ollama backend to Ollama client. Reads line-delimited JSON from Ollama and writes
+ * NDJSON back: `message` for /api/chat, `response` for /api/generate.
+ * XML tool calls in the text become `tool_calls`.
  */
 
 import { logger } from "../../../logging/index.js";
-import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
+import { BaseStreamProcessor, type ToolExtractionResult } from "../base/BaseStreamProcessor.js";
+import {
+  ollamaDoneChunk,
+  ollamaTextChunk,
+  ollamaToolCallChunk,
+  toOllamaShape,
+} from "../components/ollamaChunks.js";
 
-import type { OllamaStreamChunkFields } from "../../../types/ollama.js";
-import type { OpenAIStreamChunk } from "../../../types/openai.js";
+import type { OllamaEndpoint, OllamaStreamChunkFields } from "../../../types/ollama.js";
 import type { Response } from "express";
 
 export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   protected readonly processorName = "Ollama Line-JSON Processor";
+  private readonly endpoint: OllamaEndpoint;
 
-  constructor(res: Response) {
+  constructor(res: Response, options: { endpoint?: OllamaEndpoint } = {}) {
     super(res);
-    this.initializeSSEHeaders();
+    this.endpoint = options.endpoint ?? "chat";
+    this.res.setHeader("Content-Type", "application/x-ndjson");
+    this.res.setHeader("Cache-Control", "no-cache");
+    this.res.setHeader("Connection", "keep-alive");
   }
 
   processChunk(chunk: Buffer | string): void {
     if (this.isClosed()) { return; }
 
-    const chunkStr = chunk.toString("utf-8");
-    this.state.buffer += chunkStr;
-
-    // Process complete lines
+    this.state.buffer += chunk.toString("utf-8");
     const lines = this.state.buffer.split("\n");
-    const lastIndex = lines.length - 1;
-    this.state.buffer = lastIndex >= 0 && lines[lastIndex] !== undefined ? lines[lastIndex] : "";
+    this.state.buffer = lines.pop() ?? "";
 
-    for (let i = 0; i < lines.length - 1; i++) {
-      const line = lines[i];
-      if (line !== undefined) {
-        this.processLine(line);
-      }
+    for (const line of lines) {
+      this.processLine(line);
     }
   }
 
@@ -55,119 +53,90 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     }
   }
 
+  private writeLine(chunk: Record<string, unknown>): void {
+    try {
+      this.res.write(`${JSON.stringify(chunk)}\n`);
+    } catch (e) {
+      logger.debug(`[${this.processorName}] Response already closed:`, (e as Error).message);
+    }
+  }
+
+  private writeDetection(result: ToolExtractionResult): void {
+    const model = this.state.model || "unknown-model";
+    if (result.prefaceContent) {
+      this.writeLine(ollamaTextChunk(this.endpoint, model, result.prefaceContent));
+    }
+    if (result.toolCalls && result.toolCalls.length > 0) {
+      this.writeLine(ollamaToolCallChunk(this.endpoint, model, result.toolCalls));
+    }
+  }
+
   private handleOllamaChunk(response: OllamaStreamChunkFields): void {
-    // Store model for final chunk
+    if (this.isClosed()) { return; }
     if (response.model) {
       this.state.model = response.model;
     }
 
-    const content = typeof response.response === "string" ? response.response : "";
+    const content = typeof response.message?.content === "string"
+      ? response.message.content
+      : (typeof response.response === "string" ? response.response : "");
+    const nativeToolCalls = (response.message as { tool_calls?: unknown } | undefined)?.tool_calls;
+    const hasNativeToolCalls = Array.isArray(nativeToolCalls) && nativeToolCalls.length > 0;
 
-    // If tools configured, use partial extraction before emitting text
-    if (!this.state.toolCallAlreadySent && this.state.knownToolNames.length > 0 && content) {
-      const result = this.processToolCallDetection(content);
-
-      if (result.handled) {
-        // Content is being handled (either buffering or complete tool call)
-        if (result.toolCallChunks) {
-          // Tool call is complete - emit preface and tool calls
-          if (result.prefaceContent) {
-            const prefaceChunk = this.createContentChunk(result.prefaceContent);
-            this.sendSSE(prefaceChunk);
-          }
-          for (const chunk of result.toolCallChunks) {
-            this.sendSSE(chunk);
-          }
+    if (!this.state.toolCallAlreadySent) {
+      if (this.state.knownToolNames.length === 0 || hasNativeToolCalls) {
+        this.writeDetection({ handled: false, prefaceContent: this.flushUnifiedBuffer() ?? undefined });
+        if (!response.done) {
+          this.writeLine(toOllamaShape(this.endpoint, response as unknown as Record<string, unknown>));
+        } else if (content) {
+          this.writeLine(ollamaTextChunk(this.endpoint, this.state.model || "unknown-model", content));
         }
-        // Whether complete or still buffering, do NOT emit the raw content
-        return;
+      } else {
+        const thinking = response.message?.thinking;
+        if (this.endpoint === "chat" && typeof thinking === "string" && thinking) {
+          this.writeLine({ ...ollamaTextChunk(this.endpoint, this.state.model || "unknown-model", ""), message: { role: "assistant", content: "", thinking } });
+        }
+        if (content) {
+          this.writeDetection(this.processToolCallDetection(content));
+        }
       }
-
-      // handled is false - not a tool call, flush any buffered content
-      if (result.prefaceContent) {
-        const textChunk = this.createContentChunk(result.prefaceContent);
-        this.sendSSE(textChunk);
-      }
-      return;
-    } else if (content && !this.state.toolCallAlreadySent) {
-      // No tools configured, or already sent tool call; treat as normal text
-      const openaiChunk = this.createContentChunk(content);
-      this.sendSSE(openaiChunk);
     }
 
-    // End of stream: finalize unified buffer and send [DONE]
     if (response.done === true) {
-      logger.debug(`[${this.processorName}] Stream completed (done=true)`);
-      this.handleStreamEnd(response);
+      this.finish(response);
     }
   }
 
-  private handleStreamEnd(lastResponse: OllamaStreamChunkFields): void {
-    // Try final tool call extraction
-    const result = this.finalizeToolCallDetection();
-
-    if (result.prefaceContent) {
-      const textChunk = this.createContentChunk(result.prefaceContent);
-      this.sendSSE(textChunk);
-    }
-
-    if (result.toolCallChunks) {
-      for (const chunk of result.toolCallChunks) {
-        this.sendSSE(chunk);
-      }
-    }
-
-    this.emitFinalChunk(lastResponse);
-    this.end();
-  }
-
-  private emitFinalChunk(lastResponse: OllamaStreamChunkFields): void {
-    if (!this.state.includeUsage) {
-      logger.debug(`[${this.processorName}] include_usage not requested, skipping final usage chunk`);
-      return;
-    }
-
-    // Synthesize usage from Ollama response if available
-    const completionTokens = (lastResponse as unknown as { eval_count?: number }).eval_count ?? 0;
-    const promptTokens =
-      (lastResponse as unknown as { prompt_eval_count?: number }).prompt_eval_count ?? 0;
-
-    const finalChunk: OpenAIStreamChunk = {
-      id: `chatcmpl-${Date.now()}-final`,
-      object: "chat.completion.chunk",
-      created: Math.floor(Date.now() / 1000),
-      model: this.state.model || "ollama",
-      choices: [],
-      usage: {
-        prompt_tokens: promptTokens,
-        completion_tokens: completionTokens,
-        total_tokens: promptTokens + completionTokens,
-      },
-    };
-
-    logger.debug(`[${this.processorName}] Emitting final usage chunk`);
-    this.sendSSE(finalChunk);
-  }
-
-  end(): void {
+  private finish(last: OllamaStreamChunkFields | null): void {
     if (this.isClosed()) { return; }
 
+    if (!this.state.toolCallAlreadySent) {
+      this.writeDetection(this.finalizeToolCallDetection());
+    }
     this.markClosed();
-    logger.debug(`[${this.processorName}] Stream ended`);
 
+    const model = this.state.model || "unknown-model";
+    this.writeLine(ollamaDoneChunk(this.endpoint, model, last ? this.stats(last) : {}));
     try {
-      // Send final Ollama NDJSON done signal
-      const doneChunk = {
-        model: this.state.model || "unknown-model",
-        created_at: new Date().toISOString(),
-        message: { role: "assistant", content: "" },
-        done: true,
-      };
-      this.res.write(JSON.stringify(doneChunk) + "\n");
       this.res.end();
     } catch (e) {
       logger.debug(`[${this.processorName}] Response already closed:`, (e as Error).message);
     }
+  }
+
+  private stats(last: OllamaStreamChunkFields): Record<string, unknown> {
+    const keys = ["done_reason", "total_duration", "load_duration", "prompt_eval_count", "prompt_eval_duration", "eval_count", "eval_duration"] as const;
+    const out: Record<string, unknown> = {};
+    for (const key of keys) {
+      if (last[key] !== undefined) {
+        out[key] = last[key];
+      }
+    }
+    return out;
+  }
+
+  end(): void {
+    this.finish(null);
   }
 
   close(): void {

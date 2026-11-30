@@ -42,6 +42,7 @@ export type {
 import type { ChatResponse, GenerateResponse, ChatStreamChunk } from './generated/ollama/index.js';
 
 export type OllamaResponse = ChatResponse | GenerateResponse;
+export type OllamaEndpoint = "chat" | "generate";
 export type OllamaStreamChunk = ChatStreamChunk | (GenerateResponse & { done: boolean });
 
 // Helper type for converters that need to access both message and response fields
