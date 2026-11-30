@@ -1,6 +1,6 @@
 import { config } from "../../config.js";
 import { logger } from "../../logging/index.js";
-import { attemptPartialToolCallExtraction, extractToolCallUnified } from "../../parsers/xml/index.js";
+import { attemptPartialToolCallExtraction, extractToolCallsUnified } from "../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../translation/converters/openai-simple.js";
 import { translateChunk } from "../../translation/index.js";
 import { createConversionContext } from "../../translation/utils/contextFactory.js";
@@ -15,6 +15,7 @@ import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
 import { BufferManager } from "./components/BufferManager.js";
 import { NdjsonFormatter } from "./components/NdjsonFormatter.js";
+import { createToolCallStreamChunks, extractedCalls } from "./components/toolCallChunks.js";
 
 import type { ConversionContext, LLMProvider } from "../../translation/types/index.js";
 import type {
@@ -25,6 +26,7 @@ import type {
   OpenAIStreamChunk,
   OpenAIResponse,
   OllamaStreamChunkFields,
+  PartialExtractionResult,
   PartialToolCallState,
 } from "../../types/index.js";
 import type { Response } from "express";
@@ -82,6 +84,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private doneSent: boolean = false;
   private isPotentialToolCall: boolean = false;
   private toolCallAlreadySent: boolean = false; // Flag to prevent processing after tool call sent
+  private xmlToolCallsSent: boolean = false;
   private knownToolNames: string[] = [];
   private model: string | null = null;
   // Incomplete trailing SSE line from the previous chunk
@@ -323,38 +326,31 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     try {
       // Use unified extraction (tries wrapper first, then direct extraction)
       // This handles both models that follow instructions (use wrapper) and those that don't
-      const toolCall: ExtractedToolCall | null = extractToolCallUnified(
+      const toolCalls: ExtractedToolCall[] = extractToolCallsUnified(
         bufferContent,
         this.knownToolNames,
       );
 
-      if (!toolCall?.name) {
+      if (toolCalls.length === 0) {
         logger.debug(
           "[STREAM PROCESSOR] FC: Failed to parse buffered XML as tool call.",
         );
         return false;
       }
 
-      logger.debug(
-        `[STREAM PROCESSOR] FC: Successfully parsed XML tool call: ${toolCall.name}`,
-      );
-
-      // Create the Ollama tool call structure
       const ollamaToolCall: OllamaToolCallResponse = {
         model: this.model ?? referenceChunk.model ?? "unknown-model",
         created_at: new Date().toISOString(),
-        response: "", // No regular response text
-        done: false, // Indicate stream continues (or will be ended by a done message)
-        tool_calls: [
-          {
-            function: {
-              name: toolCall.name,
-              arguments: (typeof toolCall.arguments === 'object')
-                ? toolCall.arguments
-                : {},
-            },
+        response: "",
+        done: false,
+        tool_calls: toolCalls.map((toolCall) => ({
+          function: {
+            name: toolCall.name,
+            arguments: (typeof toolCall.arguments === 'object')
+              ? toolCall.arguments
+              : {},
           },
-        ],
+        })),
       };
 
       // Queue text that preceded the call first
@@ -565,8 +561,9 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
    * Handle detected complete tool call for Ollama → OpenAI conversion
    * Flushes preface text, sends tool call sequence, updates state
    */
-  private sendCompleteToolCallToOpenAI(extraction: { complete: boolean; toolCall?: any; content?: string; startIndex?: number }): void {
-    if (!extraction.complete || !extraction.toolCall) {
+  private sendCompleteToolCallToOpenAI(extraction: PartialExtractionResult): void {
+    const calls = extractedCalls(extraction);
+    if (!extraction.complete || calls.length === 0) {
       return;
     }
 
@@ -574,7 +571,6 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     const detectionBufferContent = this.unifiedDetectionBuffer.getContent();
     const idx = extraction.startIndex ?? detectionBufferContent.indexOf(xmlContent);
 
-    // Flush any preface text before the wrapper
     const preface = idx > 0 ? detectionBufferContent.substring(0, idx) : "";
     if (preface) {
       const textChunk = this.openaiConverter.createStreamChunk(
@@ -586,27 +582,12 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.enqueueSSEChunks([textChunk]);
     }
 
-    const seq = this.openaiConverter.createToolCallStreamSequence(
-      {
-        name: extraction.toolCall.name,
-        arguments: typeof extraction.toolCall.arguments === 'string'
-          ? extraction.toolCall.arguments
-          : (extraction.toolCall.arguments ?? {}),
-      },
-      null,
-      this.model ?? 'unknown-model'
-    );
-    for (const c of seq) {
-      this.enqueueSSEChunks([c]);
-    }
+    this.enqueueSSEChunks(createToolCallStreamChunks(calls, this.model ?? 'unknown-model'));
 
-    // Update state: mark sent, reset buffers, but keep any trailing remainder
+    // The tool call sequence ends the turn; later backend content is dropped
     this.toolCallAlreadySent = true;
-    const endPos = idx + xmlContent.length;
-    const remainder = endPos < detectionBufferContent.length
-      ? detectionBufferContent.substring(endPos)
-      : "";
-    this.unifiedDetectionBuffer.setContent(remainder);
+    this.xmlToolCallsSent = true;
+    this.unifiedDetectionBuffer.clear();
     this.partialToolCallState = null;
     this.isPotentialToolCall = false;
   }
@@ -623,6 +604,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.resetToolCallState();
       this.toolCallAlreadySent = true;
       return false; // Don't continue, let chunk be processed normally
+    }
+
+    if (this.xmlToolCallsSent) {
+      return ollamaChunk.done !== true;
     }
 
     if (this.toolCallAlreadySent) {
@@ -684,79 +669,21 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       return;
     }
 
-    try {
+    if (!this.xmlToolCallsSent) {
       const finalExtraction = attemptPartialToolCallExtraction(
         this.unifiedDetectionBuffer.getContent(),
         this.knownToolNames,
-        this.partialToolCallState ?? null
+        this.partialToolCallState ?? null,
+        { final: true }
       );
-
       if (finalExtraction.complete && finalExtraction.toolCall) {
-        const xmlContent = finalExtraction.content ?? "";
-        const detectionContent = this.unifiedDetectionBuffer.getContent();
-        const idx = finalExtraction.startIndex ?? detectionContent.indexOf(xmlContent);
-        const preface = idx > 0 ? detectionContent.substring(0, idx) : "";
-        if (preface) {
-          const textChunk = {
-            id: `chatcmpl-${Date.now()}`,
-            object: 'chat.completion.chunk',
-            created: Math.floor(Date.now() / 1000),
-            model: this.model ?? 'unknown-model',
-            choices: [{ index: 0, delta: { role: 'assistant', content: preface }, finish_reason: null }]
-          };
-          this.enqueueSSEChunks([textChunk]);
-        }
-
-        const toolCallChunk = {
-          id: `chatcmpl-${Date.now()}`,
-          object: 'chat.completion.chunk',
-          created: Math.floor(Date.now() / 1000),
-          model: this.model ?? 'unknown-model',
-          choices: [{
-            index: 0,
-            delta: {
-              role: 'assistant',
-              content: null,
-              tool_calls: [{
-                index: 0,
-                id: `call_${Date.now()}`,
-                type: 'function' as const,
-                function: {
-                  name: finalExtraction.toolCall.name,
-                  arguments: typeof finalExtraction.toolCall.arguments === 'string'
-                    ? finalExtraction.toolCall.arguments
-                    : JSON.stringify(finalExtraction.toolCall.arguments ?? {})
-                }
-              }]
-            },
-            finish_reason: null
-          }]
-        };
-        this.enqueueSSEChunks([toolCallChunk]);
-
-        const finishChunk = {
-          id: `chatcmpl-${Date.now()}`,
-          object: 'chat.completion.chunk',
-          created: Math.floor(Date.now() / 1000),
-          model: this.model ?? 'unknown-model',
-          choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' as const }]
-        };
-        this.enqueueSSEChunks([finishChunk]);
-
-        this.toolCallAlreadySent = true;
-      } else if (this.unifiedDetectionBuffer.hasContent()) {
-        const textChunk = this.openaiConverter.createStreamChunk(
-          null,
-          this.model ?? 'unknown-model',
-          this.unifiedDetectionBuffer.getContent(),
-          null
-        );
-        this.enqueueSSEChunks([textChunk]);
+        this.sendCompleteToolCallToOpenAI(finalExtraction);
+        return;
       }
-    } finally {
-      this.unifiedDetectionBuffer.clear();
-      this.partialToolCallState = null;
+      this.flushPendingTextToOpenAI();
     }
+    this.unifiedDetectionBuffer.clear();
+    this.partialToolCallState = null;
   }
 
   /**
@@ -838,7 +765,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       // then send [DONE] after conversion completes
       if (this.targetFormat === FORMAT_OPENAI) {
         const chunkPayload = sourceJson as OpenAIResponse | OllamaStreamChunkFields;
-        this.enqueueConversion(() => this.convertAndSendChunk(chunkPayload), piece);
+        // The tool call sequence already carried the finish_reason
+        if (!this.xmlToolCallsSent) {
+          this.enqueueConversion(() => this.convertAndSendChunk(chunkPayload), piece);
+        }
         this.enqueueDone();
         return { shouldContinue: true };
       } else {
@@ -928,56 +858,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.targetFormat === FORMAT_OPENAI &&
       this.unifiedDetectionBuffer.hasContent()
     ) {
-      // Finalize any pending unified buffer using parser
-      try {
-        const finalExtraction = attemptPartialToolCallExtraction(
-          this.unifiedDetectionBuffer.getContent(),
-          this.knownToolNames,
-          this.partialToolCallState ?? null
-        );
-
-        if (finalExtraction.complete && finalExtraction.toolCall) {
-          const xmlContent = finalExtraction.content ?? "";
-          const detectionContent = this.unifiedDetectionBuffer.getContent();
-          const idx = finalExtraction.startIndex ?? detectionContent.indexOf(xmlContent);
-          const preface = idx > 0 ? detectionContent.substring(0, idx) : "";
-          if (preface) {
-            const textChunk = this.openaiConverter.createStreamChunk(
-              null,
-              this.model ?? 'unknown-model',
-              preface,
-              null
-            );
-            this.enqueueSSEChunks([textChunk]);
-          }
-          const seq = this.openaiConverter.createToolCallStreamSequence(
-            {
-              name: finalExtraction.toolCall.name,
-              arguments: typeof finalExtraction.toolCall.arguments === 'string'
-                ? finalExtraction.toolCall.arguments
-                : (finalExtraction.toolCall.arguments ?? {}),
-            },
-            null,
-            this.model ?? 'unknown-model'
-          );
-          for (const c of seq) {
-            this.enqueueSSEChunks([c]);
-          }
-          this.toolCallAlreadySent = true;
-        } else {
-          const textChunk = {
-            id: `chatcmpl-${Date.now()}`,
-            object: 'chat.completion.chunk',
-            created: Math.floor(Date.now() / 1000),
-            model: this.model ?? 'unknown-model',
-            choices: [{ index: 0, delta: { role: 'assistant', content: this.unifiedDetectionBuffer.getContent() }, finish_reason: null }]
-          };
-          this.enqueueSSEChunks([textChunk]);
-        }
-      } finally {
-        this.unifiedDetectionBuffer.clear();
-        this.partialToolCallState = null;
-      }
+      this.handleDoneSignalWithPendingBuffer();
     }
 
     // Process any remaining non-XML data in the main buffer
@@ -1000,20 +881,37 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.unifiedDetectionBufferOpenAI.hasContent()
     ) {
       logger.debug("[STREAM PROCESSOR] Flushing pending OpenAI->Ollama buffer at end of stream");
-      const content = this.unifiedDetectionBufferOpenAI.getContent();
-      // Create synthetic OpenAI chunk to route through conversion
-      const syntheticChunk = {
-        id: `chatcmpl-${Date.now()}`,
-        object: 'chat.completion.chunk',
-        created: Math.floor(Date.now() / 1000),
-        model: this.model ?? 'unknown-model',
-        choices: [{
-          index: 0,
-          delta: { content: content },
-          finish_reason: null
-        }]
+      let content = this.unifiedDetectionBufferOpenAI.getContent();
+      const flushText = (text: string): void => {
+        const syntheticChunk = {
+          id: `chatcmpl-${Date.now()}`,
+          object: 'chat.completion.chunk',
+          created: Math.floor(Date.now() / 1000),
+          model: this.model ?? 'unknown-model',
+          choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
+        };
+        this.enqueueConversion(() => this.convertAndSendChunk(syntheticChunk), text);
       };
-      this.enqueueConversion(() => this.convertAndSendChunk(syntheticChunk), content);
+
+      const finalExtraction = attemptPartialToolCallExtraction(
+        content,
+        this.knownToolNames,
+        this.partialToolCallStateOpenAI,
+        { final: true }
+      );
+      if (finalExtraction.complete && finalExtraction.content) {
+        const idx = Math.max(finalExtraction.startIndex ?? content.indexOf(finalExtraction.content), 0);
+        if (idx > 0) {
+          flushText(content.slice(0, idx));
+        }
+        this.toolCallBuffer.setContent(finalExtraction.content);
+        content = this.handleDetectedXMLToolCallForOllama({ model: this.model ?? undefined })
+          ? ""
+          : content.slice(idx);
+      }
+      if (content) {
+        flushText(content);
+      }
       this.unifiedDetectionBufferOpenAI.clear();
     }
 

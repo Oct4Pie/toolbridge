@@ -12,9 +12,10 @@ import { logger } from "../../../logging/index.js";
 import { attemptPartialToolCallExtraction } from "../../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../../translation/converters/openai-simple.js";
 import { handleStreamingBackendError } from "../../../utils/http/errorResponseHandler.js";
+import { createToolCallStreamChunks, extractedCalls } from "../components/toolCallChunks.js";
 
 import type { OpenAITool, OpenAIStreamChunk } from "../../../types/openai.js";
-import type { PartialToolCallState, StreamProcessor } from "../../../types/toolbridge.js";
+import type { PartialExtractionResult, PartialToolCallState, StreamProcessor } from "../../../types/toolbridge.js";
 import type { Response } from "express";
 
 /**
@@ -107,24 +108,14 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
    * @private
    */
   private generateToolCallResult(
-    extraction: { toolCall: { name: string; arguments: unknown }; content?: string; startIndex?: number },
+    extraction: PartialExtractionResult,
     bufferContent: string
   ): ToolExtractionResult {
     const xmlContent = extraction.content ?? "";
     const idx = extraction.startIndex ?? bufferContent.indexOf(xmlContent);
     const preface = idx > 0 ? bufferContent.substring(0, idx) : "";
 
-    const toolCallChunks = this.openaiConverter.createToolCallStreamSequence(
-      {
-        name: extraction.toolCall.name,
-        arguments:
-          typeof extraction.toolCall.arguments === "string"
-            ? extraction.toolCall.arguments
-            : ((extraction.toolCall.arguments ?? {}) as Record<string, unknown>),
-      },
-      null,
-      this.state.model || "unknown"
-    );
+    const toolCallChunks = createToolCallStreamChunks(extractedCalls(extraction), this.state.model || "unknown");
 
     this.state.toolCallAlreadySent = true;
     const endPos = idx + xmlContent.length;
@@ -158,7 +149,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     );
 
     if (extraction.complete && extraction.toolCall) {
-      return this.generateToolCallResult(extraction as { toolCall: { name: string; arguments: unknown }; content?: string; startIndex?: number }, this.state.unifiedBuffer);
+      return this.generateToolCallResult(extraction, this.state.unifiedBuffer);
     }
 
     // Update partial state
@@ -209,14 +200,12 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     const extraction = attemptPartialToolCallExtraction(
       this.state.unifiedBuffer,
       this.state.knownToolNames,
-      this.state.partialToolCallState
+      this.state.partialToolCallState,
+      { final: true }
     );
 
     if (extraction.complete && extraction.toolCall) {
-      const result = this.generateToolCallResult(
-        extraction as { toolCall: { name: string; arguments: unknown }; content?: string; startIndex?: number },
-        this.state.unifiedBuffer
-      );
+      const result = this.generateToolCallResult(extraction, this.state.unifiedBuffer);
       // Clear remainder since this is final
       this.state.unifiedBuffer = "";
       return result;
