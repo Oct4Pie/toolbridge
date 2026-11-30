@@ -102,6 +102,11 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       this.totalCompletionTokens = chunk.usage.completion_tokens ?? 0;
     }
 
+    // Usage-only chunk; emitFinalChunk sends usage if the client asked for it
+    if (!chunk.choices || chunk.choices.length === 0) {
+      return;
+    }
+
     // The tool call sequence already ended the turn with finish_reason "tool_calls"
     if (this.state.toolCallAlreadySent) {
       return;

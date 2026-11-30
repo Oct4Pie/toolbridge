@@ -462,4 +462,43 @@ describe("OpenAISSEStreamProcessor - Comprehensive Tests", function () {
             }, 500);
         });
     });
+
+    describe("Usage chunk", function () {
+        const backendUsageChunk = `data: ${JSON.stringify({
+            id: "1",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "test-model",
+            choices: [],
+            usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
+        })}\n\n`;
+
+        const usageChunks = (res: MockResponse): Array<{ usage: { prompt_tokens: number; completion_tokens: number } }> =>
+            res.getContent()
+                .split("\n")
+                .filter((line) => line.startsWith("data: ") && !line.includes("[DONE]"))
+                .map((line) => JSON.parse(line.slice(6)))
+                .filter((chunk) => chunk.usage);
+
+        const run = (includeUsage: boolean): MockResponse => {
+            const mockRes = new MockResponse();
+            const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+            processor.setStreamOptions({ include_usage: includeUsage });
+            processor.processChunk(createChunk("1", "Hello"));
+            processor.processChunk(backendUsageChunk);
+            processor.processChunk("data: [DONE]\n\n");
+            return mockRes;
+        };
+
+        it("sends exactly one usage chunk with the backend numbers when requested", function () {
+            const chunks = usageChunks(run(true));
+            expect(chunks).to.have.length(1);
+            expect(chunks[0]?.usage.prompt_tokens).to.equal(7);
+            expect(chunks[0]?.usage.completion_tokens).to.equal(3);
+        });
+
+        it("sends no usage chunk when not requested", function () {
+            expect(usageChunks(run(false))).to.have.length(0);
+        });
+    });
 });
