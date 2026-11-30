@@ -126,8 +126,7 @@ build
 .Spotlight-V100
 .Trashes
 
-# package-lock.json (if you want to ignore it)
-package-lock.json
+# package-lock.json is committed: CI and the Docker build use `npm ci` for reproducible installs.
 reports/
 pnpm-lock.yaml
 test-endpoints.sh

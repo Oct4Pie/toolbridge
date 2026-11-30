@@ -1,9 +1,21 @@
 {
-  "name": "openai-proxy",
+  "name": "toolbridge",
   "version": "1.0.0",
-  "description": "A proxy for OpenAI/Ollama API to enabling tool calls",
+  "description": "OpenAI- and Ollama-compatible proxy that adds tool/function calling to any LLM",
   "license": "MIT",
   "author": "oct4pie",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Oct4Pie/toolbridge.git"
+  },
+  "homepage": "https://github.com/Oct4Pie/toolbridge#readme",
+  "bugs": {
+    "url": "https://github.com/Oct4Pie/toolbridge/issues"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "main": "dist/src/index.js",
   "scripts": {
@@ -22,21 +34,13 @@
     "test:integration": "npm run build && mocha \"dist/src/test/integration/*.test.js\"",
     "test:xml": "npm run build && mocha \"dist/src/test/parser/xml/*.test.js\"",
     "test:llm": "npm run build && mocha \"dist/src/test/parser/llm-patterns/*.test.js\"",
-    "test:tool-calling": "npm run build && mocha \"dist/src/test/integration/comprehensive-tool-calling.test.js\"",
-    "test:dual-client": "npm run build && mocha \"dist/src/test/integration/dual-client-support.test.js\"",
-    "demo:dual-clients": "npm run build && node demo-dual-clients.js",
     "test:edge": "npm run build && mocha \"dist/src/test/parser/edge-cases/*.test.js\"",
     "test:html": "npm run build && mocha \"dist/src/test/parser/html/*.test.js\"",
     "test:streaming": "npm run build && mocha \"dist/src/test/streaming/*.test.js\"",
     "test:unit": "npm run build && mocha \"dist/src/test/unit/**/*.test.js\"",
-    "test:runners": "npm run build && mocha \"dist/src/test/runners/*.test.js\"",
     "test:coverage": "npm run build && c8 mocha \"dist/src/test/{unit,parser,streaming}/**/*.test.js\"",
     "test:coverage:all": "npm run build && c8 mocha \"dist/src/test/**/*.test.js\"",
     "test:single": "mocha",
-    "test:tools": "node src/test/runners/run-tool-call-tests.ts",
-    "test:all-without-integration": "mocha \"src/test/{unit,parser,streaming}/**/*.test.{js,ts}\"",
-    "test:formats": "ts-node --esm run-format-tests.ts",
-    "test:formats:compiled": "npm run build && node dist/run-format-tests.js",
     "type-check": "tsc --noEmit",
     "lint": "eslint . --ext .ts,.js",
     "lint:fix": "eslint . --ext .ts,.js --fix",
@@ -50,7 +54,7 @@
     "ci:quality": "npm run type-check && npm run lint && jscpd src/ --threshold 3",
     "audit:duplication": "jscpd src --threshold 5",
     "audit:cycles": "madge --circular --extensions ts src/",
-    "audit:full": "pnpm audit:duplication && pnpm audit:cycles",
+    "audit:full": "npm run audit:duplication && npm run audit:cycles",
     "scripts:check-models": "node scripts/check-models.js",
     "scripts:test-ollama-proxy": "node scripts/manual/test-ollama-proxy.mjs",
     "scripts:test-all-features": "ts-node --esm scripts/manual/test-all-features.ts",
