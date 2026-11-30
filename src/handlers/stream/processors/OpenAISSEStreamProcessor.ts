@@ -11,6 +11,7 @@
  */
 
 import { logger } from "../../../logging/index.js";
+import { parseSSEDataLine } from "../../../utils/http/index.js";
 import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
 
 import type { OpenAIStreamChunk } from "../../../types/openai.js";
@@ -43,20 +44,14 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   }
 
   private processLine(line: string): void {
-    if (!line) { return; }
+    if (!line.trim()) { return; }
 
-    if (line.startsWith(": ")) {
-      // SSE comment, ignore
-      logger.debug(`[${this.processorName}] Ignoring SSE comment`);
+    const data = parseSSEDataLine(line);
+    if (data === null) {
+      // Comment or non-data field
+      logger.debug(`[${this.processorName}] Ignoring non-data SSE line:`, line.substring(0, 50));
       return;
     }
-
-    if (!line.startsWith("data: ")) {
-      logger.debug(`[${this.processorName}] Unexpected line format:`, line.substring(0, 50));
-      return;
-    }
-
-    const data = line.substring(6).trim();
 
     if (data === "[DONE]") {
       logger.debug(`[${this.processorName}] Received [DONE]`);

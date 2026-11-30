@@ -52,7 +52,7 @@ export function setupStreamHandler(
   logger.debug(`[STREAM] Tools received:`, tools.length, tools);
   logger.debug(`[STREAM] Stream options:`, streamOptions);
 
-  logger.info(`[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`);
+  logger.debug(`[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`);
 
   let processor: StreamProcessor;
   const shouldUseOllamaSSE =
@@ -65,7 +65,7 @@ export function setupStreamHandler(
     backendFormat === FORMAT_OPENAI
   ) {
   logger.debug("[STREAM] Using OpenAI SSE processor (OpenAI backend).");
-    logger.info("[STREAM DEBUG] Using OpenAI SSE processor");
+    logger.debug("[STREAM DEBUG] Using OpenAI SSE processor");
     const baseProcessor = new OpenAISSEStreamProcessor(res);
     baseProcessor.setStreamOptions(streamOptions);
     processor = new WrapperAwareStreamProcessor(baseProcessor);
@@ -77,7 +77,7 @@ export function setupStreamHandler(
     backendFormat === FORMAT_OLLAMA
   ) {
     logger.debug("[STREAM] Using Ollama Line-JSON processor (Ollama native backend).");
-    logger.info("[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)");
+    logger.debug("[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)");
     processor = new OllamaLineJSONStreamProcessor(res);
     processor.setStreamOptions?.(streamOptions);
     if (processor.setTools) {
@@ -87,7 +87,7 @@ export function setupStreamHandler(
     logger.debug(
       `[STREAM] Using format converting processor (${backendFormat} -> ${clientRequestFormat}).`,
     );
-    logger.info(`[STREAM DEBUG] Using FormatConvertingStreamProcessor (${backendFormat} → ${clientRequestFormat})`);
+    logger.debug(`[STREAM DEBUG] Using FormatConvertingStreamProcessor (${backendFormat} → ${clientRequestFormat})`);
     processor = new FormatConvertingStreamProcessor(
       res,
       backendFormat,
@@ -130,6 +130,11 @@ streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
         logger.debug(`[STREAM] Client disconnected, cleaning up backend stream for ${this.constructor.name}`);
         safeDestroySourceStream();
       });
+    }
+
+    // Keeps multi-byte characters intact across chunk boundaries
+    if (!sourceStream.readableObjectMode) {
+      sourceStream.setEncoding("utf8");
     }
 
     sourceStream.on("data", (chunk: Buffer | string) => {

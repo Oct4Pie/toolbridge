@@ -10,7 +10,7 @@ import {
   extractErrorMessage,
   handleStreamingBackendError,
 } from "../../utils/http/errorResponseHandler.js";
-import { formatSSEChunk } from "../../utils/http/index.js";
+import { formatSSEChunk, parseSSEDataLine } from "../../utils/http/index.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
 import { BufferManager } from "./components/BufferManager.js";
@@ -85,6 +85,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private toolCallAlreadySent: boolean = false; // Flag to prevent processing after tool call sent
   private knownToolNames: string[] = [];
   private model: string | null = null;
+  // Incomplete trailing SSE line from the previous chunk
+  private sseLineRemainder: string = "";
   private readonly sourceProvider: LLMProvider;
   private readonly targetProvider: LLMProvider;
   private translationContext: ConversionContext;
@@ -203,7 +205,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     if (this.streamClosed) { return; }
 
     const chunkStr = chunk.toString();
-    logger.info(`[FC DEBUG] processChunk: source=${this.sourceFormat}, target=${this.targetFormat}, chunk="${chunkStr.substring(0, 100)}"`);
+    logger.debug(`[FC DEBUG] processChunk: source=${this.sourceFormat}, target=${this.targetFormat}, chunk="${chunkStr.substring(0, 100)}"`);
     logger.debug(
       `[STREAM PROCESSOR] FormatConverter processing chunk (${chunkStr.length} bytes)`,
     );
@@ -212,10 +214,12 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.sourceFormat === FORMAT_OPENAI &&
       this.targetFormat === FORMAT_OLLAMA
     ) {
-      const lines = chunkStr.split("\n").filter((line) => line.trim() !== "");
+      const parts = (this.sseLineRemainder + chunkStr).split("\n");
+      this.sseLineRemainder = parts.pop() ?? "";
+      const lines = parts.filter((line) => line.trim() !== "");
       for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const data = line.substring(6).trim();
+        const data = parseSSEDataLine(line);
+        if (data !== null) {
 
           if (data === "[DONE]") {
             if (this.isPotentialToolCall && this.toolCallBuffer) {
@@ -230,15 +234,15 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             }
 
             // Only reached if we weren't buffering a tool call
-            logger.info("[FC DEBUG] processChunk writing NDJSON done for Ollama (OpenAI->Ollama)");
+            logger.debug("[FC DEBUG] processChunk writing NDJSON done for Ollama (OpenAI->Ollama)");
             const donePayload = {
               model: this.model ?? "unknown-model",
               created_at: new Date().toISOString(),
               response: "",
             } as Record<string, unknown>;
-            logger.info("[FC DEBUG] Done signal:", JSON.stringify({ ...donePayload, done: true }));
+            logger.debug("[FC DEBUG] Done signal:", JSON.stringify({ ...donePayload, done: true }));
             this.writeOllamaDone(donePayload);
-            logger.info("[FC DEBUG] Calling this.end()");
+            logger.debug("[FC DEBUG] Calling this.end()");
             this.end();
             return;
           }
@@ -762,16 +766,15 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
    * @returns parsed JSON or null if piece should be skipped
    */
   private processOpenAISourcePiece(piece: string): unknown | null {
-    if (!piece.startsWith("data: ")) {
-      // Ignore lines not starting with 'data: ' in OpenAI stream
+    const parsedPiece = parseSSEDataLine(piece);
+    if (parsedPiece === null) {
+      // Ignore comments and non-data fields in OpenAI stream
       logger.debug(
         "[STREAM PROCESSOR] Ignoring non-data line from OpenAI source:",
         piece,
       );
       return null;
     }
-
-    const parsedPiece = piece.slice(6).trim();
 
     if (parsedPiece === "[DONE]") {
       logger.debug(
@@ -908,6 +911,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
   end(): void {
     if (this.streamClosed) { return; }
+
+    if (this.sseLineRemainder.trim() !== "") {
+      const tail = this.sseLineRemainder;
+      this.sseLineRemainder = "";
+      this.processChunk(`${tail}\n`);
+      if (this.streamClosed) { return; }
+    }
     logger.debug(
       `[STREAM PROCESSOR] Backend stream ended (${this.sourceFormat}). Processing remaining buffer.`,
     );
@@ -1028,16 +1038,16 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     }
 
     logger.debug("[STREAM PROCESSOR] Finalizing client stream.");
-    logger.info(`[FC DEBUG] end() called: targetFormat=${this.targetFormat}, doneSent=${this.doneSent}, mainBuffer="${this.mainBuffer.getContent().substring(0, 100)}"`);
+    logger.debug(`[FC DEBUG] end() called: targetFormat=${this.targetFormat}, doneSent=${this.doneSent}, mainBuffer="${this.mainBuffer.getContent().substring(0, 100)}"`);
     if (!this.res.writableEnded) {
       // Send final termination signal based solely on targetFormat and doneSent.
       if (!this.doneSent) {
         if (this.targetFormat === FORMAT_OPENAI) {
-          logger.info("[FC DEBUG] end(): Writing SSE [DONE] for OpenAI target");
+          logger.debug("[FC DEBUG] end(): Writing SSE [DONE] for OpenAI target");
           this.res.write("data: [DONE]\n\n");
           this.doneSent = true;
         } else if (this.targetFormat === FORMAT_OLLAMA) {
-          logger.info("[FC DEBUG] end(): Writing done signal for Ollama target");
+          logger.debug("[FC DEBUG] end(): Writing done signal for Ollama target");
           this.writeOllamaDone({
             model: this.model ?? "unknown-model",
             created_at: new Date().toISOString(),
@@ -1045,12 +1055,12 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
           });
         }
       } else {
-        logger.info("[FC DEBUG] end(): Skipping final signal (already sent)");
+        logger.debug("[FC DEBUG] end(): Skipping final signal (already sent)");
       }
 
       // Wait for any pending conversions (including final flushes) to complete
       // This ensures that async conversions triggered in end() are sent before closing
-      this.conversionQueue.finally(() => {
+      void this.conversionQueue.finally(() => {
         if (!this.res.writableEnded) {
           this.res.end();
         }
