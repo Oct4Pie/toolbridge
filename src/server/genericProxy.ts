@@ -101,16 +101,16 @@ const genericProxy = createProxyMiddleware(proxyOptions as Parameters<typeof cre
 
 export default genericProxy;
 
-// http-proxy forwards dot segments unnormalized
-const DOT_SEGMENT = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$|\?)/i;
+// Only these /v1 routes are forwarded with the server's backend key
+const PASSTHROUGH_ROUTES = new Set(["POST /embeddings", "POST /completions", "POST /moderations"]);
 
-export function rejectUnsafeProxyPath(req: Request, res: Response, next: NextFunction): void {
-  if (DOT_SEGMENT.test(req.url)) {
-    logger.warn(`[PROXY] Rejected path with dot segments: ${req.originalUrl}`);
-    res.status(400).json({
-      error: { message: "Invalid request path.", type: "invalid_request_error", code: "invalid_path" },
-    });
+export function restrictProxyRoutes(req: Request, res: Response, next: NextFunction): void {
+  if (PASSTHROUGH_ROUTES.has(`${req.method} ${req.path}`)) {
+    next();
     return;
   }
-  next();
+  logger.warn(`[PROXY] Blocked ${req.method} ${req.originalUrl}`);
+  res.status(404).json({
+    error: { message: "Endpoint not supported by this proxy.", type: "invalid_request_error", code: "not_found" },
+  });
 }

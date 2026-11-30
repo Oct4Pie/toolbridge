@@ -27,7 +27,7 @@ import openaiModelInfoHandler from "./handlers/openaiModelInfoHandler.js";
 import openaiModelsHandler from "./handlers/openaiModelsHandler.js";
 import { logger } from "./logging/index.js";
 import { createClientAuth } from "./server/clientAuth.js";
-import genericProxy, { rejectUnsafeProxyPath } from "./server/genericProxy.js";
+import genericProxy, { restrictProxyRoutes } from "./server/genericProxy.js";
 import ollamaProxy from "./server/ollamaProxy.js";
 import { modelService } from "./services/index.js";
 
@@ -146,8 +146,8 @@ if (SERVING_MODE === "ollama" && !IS_OLLAMA_MODE) {
 
 // OPENAI API PROXY (for other /v1/* endpoints)
 
-// Generic proxy for all other /v1/* endpoints (models, embeddings, etc.)
-app.use("/v1", rejectUnsafeProxyPath, genericProxy);
+// Embeddings, completions and moderations pass through unchanged
+app.use("/v1", restrictProxyRoutes, genericProxy);
 
 // 404 handler - Express 5 compatible
 app.use((_req: Request, res: Response) => {
