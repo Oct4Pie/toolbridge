@@ -34,7 +34,7 @@ ToolBridge acts as a bridge between different LLM APIs (primarily OpenAI and Oll
 
 ### 📋 Prerequisites
 
-- Node.js (v16+)
+- Node.js 20+
 - npm or yarn
 - An API key for your endpoint API(s) or access to OpenAI API compatible LLM APIs
 - Optional: Ollama installation for local hosting
@@ -105,6 +105,18 @@ ToolBridge acts as a bridge between different LLM APIs (primarily OpenAI and Oll
    ```bash
    npm start
    ```
+
+### 🐳 Docker
+
+```bash
+docker build -t toolbridge .
+docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge
+```
+
+The image runs with `NODE_ENV=production`, so set `TOOLBRIDGE_API_KEYS` in `.env`, or
+`TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true` for local-only use (see
+[Securing a Shared Deployment](#-securing-a-shared-deployment)). For a VPS behind Traefik, see
+[`deploy/`](deploy/README.md).
 
 ## 💻 Usage Examples
 
@@ -238,9 +250,35 @@ BACKEND_LLM_API_KEY=sk-your-api-key-here
 # Optional: Ollama key if authenticating
 OLLAMA_API_KEY=
 
+# === Client authentication (recommended for any non-localhost deployment) ===
+# Comma-separated keys clients must send as "Authorization: Bearer <key>" or "x-api-key"
+TOOLBRIDGE_API_KEYS=
+
+# === Overrides ===
+# Overrides server.defaultDebugMode (debug logs contain full prompts and responses)
+DEBUG_MODE=false
+
 # === Test Config ===
 RUN_REAL_BACKEND_TESTS=false
 ```
+
+### 🔒 Securing a Shared Deployment
+
+ToolBridge sends its own `BACKEND_LLM_API_KEY` with every backend request, so anyone who can
+reach the port can spend that key. Set client keys for anything not bound to `127.0.0.1`:
+
+```bash
+TOOLBRIDGE_API_KEYS=$(openssl rand -hex 32)
+```
+
+Clients use that value as their API key (`Authorization: Bearer <key>` or `x-api-key`). The
+client key is never forwarded to the backend. `/healthz` and `/readyz` stay open for health
+checks.
+
+With `NODE_ENV=production` the server won't start on a non-loopback address without keys.
+Set `TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true` to override, e.g. when a gateway in front already
+authenticates clients. Per-request `Authorization: Bearer ollama` routing is unavailable while
+client auth is on.
 
 ### 🔀 Backend Modes
 
