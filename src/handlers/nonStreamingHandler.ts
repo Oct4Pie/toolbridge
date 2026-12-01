@@ -9,7 +9,41 @@ import {
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 
-import type { RequestFormat, OpenAIResponse, OllamaResponse, OllamaResponseFields } from "../types/index.js";
+import type {
+  OllamaEndpoint,
+  OllamaResponse,
+  OllamaResponseFields,
+  OpenAIResponse,
+  RequestFormat,
+} from "../types/index.js";
+
+/**
+ * /api/chat responses carry `message`, /api/generate responses carry `response`.
+ */
+export function shapeOllamaResponse(endpoint: OllamaEndpoint, response: unknown): unknown {
+  if (!response || typeof response !== "object" || "error" in response) {
+    return response;
+  }
+  const { message, response: text, ...rest } = response as Record<string, unknown>;
+  const messageRecord = message && typeof message === "object" ? message as Record<string, unknown> : undefined;
+
+  if (endpoint === "chat") {
+    const content = typeof messageRecord?.["content"] === "string"
+      ? messageRecord["content"]
+      : (typeof text === "string" ? text : "");
+    return { ...rest, message: { role: "assistant", ...messageRecord, content } };
+  }
+
+  const toolCalls = messageRecord?.["tool_calls"];
+  const content = typeof text === "string" && text !== ""
+    ? text
+    : (typeof messageRecord?.["content"] === "string" ? messageRecord["content"] : "");
+  return {
+    ...rest,
+    response: content,
+    ...(Array.isArray(toolCalls) && toolCalls.length > 0 && { tool_calls: toolCalls }),
+  };
+}
 
 /**
  * Process XML tool calls in an OpenAI response
@@ -96,12 +130,12 @@ function processOllamaXMLToolCalls(
   }
 }
 
-export async function handleNonStreamingResponse(
-  backendResponse: OpenAIResponse | OllamaResponse | unknown,
-  clientFormat: RequestFormat = FORMAT_OPENAI,
-  backendFormat: RequestFormat = FORMAT_OPENAI,
-  knownToolNames: string[] = [],
-): Promise<OpenAIResponse | OllamaResponse | unknown> {
+async function convertNonStreamingResponse(
+  backendResponse: unknown,
+  clientFormat: RequestFormat,
+  backendFormat: RequestFormat,
+  knownToolNames: string[],
+): Promise<unknown> {
   logger.debug(
     `[NON-STREAMING] Handling response. Backend format: ${backendFormat}, Client format: ${clientFormat}`,
   );
@@ -159,4 +193,15 @@ export async function handleNonStreamingResponse(
 
     return { error: fullMessage };
   }
+}
+
+export async function handleNonStreamingResponse(
+  backendResponse: OpenAIResponse | OllamaResponse | unknown,
+  clientFormat: RequestFormat = FORMAT_OPENAI,
+  backendFormat: RequestFormat = FORMAT_OPENAI,
+  knownToolNames: string[] = [],
+  ollamaEndpoint: OllamaEndpoint = "chat",
+): Promise<OpenAIResponse | OllamaResponse | unknown> {
+  const response = await convertNonStreamingResponse(backendResponse, clientFormat, backendFormat, knownToolNames);
+  return clientFormat === FORMAT_OLLAMA ? shapeOllamaResponse(ollamaEndpoint, response) : response;
 }

@@ -111,6 +111,7 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
         clientFormat,
         backendTargetFormat,
         knownToolNames,
+        'generate',
       ) as OllamaResponse;
 
       logger.debugJson('[FINAL RESPONSE] Sending generate result to client:', finalResponse);

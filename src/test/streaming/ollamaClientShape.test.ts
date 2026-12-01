@@ -5,6 +5,7 @@ import { expect } from "chai";
 import { describe, it } from "mocha";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../../handlers/formatDetector.js";
+import { handleNonStreamingResponse } from "../../handlers/nonStreamingHandler.js";
 import { OllamaLineJSONStreamProcessor } from "../../handlers/stream/processors/OllamaLineJSONStreamProcessor.js";
 import { setupStreamHandler } from "../../handlers/streamingHandler.js";
 import { OllamaResponseConverter } from "../../translation/converters/ollama/OllamaResponseConverter.js";
@@ -215,5 +216,32 @@ describe("Ollama client response shapes", () => {
     const out = await new OllamaResponseConverter().fromGeneric(generic, () => undefined, createConversionContext("openai", "ollama")) as OllamaLine;
     expect(out.message?.tool_calls?.map((c) => ({ name: c.function.name, arguments: c.function.arguments }))).to.deep.equal([{ name: "search", arguments: { query: "cats" } }]);
     expect(out.message?.content).to.equal("");
+  });
+
+  describe("non-streaming endpoint shape", () => {
+    const openaiResponse = (): unknown => ({
+      id: "x", object: "chat.completion", created: 1, model: "m",
+      choices: [{ index: 0, message: { role: "assistant", content: "Hi" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    });
+
+    it("/api/chat has message and no response", async () => {
+      const out = await handleNonStreamingResponse(openaiResponse(), FORMAT_OLLAMA, FORMAT_OPENAI, [], "chat") as OllamaLine;
+      expect(out).to.not.have.property("response");
+      expect(out.message?.content).to.equal("Hi");
+    });
+
+    it("/api/generate has response and no message", async () => {
+      const out = await handleNonStreamingResponse(openaiResponse(), FORMAT_OLLAMA, FORMAT_OPENAI, [], "generate") as OllamaLine;
+      expect(out).to.not.have.property("message");
+      expect(out.response).to.equal("Hi");
+    });
+
+    it("/api/generate from an Ollama chat backend moves message.content to response", async () => {
+      const backend = { model: "m", created_at: "2024-01-01T00:00:00Z", message: { role: "assistant", content: "Yo" }, done: true };
+      const out = await handleNonStreamingResponse(backend, FORMAT_OLLAMA, FORMAT_OLLAMA, [], "generate") as OllamaLine;
+      expect(out).to.not.have.property("message");
+      expect(out.response).to.equal("Yo");
+    });
   });
 });
