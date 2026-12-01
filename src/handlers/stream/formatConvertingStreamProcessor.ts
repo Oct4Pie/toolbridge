@@ -90,6 +90,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private partialToolCallState: PartialToolCallState | null = null;
   // State for OpenAI→Ollama path
   private partialToolCallStateOpenAI: PartialToolCallState | null = null;
+  // Native OpenAI tool_call deltas, keyed by index, sent to Ollama clients as one chunk
+  private readonly nativeToolCalls = new Map<number, ExtractedToolCall & { arguments: string }>();
   // Use reusable components
   private readonly openaiConverter: OpenAIConverter = new OpenAIConverter();
 
@@ -150,6 +152,37 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.res.write(`${JSON.stringify(chunk)}\n`);
   }
 
+  private collectNativeToolCalls(deltas: unknown[]): void {
+    for (const delta of deltas) {
+      if (!delta || typeof delta !== "object") { continue; }
+      const record = delta as { index?: unknown; function?: { name?: unknown; arguments?: unknown } };
+      const index = typeof record.index === "number" ? record.index : this.nativeToolCalls.size;
+      const entry = this.nativeToolCalls.get(index) ?? { name: "", arguments: "" };
+      if (!entry.name && typeof record.function?.name === "string") {
+        entry.name = record.function.name;
+      }
+      if (typeof record.function?.arguments === "string") {
+        entry.arguments += record.function.arguments;
+      }
+      this.nativeToolCalls.set(index, entry);
+    }
+  }
+
+  private flushNativeToolCalls(): void {
+    const calls = [...this.nativeToolCalls.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, call]) => call)
+      .filter((call) => call.name !== "");
+    this.nativeToolCalls.clear();
+    if (calls.length === 0) {
+      return;
+    }
+    // Earlier lines must be written first
+    this.processBuffer();
+    const chunk = ollamaToolCallChunk(this.ollamaEndpoint, this.model ?? "unknown-model", calls);
+    this.enqueueWrite(() => this.writeOllamaChunk(chunk));
+  }
+
   private writeOllamaDone(): void {
     this.writeOllamaChunk(ollamaDoneChunk(this.ollamaEndpoint, this.model ?? "unknown-model", this.ollamaFinalStats));
 
@@ -197,7 +230,19 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
             const parsedChunk = JSON.parse(data) as OpenAIStreamChunk;
             if (parsedChunk.model) { this.model = parsedChunk.model; }
 
-            const contentDelta = parsedChunk.choices[0]?.delta?.content;
+            const choice = parsedChunk.choices[0];
+            const toolCallDeltas = choice?.delta?.tool_calls;
+            if (Array.isArray(toolCallDeltas) && toolCallDeltas.length > 0) {
+              this.collectNativeToolCalls(toolCallDeltas);
+              if (!choice?.delta?.content && !choice?.finish_reason) {
+                continue;
+              }
+            }
+            if (choice?.finish_reason) {
+              this.flushNativeToolCalls();
+            }
+
+            const contentDelta = choice?.delta?.content;
 
             if (contentDelta) {
               // Use unified partial extraction for OpenAI→Ollama with BufferManager
@@ -874,6 +919,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       }
       this.unifiedDetectionBufferOpenAI.clear();
     }
+
+    this.flushNativeToolCalls();
 
     logger.debug("[STREAM PROCESSOR] Finalizing client stream.");
     if (!this.res.writableEnded) {

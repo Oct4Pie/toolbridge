@@ -99,6 +99,26 @@ function run(pieces: string[], backend: RequestFormat, endpoint: "chat" | "gener
   return done;
 }
 
+const sseToolDeltas = (finish: string | null, calls: Array<{ index: number; id?: string; name?: string; args: string }>): string => `data: ${JSON.stringify({
+  id: "c1", object: "chat.completion.chunk", created: 1, model: "m",
+  choices: [{
+    index: 0,
+    delta: {
+      tool_calls: calls.map((c) => ({
+        index: c.index,
+        ...(c.id ? { id: c.id, type: "function" } : {}),
+        function: { ...(c.name ? { name: c.name } : {}), arguments: c.args },
+      })),
+    },
+    finish_reason: finish,
+  }],
+})}\n\n`;
+
+const sseFinish = (reason: string): string => `data: ${JSON.stringify({
+  id: "c1", object: "chat.completion.chunk", created: 1, model: "m",
+  choices: [{ index: 0, delta: {}, finish_reason: reason }],
+})}\n\n`;
+
 describe("Ollama client response shapes", () => {
   describe("native Ollama backend", () => {
     it("/api/chat: NDJSON with message.content", async () => {
@@ -137,6 +157,32 @@ describe("Ollama client response shapes", () => {
     it("/api/chat: XML tool call becomes message.tool_calls", async () => {
       const res = await run([sse("Sure. ") + sse(WRAPPER) + "data: [DONE]\n\n"], FORMAT_OPENAI, "chat");
       assertChatLines(parseLines(res.content), "Sure. ", "search");
+    });
+
+    it("/api/chat: native tool_call deltas become one message.tool_calls", async () => {
+      const res = await run([
+        sse("Checking. "),
+        sseToolDeltas(null, [{ index: 0, id: "call_a", name: "search", args: "" }]),
+        sseToolDeltas(null, [{ index: 0, args: "{\"query\":" }]),
+        sseToolDeltas(null, [{ index: 0, args: "\"cats\"}" }, { index: 1, id: "call_b", name: "search", args: "{\"query\":\"dogs\"}" }]),
+        sseFinish("tool_calls"),
+        "data: [DONE]\n\n",
+      ], FORMAT_OPENAI, "chat", false);
+      const lines = parseLines(res.content);
+      expect(lines.map((l) => l.message?.content ?? "").join("")).to.equal("Checking. ");
+      const withCalls = lines.filter((l) => (l.message?.tool_calls ?? []).length > 0);
+      expect(withCalls).to.have.length(1);
+      expect(withCalls[0]?.message?.tool_calls?.map((c) => c.function.arguments)).to.deep.equal([{ query: "cats" }, { query: "dogs" }]);
+      expect(lines.filter((l) => l.done === true)).to.have.length(1);
+      expect(lines[lines.length - 1]?.done).to.equal(true);
+    });
+
+    it("/api/chat: native tool calls are flushed when the stream ends without finish_reason", async () => {
+      const res = await run([
+        sseToolDeltas(null, [{ index: 0, id: "call_a", name: "search", args: "{\"query\":\"cats\"}" }]),
+        "data: [DONE]\n\n",
+      ], FORMAT_OPENAI, "chat", false);
+      assertChatLines(parseLines(res.content), "", "search");
     });
 
     it("/api/generate: NDJSON with response", async () => {
