@@ -4,6 +4,7 @@ import { configService, translationService, formatDetectionService, backendServi
 import { extractToolNames } from "../translation/utils/formatUtils.js";
 import { handleStreamingBackendError, sendValidationError } from "../utils/http/errorResponseHandler.js";
 import { redactHeaders } from "../utils/http/index.js";
+import { normalizeLegacyFunctions, toLegacyFunctionResponse, useLegacyFunctionStream } from "../utils/legacyFunctions.js";
 import { validateTools } from "../utils/toolValidation.js";
 
 import {
@@ -127,6 +128,9 @@ const chatCompletionsHandler = async (
     }
   }
 
+  const legacyFunctions = clientRequestFormat === FORMAT_OPENAI
+    && normalizeLegacyFunctions(req.body as unknown as Record<string, unknown>);
+
   const toolsError = validateTools((req.body as OpenAIRequest | OllamaRequest).tools);
   if (toolsError) {
     sendValidationError(res, toolsError, 'CHAT HANDLER');
@@ -237,7 +241,7 @@ const chatCompletionsHandler = async (
       ) as OpenAIResponse;
 
       logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);
-      res.json(finalResponse);
+      res.json(legacyFunctions ? toLegacyFunctionResponse(finalResponse) : finalResponse);
     } else {
       logger.debug(
         "[RESPONSE] Received stream from backend. Setting up stream handler.",
@@ -258,6 +262,9 @@ const chatCompletionsHandler = async (
         translationOptions.streamOptions = streamOptions;
       }
 
+      if (legacyFunctions) {
+        useLegacyFunctionStream(res);
+      }
       translationService.setupStreamTranslation(
         backendResponseOrStream as Readable,
         res,
