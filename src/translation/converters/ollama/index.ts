@@ -6,7 +6,7 @@
 
 import { PROVIDER_CAPABILITIES } from '../../types/providers.js';
 import { createConversionContext } from '../../utils/contextFactory.js';
-import { extractToolNames, isToolsEmpty } from '../../utils/formatUtils.js';
+import { isToolsEmpty } from '../../utils/formatUtils.js';
 import { BaseConverter } from '../base.js';
 
 import {
@@ -20,7 +20,6 @@ import {
 import { OllamaRequestConverter } from './OllamaRequestConverter.js';
 import { OllamaResponseConverter } from './OllamaResponseConverter.js';
 import { OllamaStreamConverter } from './OllamaStreamConverter.js';
-import { OllamaToolHandler } from './OllamaToolHandler.js';
 
 import type {
   ConversionContext,
@@ -44,14 +43,12 @@ export class OllamaConverter extends BaseConverter {
   private requestConverter: OllamaRequestConverter;
   private responseConverter: OllamaResponseConverter;
   private streamConverter: OllamaStreamConverter;
-  private toolHandler: OllamaToolHandler;
 
   constructor() {
     super();
     this.requestConverter = new OllamaRequestConverter();
     this.responseConverter = new OllamaResponseConverter();
     this.streamConverter = new OllamaStreamConverter();
-    this.toolHandler = new OllamaToolHandler();
   }
 
   // Request conversion: Ollama → Generic
@@ -76,38 +73,10 @@ export class OllamaConverter extends BaseConverter {
       ctx
     );
 
-    // Handle tool instructions for Ollama
-    if (!isToolsEmpty(request.tools)) {
-      const tools = request.tools ?? [];
-      if (!Array.isArray(ctx.knownToolNames) || ctx.knownToolNames.length === 0) {
-        ctx.knownToolNames = extractToolNames(tools);
-      }
-      ctx.enableXMLToolParsing = ctx.enableXMLToolParsing ?? true;
-
-      // Handle PASS_TOOLS configuration - keep tool fields if enabled
-      if (ctx.passTools === true) {
-        this.logTransformation(ctx, 'ollama_pass_tools', 'Keeping native tool fields in Ollama payload');
-        // Convert tools to Ollama format (if Ollama supports native tools in future)
-        // For now, we still inject XML instructions even when passing tools
-      }
-
-      // Inject tool instructions into system message
-      this.toolHandler.injectToolInstructions(
-        ollamaRequest,
-        tools,
-        this.logTransformation.bind(this),
-        ctx
-      );
-
-      // Ensure Ollama template signals tool capability
-      const templateBase = typeof ollamaRequest.template === 'string'
-        ? ollamaRequest.template
-        : '{{system}}\n{{user}}\n{{assistant}}';
-      if (!templateBase.includes('ToolCalls')) {
-        ollamaRequest.template = `${templateBase} ToolCalls`;
-      } else {
-        ollamaRequest.template = templateBase;
-      }
+    // Ollama has no tool_choice, so "none" sends no tools
+    if (ctx.passTools === true && request.tools && !isToolsEmpty(request.tools) && request.toolChoice !== 'none') {
+      ollamaRequest.tools = request.tools;
+      this.logTransformation(ctx, 'ollama_pass_tools', 'Passing native tools to Ollama');
     }
 
     return ollamaRequest;
