@@ -101,6 +101,7 @@ export interface OllamaMessage {
 export interface OllamaRequest {
   model: string;
   prompt?: string; // For legacy /api/generate format
+  images?: string[];
   messages?: OllamaMessage[]; // For /api/chat format
   stream?: boolean;
   format?: 'json' | Record<string, unknown>;

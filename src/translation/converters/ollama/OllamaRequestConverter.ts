@@ -11,6 +11,7 @@ import type { OllamaMessage, OllamaRequest } from '../../../types/ollama.js';
 import type {
   GenericLLMRequest,
   GenericMessage,
+  GenericMessageContent,
   GenericTool,
   GenericToolCall,
   ConversionContext,
@@ -38,6 +39,30 @@ function splitContent(content: GenericMessage['content']): { content: string; im
     }
   }
   return { content: texts.join('\n'), images };
+}
+
+const IMAGE_SIGNATURES: Array<[string, string]> = [
+  ['iVBOR', 'image/png'],
+  ['/9j/', 'image/jpeg'],
+  ['R0lGOD', 'image/gif'],
+  ['UklGR', 'image/webp'],
+];
+
+// Ollama sends bare base64; OpenAI wants data URLs
+function toContentParts(text: string, images: unknown): GenericMessageContent {
+  const encoded = Array.isArray(images)
+    ? images.filter((image): image is string => typeof image === 'string' && image !== '')
+    : [];
+  if (encoded.length === 0) {
+    return text;
+  }
+  return [
+    ...(text !== '' ? [{ type: 'text' as const, text }] : []),
+    ...encoded.map((data) => {
+      const mime = IMAGE_SIGNATURES.find(([prefix]) => data.startsWith(prefix))?.[1] ?? 'image/png';
+      return { type: 'image_url' as const, image_url: { url: `data:${mime};base64,${data}` } };
+    }),
+  ];
 }
 
 function parseToolArguments(args: string | Record<string, unknown>): Record<string, unknown> {
@@ -75,7 +100,11 @@ export class OllamaRequestConverter {
     let messages: OllamaMessage[] | undefined = ollamaReq.messages;
     if (!messages && typeof ollamaReq.prompt === 'string') {
       // Convert prompt to messages format
-      messages = [{ role: 'user', content: ollamaReq.prompt }];
+      messages = [{
+        role: 'user',
+        content: ollamaReq.prompt,
+        ...(Array.isArray(ollamaReq.images) && { images: ollamaReq.images }),
+      }];
       logTransformation(context, 'ollama_prompt_to_messages', 'Converted Ollama prompt to messages format');
     }
 
@@ -215,7 +244,7 @@ export class OllamaRequestConverter {
           openCalls = [...toolCalls];
           result.push({ role, content, tool_calls: toolCalls });
         } else {
-          result.push({ role, content });
+          result.push({ role, content: toContentParts(content, msg['images']) });
         }
         return;
       }
@@ -246,7 +275,7 @@ export class OllamaRequestConverter {
       }
 
       if (role === 'system' || role === 'user') {
-        result.push({ role, content });
+        result.push({ role, content: role === 'user' ? toContentParts(content, msg['images']) : content });
       }
     });
 
