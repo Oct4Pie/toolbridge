@@ -335,7 +335,17 @@ export const OLLAMA_MANAGEMENT_ENABLED = OLLAMA_MANAGEMENT_ENV === undefined
 // TOOL CONFIGURATION (from config.json)
 
 export const MAX_TOOL_ITERATIONS = config.tools.maxIterations;
-export const PASS_TOOLS = config.tools.passTools;
+export function parseBooleanFlag(value: string | undefined): boolean | undefined {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "true" || normalized === "1") { return true; }
+  if (normalized === "false" || normalized === "0") { return false; }
+  return undefined;
+}
+
+// Send native tools/tool_choice to the backend. TOOLBRIDGE_PASS_TOOLS overrides config.json.
+export const PASS_TOOLS = parseBooleanFlag(getEnv("TOOLBRIDGE_PASS_TOOLS")) ?? config.tools.passTools;
+// Per-request override header
+export const PASS_TOOLS_HEADER = "x-toolbridge-pass-tools";
 export const ENABLE_TOOL_REINJECTION = config.tools.enableReinjection;
 export const TOOL_REINJECTION_MESSAGE_COUNT = config.tools.reinjectionMessageCount;
 export const TOOL_REINJECTION_TOKEN_COUNT = config.tools.reinjectionTokenCount;

@@ -16,7 +16,8 @@ class TranslationServiceImpl implements TranslationService {
     request: unknown,
     from: LLMProvider,
     to: LLMProvider,
-    toolNames: string[]
+    toolNames: string[],
+    passTools: boolean = configService.shouldPassTools(),
   ): Promise<unknown> {
     const result = await translate({
       from,
@@ -25,7 +26,7 @@ class TranslationServiceImpl implements TranslationService {
       context: {
         knownToolNames: toolNames,
         enableXMLToolParsing: toolNames.length > 0,
-        passTools: configService.shouldPassTools(),
+        passTools,
         toolReinjection: configService.getToolReinjectionConfig(),
       },
     });

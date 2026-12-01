@@ -167,17 +167,6 @@ class BackendServiceImpl implements BackendService {
     const backendPayload = payload as BackendPayload;
     backendPayload.stream = stream;
 
-    // Fail-safe: Ensure tools are stripped if passTools is false
-    // This guarantees no tools are sent to the backend API directly as requested
-    if (!configService.shouldPassTools()) {
-      const payloadObj = backendPayload as Record<string, unknown>;
-      if (payloadObj['tools'] || payloadObj['tool_choice']) {
-        logger.debug("[BACKEND] Stripping native tools/tool_choice from payload (passTools=false)");
-        delete payloadObj['tools'];
-        delete payloadObj['tool_choice'];
-      }
-    }
-
     // Determine URL based on format (supports auto-detection)
     let apiUrl: string;
     let endpointPath = "";

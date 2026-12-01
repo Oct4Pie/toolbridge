@@ -83,7 +83,7 @@ ToolBridge acts as a bridge between different LLM APIs (primarily OpenAI and Oll
         }
       },
       "tools": {
-        "passTools": true,               // Allow tool usage
+        "passTools": false,              // true: send native tools instead of XML instructions
         "enableReinjection": true,       // Enable tool prompt reinjection
         "reinjectionMessageCount": 10,
         "reinjectionTokenCount": 3000,
@@ -226,7 +226,7 @@ Configure your server behavior, backend modes, and performance settings here.
     }
   },
   "tools": {
-    "passTools": true,               // Allow tool usage
+    "passTools": false,              // true: send native tools instead of XML instructions
     "enableReinjection": true,       // Enable tool prompt reinjection
     "reinjectionMessageCount": 10,
     "reinjectionTokenCount": 3000,
@@ -257,6 +257,8 @@ TOOLBRIDGE_API_KEYS=
 # === Overrides ===
 # Overrides server.defaultDebugMode (debug logs contain full prompts and responses)
 DEBUG_MODE=false
+# Overrides tools.passTools
+TOOLBRIDGE_PASS_TOOLS=false
 
 # === Test Config ===
 RUN_REAL_BACKEND_TESTS=false
@@ -298,6 +300,23 @@ You can override the default backend _per request_ by sending the `x-backend-for
 
 - `x-backend-format: openai` - Force OpenAI format for backend communication
 - `x-backend-format: ollama` - Force Ollama format for backend communication
+
+### Native Tools vs XML
+
+By default (`tools.passTools: false`) ToolBridge removes `tools`/`tool_choice` from the backend
+request and describes the tools in the system prompt as XML instructions. Set `passTools` to
+`true` to send the tools natively instead, for models with working function calling. Tool calls
+come back in the client's format either way.
+
+`TOOLBRIDGE_PASS_TOOLS=true|false` overrides `config.json`, and clients can choose per request:
+
+```bash
+curl https://toolbridge.example.com/v1/chat/completions \
+  -H "Authorization: Bearer $TOOLBRIDGE_KEY" \
+  -H "X-ToolBridge-Pass-Tools: true" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "openai/gpt-4o-mini", "messages": [...], "tools": [...]}'
+```
 
 ### Tool Instruction Reinjection
 

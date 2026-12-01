@@ -147,6 +147,7 @@ const chatCompletionsHandler = async (
     const knownToolNames: string[] = extractToolNames(originalTools);
     // tool_choice "none": never turn output into tool calls
     const responseToolNames = (req.body as OpenAIRequest).tool_choice === "none" ? [] : knownToolNames;
+    const passTools = configService.shouldPassTools(req.headers);
 
     const translateForBackend = async (targetFormat: RequestFormat): Promise<unknown> => {
       const targetProviderForTranslate = formatDetectionService.getProviderFromFormat(targetFormat);
@@ -166,6 +167,7 @@ const chatCompletionsHandler = async (
         clientProvider,
         targetProviderForTranslate,
         knownToolNames,
+        passTools,
       );
 
       logger.debugJson("[CONVERTED REQUEST] Payload for backend:", translated);

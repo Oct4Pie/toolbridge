@@ -6,7 +6,7 @@
     "configuration": "This file contains the configuration (modes, ports, timeouts). Sensitive values (API keys, credentials) go in .env file.",
     "servingMode": "What API format ToolBridge serves to clients: MUST be 'openai' or 'ollama' (explicitly set, never 'auto')",
     "backendMode": "What type of LLM provider your backend is: MUST be 'openai' or 'ollama' (explicitly set, never 'auto')",
-    "passTools": "When true, original tools/tool_choice fields are kept in backend payload. When false, they are removed. Tool instructions are ALWAYS added to system messages regardless."
+    "passTools": "true: send tools/tool_choice to the backend natively. false: remove them and describe the tools as XML instructions in the system prompt. Overridden by TOOLBRIDGE_PASS_TOOLS and the X-ToolBridge-Pass-Tools request header."
   },
   "server": {
     "servingMode": "openai",

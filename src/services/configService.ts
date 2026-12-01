@@ -14,7 +14,9 @@ import {
   TOOL_REINJECTION_TOKEN_COUNT,
   TOOL_REINJECTION_TYPE,
   PASS_TOOLS,
+  PASS_TOOLS_HEADER,
   SERVING_MODE,
+  parseBooleanFlag,
 } from '../config.js';
 
 import type { ConfigService } from './contracts.js';
@@ -68,8 +70,9 @@ class ConfigServiceImpl implements ConfigService {
     return DEBUG_MODE;
   }
 
-  shouldPassTools(): boolean {
-    return PASS_TOOLS;
+  shouldPassTools(headers?: Record<string, string | string[] | undefined>): boolean {
+    const header = headers?.[PASS_TOOLS_HEADER];
+    return parseBooleanFlag(typeof header === 'string' ? header : undefined) ?? PASS_TOOLS;
   }
 
   getToolReinjectionConfig(): {

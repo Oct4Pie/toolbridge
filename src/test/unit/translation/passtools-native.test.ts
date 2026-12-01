@@ -1,6 +1,8 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
+import { PASS_TOOLS } from "../../../config.js";
+import { configService } from "../../../services/configService.js";
 import { translate } from "../../../translation/index.js";
 
 import type { LLMProvider } from "../../../translation/types/index.js";
@@ -44,3 +46,16 @@ describe("passTools=true sends native tools", () => {
   });
 });
 
+describe("shouldPassTools header override", () => {
+  it("uses the configured default without a header", () => {
+    expect(configService.shouldPassTools({})).to.equal(PASS_TOOLS);
+  });
+
+  it("honors true/false/1/0 and ignores other values", () => {
+    expect(configService.shouldPassTools({ "x-toolbridge-pass-tools": "true" })).to.be.true;
+    expect(configService.shouldPassTools({ "x-toolbridge-pass-tools": "1" })).to.be.true;
+    expect(configService.shouldPassTools({ "x-toolbridge-pass-tools": "FALSE" })).to.be.false;
+    expect(configService.shouldPassTools({ "x-toolbridge-pass-tools": "0" })).to.be.false;
+    expect(configService.shouldPassTools({ "x-toolbridge-pass-tools": "maybe" })).to.equal(PASS_TOOLS);
+  });
+});

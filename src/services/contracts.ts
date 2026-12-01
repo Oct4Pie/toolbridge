@@ -32,7 +32,8 @@ export interface TranslationService {
         request: unknown,
         from: LLMProvider,
         to: LLMProvider,
-        toolNames: string[]
+        toolNames: string[],
+        passTools?: boolean
     ): Promise<unknown>;
 
     translateResponse(
@@ -79,7 +80,7 @@ export interface ConfigService {
     getProxyPort(): number;
     getProxyHost(): string;
     isDebugMode(): boolean;
-    shouldPassTools(): boolean;
+    shouldPassTools(headers?: Record<string, string | string[] | undefined>): boolean;
     getToolReinjectionConfig(): {
         enabled: boolean;
         messageCount: number;

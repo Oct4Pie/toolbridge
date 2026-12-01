@@ -79,31 +79,15 @@ const ollamaGenerateHandler = async (req: GenerateRequest, res: Response): Promi
   const knownToolNames = extractToolNames(originalTools);
 
   try {
-    let backendPayload: unknown = req.body;
-
-    if (clientFormat !== backendTargetFormat) {
-      logger.debug(`[FORMAT] Translating generate request: ${clientProvider} -> ${backendProvider}`);
-
-      backendPayload = await translationService.translateRequest(
-        req.body,
-        clientProvider,
-        backendProvider,
-        knownToolNames,
-      );
-
-      logger.debugJson('[CONVERTED REQUEST] Payload for backend:', backendPayload);
-    } else {
-      logger.debug(`[FORMAT] Request format matches backend format. Passing through translation layer for tool injection.`);
-
-      // Even when formats match, we need to pass through translation layer
-      // to handle tool injection and other transformations
-      backendPayload = await translationService.translateRequest(
-        req.body,
-        clientProvider,
-        backendProvider,
-        knownToolNames,
-      );
-    }
+    logger.debug(`[FORMAT] Translating generate request: ${clientProvider} -> ${backendProvider}`);
+    const backendPayload = await translationService.translateRequest(
+      req.body,
+      clientProvider,
+      backendProvider,
+      knownToolNames,
+      configService.shouldPassTools(req.headers),
+    );
+    logger.debugJson('[CONVERTED REQUEST] Payload for backend:', backendPayload);
 
     const clientRequestedStream = Boolean(req.body.stream);
     const clientAuthHeader = req.headers.authorization;
