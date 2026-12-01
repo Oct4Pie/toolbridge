@@ -32,8 +32,8 @@
   },
   "tools": {
     "enableReinjection": true,
-    "reinjectionMessageCount": 3,
-    "reinjectionTokenCount": 1000,
+    "reinjectionMessageCount": 10,
+    "reinjectionTokenCount": 3000,
     "reinjectionType": "system",
     "maxIterations": 5,
     "passTools": false

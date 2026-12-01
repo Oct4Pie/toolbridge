@@ -5,10 +5,16 @@
  * when target providers don't support certain features.
  */
 
-import { buildXMLToolInstructionsFromGeneric } from '../tools/index.js';
+import {
+  buildXMLToolInstructionsFromGeneric,
+  createToolReminderMessage,
+  needsToolReinjection,
+  normalizeGenericTools,
+} from '../tools/index.js';
 
 import { isRecord } from './typeGuards.js';
 
+import type { OpenAIMessage } from '../../types/openai.js';
 import type {
   GenericLLMRequest,
   CompatibilityResult,
@@ -75,6 +81,31 @@ function contentToText(content: GenericMessage['content']): string {
       .join('\n');
   }
   return '';
+}
+
+/**
+ * In long conversations, repeat the tool list just before the latest message.
+ */
+function insertToolReminder(
+  messages: GenericMessage[],
+  tools: NonNullable<GenericLLMRequest['tools']>,
+  context: ConversionContext,
+  logStep: (context: ConversionContext, step: string, description: string) => void,
+): void {
+  const reinjection = context.toolReinjection;
+  if (reinjection?.enabled !== true || messages.length < 2) {
+    return;
+  }
+  const textMessages = messages.map((message) => ({ role: message.role, content: contentToText(message.content) }));
+  if (!needsToolReinjection(textMessages as OpenAIMessage[], reinjection.tokenCount, reinjection.messageCount)) {
+    return;
+  }
+  const reminder = createToolReminderMessage(normalizeGenericTools(tools));
+  if (reminder === '') {
+    return;
+  }
+  messages.splice(messages.length - 1, 0, { role: reinjection.type, content: reminder });
+  logStep(context, 'tool_reinjection', `Inserted tool reminder as ${reinjection.type} message`);
 }
 
 function escapeAttribute(value: string): string {
@@ -270,6 +301,8 @@ export function applyTransformations(
 
             logStep(context, 'inject_tool_instructions', 'Injected XML tool instructions into request messages');
           }
+
+          insertToolReminder(messages, tools, context, logStep);
         }
       } else if (toolChoice === 'none') {
         const directive = 'Tool usage is disabled for this request. Provide your answer directly without calling any tools or emitting tool XML.';

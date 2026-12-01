@@ -84,8 +84,8 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
   tools: {
     passTools: true,
     enableReinjection: true,
-    reinjectionMessageCount: 3,
-    reinjectionTokenCount: 1000,
+    reinjectionMessageCount: 10,
+    reinjectionTokenCount: 3000,
     reinjectionType: "system",
     maxIterations: 5,
   },

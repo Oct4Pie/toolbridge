@@ -84,10 +84,10 @@ ToolBridge acts as a bridge between different LLM APIs (primarily OpenAI and Oll
       },
       "tools": {
         "passTools": false,              // true: send native tools instead of XML instructions
-        "enableReinjection": true,       // Enable tool prompt reinjection
+        "enableReinjection": true,       // Repeat the tool list in long conversations
         "reinjectionMessageCount": 10,
         "reinjectionTokenCount": 3000,
-        "reinjectionType": "full"
+        "reinjectionType": "system"
       },
       "performance": {
         "maxBufferSize": 1048576,        // 1MB
@@ -227,10 +227,10 @@ Configure your server behavior, backend modes, and performance settings here.
   },
   "tools": {
     "passTools": false,              // true: send native tools instead of XML instructions
-    "enableReinjection": true,       // Enable tool prompt reinjection
+    "enableReinjection": true,       // Repeat the tool list in long conversations
     "reinjectionMessageCount": 10,
     "reinjectionTokenCount": 3000,
-    "reinjectionType": "full"
+    "reinjectionType": "system"
   },
   "performance": {
     "maxBufferSize": 1048576,        // 1MB
@@ -320,14 +320,17 @@ curl https://toolbridge.example.com/v1/chat/completions \
 
 ### Tool Instruction Reinjection
 
-For long conversations, you can enable automatic reinjection of tool definitions:
+In XML mode, once a conversation has `reinjectionMessageCount` messages or roughly
+`reinjectionTokenCount` tokens after the system prompt, ToolBridge adds a short reminder of the
+tool list and call format just before the latest message. `reinjectionType` sets its role
+(`system` or `user`).
 
 ```json
 "tools": {
   "enableReinjection": true,
   "reinjectionTokenCount": 3000,
   "reinjectionMessageCount": 10,
-  "reinjectionType": "full"
+  "reinjectionType": "system"
 }
 ```
 
