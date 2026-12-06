@@ -18,13 +18,13 @@ scrape() {
   curl -fsS http://127.0.0.1:53100/metrics | rg '^(toolbridge_gateway_requests_total|toolbridge_gateway_usage_writes_total|toolbridge_gateway_breaker_state)' > "$1"
 }
 # Warm pools, HTTP keep-alives, JIT and translation code before recording.
-GATEWAY_KEY="$key" RATE=50 DURATION=6s REPORT="$results/warmup.json" k6 run --quiet --log-level error bench/chat.k6.js
+GATEWAY_KEY="$key" RATE=50 DURATION=6s REPORT="$results/warmup.json" k6 run --quiet bench/chat.k6.js
 for rate in ${RATES:-25 75 150 300 500 1000}; do
   scrape "$results/gateway-$rate-before.prom"
-  GATEWAY_KEY="$key" RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/gateway-$rate.json" k6 run --quiet --log-level error bench/chat.k6.js
+  GATEWAY_KEY="$key" RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/gateway-$rate.json" k6 run --quiet bench/chat.k6.js
   sleep 3
   scrape "$results/gateway-$rate-after.prom"
 done
 for rate in ${DIRECT_RATES-25 300 1000}; do
-  TARGET=mock RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/mock-$rate.json" k6 run --quiet --log-level error bench/chat.k6.js
+  TARGET=mock RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/mock-$rate.json" k6 run --quiet bench/chat.k6.js
 done
