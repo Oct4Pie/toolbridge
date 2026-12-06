@@ -48,18 +48,6 @@ export interface StreamProcessor {
   end(): void;
   closeStream?(message?: string | null): void;
   closeStreamWithError?(errorMessage: string): void;
-  pipeFrom?(stream: NodeJS.ReadableStream): void;
-}
-
-export interface WrapperAwareStreamProcessor extends StreamProcessor {
-  buffer: string;
-  inWrapper: boolean;
-  wrapperContent: string;
-  beforeWrapperContent: string;
-  knownToolNames: string[];
-  unwrappedBuffer: string;
-  checkingUnwrapped: boolean;
-  originalProcessor: StreamProcessor;
 }
 
 export interface ToolCallHandlerConfig {
