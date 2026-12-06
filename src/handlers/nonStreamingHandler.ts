@@ -45,18 +45,8 @@ export function shapeOllamaResponse(endpoint: OllamaEndpoint, response: unknown)
   };
 }
 
-/**
- * Process XML tool calls in an OpenAI response
- * Mutates the response in place if tool calls are found
- */
-function processOpenAIXMLToolCalls(
-  response: OpenAIResponse,
-  knownToolNames: string[]
-): void {
-  if (knownToolNames.length === 0) {return;}
-
-  const choice = response.choices?.[0];
-  if (!choice?.message?.content) {return;}
+function processOpenAIChoice(choice: OpenAIResponse["choices"][number], knownToolNames: string[]): void {
+  if (typeof choice?.message?.content !== "string" || !choice.message.content) { return; }
 
   // Skip if already has native tool_calls
   if (choice.message.tool_calls && choice.message.tool_calls.length > 0) {return;}
@@ -68,7 +58,7 @@ function processOpenAIXMLToolCalls(
     logger.debug(`[NON-STREAMING] Extracted ${extractedCalls.length} XML tool call(s) from OpenAI response`);
 
     choice.message.tool_calls = extractedCalls.map((call, index) => ({
-      id: `call_${Date.now()}_${index}`,
+      id: `call_${Date.now()}_${choice.index}_${index}`,
       type: 'function' as const,
       function: {
         name: call.name,
@@ -81,6 +71,21 @@ function processOpenAIXMLToolCalls(
     // Remove the XML content from the message
     choice.message.content = null;
     choice.finish_reason = 'tool_calls';
+  }
+}
+
+/**
+ * Process XML tool calls in an OpenAI response
+ * Mutates the response in place if tool calls are found
+ */
+function processOpenAIXMLToolCalls(
+  response: OpenAIResponse,
+  knownToolNames: string[]
+): void {
+  if (knownToolNames.length === 0) {return;}
+
+  for (const choice of response.choices ?? []) {
+    processOpenAIChoice(choice, knownToolNames);
   }
 }
 

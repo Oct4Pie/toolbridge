@@ -21,13 +21,16 @@ import type { Response } from "express";
 /**
  * Common state for all stream processors
  */
-export interface BaseStreamState {
-  closed: boolean;
-  buffer: string;
-  knownToolNames: string[];
+export interface ToolDetectionState {
   unifiedBuffer: string;
   partialToolCallState: PartialToolCallState | null;
   toolCallAlreadySent: boolean;
+}
+
+export interface BaseStreamState extends ToolDetectionState {
+  closed: boolean;
+  buffer: string;
+  knownToolNames: string[];
   model: string;
   includeUsage: boolean;
   chunkCount: number;
@@ -110,7 +113,8 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
    */
   private generateToolCallResult(
     extraction: PartialExtractionResult,
-    bufferContent: string
+    bufferContent: string,
+    toolState: ToolDetectionState,
   ): ToolExtractionResult {
     const xmlContent = extraction.content ?? "";
     const idx = extraction.startIndex ?? bufferContent.indexOf(xmlContent);
@@ -119,11 +123,11 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     const toolCalls = extractedCalls(extraction);
     const toolCallChunks = createToolCallStreamChunks(toolCalls, this.state.model || "unknown");
 
-    this.state.toolCallAlreadySent = true;
+    toolState.toolCallAlreadySent = true;
     const endPos = idx + xmlContent.length;
     const remainder = endPos < bufferContent.length ? bufferContent.substring(endPos) : "";
-    this.state.unifiedBuffer = remainder;
-    this.state.partialToolCallState = null;
+    toolState.unifiedBuffer = remainder;
+    toolState.partialToolCallState = null;
 
     return {
       handled: true,
@@ -138,37 +142,37 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
    * Process content through tool call detection
    * Returns extraction result with handled status and any generated chunks
    */
-  protected processToolCallDetection(content: string): ToolExtractionResult {
-    if (this.state.toolCallAlreadySent || this.state.knownToolNames.length === 0) {
+  protected processToolCallDetection(content: string, toolState: ToolDetectionState = this.state): ToolExtractionResult {
+    if (toolState.toolCallAlreadySent || this.state.knownToolNames.length === 0) {
       return { handled: false };
     }
 
-    this.state.unifiedBuffer += content;
+    toolState.unifiedBuffer += content;
 
     const extraction = attemptPartialToolCallExtraction(
-      this.state.unifiedBuffer,
+      toolState.unifiedBuffer,
       this.state.knownToolNames,
-      this.state.partialToolCallState
+      toolState.partialToolCallState
     );
 
     if (extraction.complete && extraction.toolCall) {
-      return this.generateToolCallResult(extraction, this.state.unifiedBuffer);
+      return this.generateToolCallResult(extraction, toolState.unifiedBuffer, toolState);
     }
 
     // Update partial state
-    this.state.partialToolCallState = extraction.partialState ?? null;
+    toolState.partialToolCallState = extraction.partialState ?? null;
 
-    if (!this.state.partialToolCallState?.mightBeToolCall) {
+    if (!toolState.partialToolCallState?.mightBeToolCall) {
       // Not a potential tool call - return buffer content for immediate emission
-      const contentToFlush = this.state.unifiedBuffer;
-      this.state.unifiedBuffer = "";
+      const contentToFlush = toolState.unifiedBuffer;
+      toolState.unifiedBuffer = "";
       return { handled: false, prefaceContent: contentToFlush };
     }
 
     // Keep buffering - enforce max buffer size
     const max = config.performance.maxToolCallBufferSize;
-    if (this.state.unifiedBuffer.length > max) {
-      this.state.unifiedBuffer = this.state.unifiedBuffer.slice(-max);
+    if (toolState.unifiedBuffer.length > max) {
+      toolState.unifiedBuffer = toolState.unifiedBuffer.slice(-max);
     }
 
     return { handled: true }; // Handled by buffering
@@ -177,45 +181,45 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
   /**
    * Flush any remaining buffer content as text
    */
-  protected flushUnifiedBuffer(): string | null {
-    if (!this.state.unifiedBuffer) {
+  protected flushUnifiedBuffer(toolState: ToolDetectionState = this.state): string | null {
+    if (!toolState.unifiedBuffer) {
       return null;
     }
-    const content = this.state.unifiedBuffer;
-    this.state.unifiedBuffer = "";
-    this.state.partialToolCallState = null;
+    const content = toolState.unifiedBuffer;
+    toolState.unifiedBuffer = "";
+    toolState.partialToolCallState = null;
     return content;
   }
 
   /**
    * Handle final tool call extraction at stream end
    */
-  protected finalizeToolCallDetection(): ToolExtractionResult {
+  protected finalizeToolCallDetection(toolState: ToolDetectionState = this.state): ToolExtractionResult {
     if (
-      this.state.toolCallAlreadySent ||
+      toolState.toolCallAlreadySent ||
       this.state.knownToolNames.length === 0 ||
-      !this.state.unifiedBuffer
+      !toolState.unifiedBuffer
     ) {
-      const remaining = this.flushUnifiedBuffer();
+      const remaining = this.flushUnifiedBuffer(toolState);
       return { handled: false, prefaceContent: remaining ?? undefined };
     }
 
     const extraction = attemptPartialToolCallExtraction(
-      this.state.unifiedBuffer,
+      toolState.unifiedBuffer,
       this.state.knownToolNames,
-      this.state.partialToolCallState,
+      toolState.partialToolCallState,
       { final: true }
     );
 
     if (extraction.complete && extraction.toolCall) {
-      const result = this.generateToolCallResult(extraction, this.state.unifiedBuffer);
+      const result = this.generateToolCallResult(extraction, toolState.unifiedBuffer, toolState);
       // Clear remainder since this is final
-      this.state.unifiedBuffer = "";
+      toolState.unifiedBuffer = "";
       return result;
     }
 
     // No tool call found - return remaining buffer as text
-    const remaining = this.flushUnifiedBuffer();
+    const remaining = this.flushUnifiedBuffer(toolState);
     return { handled: false, prefaceContent: remaining ?? undefined };
   }
 

@@ -5,6 +5,7 @@ import { expect } from "chai";
 import { describe, it } from "mocha";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../../handlers/formatDetector.js";
+import { handleNonStreamingResponse } from "../../handlers/nonStreamingHandler.js";
 import { OpenAISSEStreamProcessor } from "../../handlers/stream/processors/OpenAISSEStreamProcessor.js";
 import { setupStreamHandler } from "../../handlers/streamingHandler.js";
 
@@ -38,12 +39,12 @@ const tools: OpenAITool[] = [
 const PROSE = "Let me check both. ";
 const WRAPPER = "<toolbridge_calls><search><query>cats</query></search><run_code><code>1+1</code></run_code></toolbridge_calls>";
 
-const sse = (content: string): string => `data: ${JSON.stringify({
+const sse = (content: string, index = 0): string => `data: ${JSON.stringify({
   id: "c1",
   object: "chat.completion.chunk",
   created: 1,
   model: "m",
-  choices: [{ index: 0, delta: { content }, finish_reason: null }],
+  choices: [{ index, delta: { content }, finish_reason: null }],
 })}\n\n`;
 
 const ollamaLine = (content: string, done = false): string => `${JSON.stringify({
@@ -55,6 +56,7 @@ const ollamaLine = (content: string, done = false): string => `${JSON.stringify(
 })}\n`;
 
 interface Choice {
+  index?: number;
   delta?: {
     content?: string | null;
     tool_calls?: Array<{ index: number; function: { name: string; arguments: string } }>;
@@ -99,6 +101,42 @@ function run(pieces: string[], client: RequestFormat, backend: RequestFormat): P
   setupStreamHandler(source, res as unknown as Response, client, backend, tools);
   return done;
 }
+
+describe("OpenAI completion choices", () => {
+  it("keeps each streamed choice's tool fragments, text and finish reason separate", async () => {
+    const wrapper0 = "<toolbridge_calls><search><query>cats</query></search></toolbridge_calls>";
+    const wrapper1 = "<toolbridge_calls><search><query>dogs</query></search></toolbridge_calls>";
+    const out = await run([
+      sse(wrapper0.slice(0, 19), 0),
+      sse(wrapper1.slice(0, 19), 1),
+      sse(wrapper0.slice(19), 0),
+      sse(wrapper1.slice(19), 1),
+      sse("An independent text choice.", 2),
+      "data: [DONE]\n\n",
+    ], FORMAT_OPENAI, FORMAT_OPENAI);
+    const choices = parseSSE(out);
+    const calls = choices.flatMap(({ index, delta }) =>
+      (delta?.tool_calls ?? []).map((call) => [index, JSON.parse(call.function.arguments)]));
+    expect(calls).to.deep.equal([[0, { query: "cats" }], [1, { query: "dogs" }]]);
+    expect(choices.filter((choice) => choice.finish_reason === "tool_calls").map((choice) => choice.index))
+      .to.deep.equal([0, 1]);
+    expect(choices.find((choice) => choice.index === 2)?.delta?.content).to.equal("An independent text choice.");
+    expect(out).not.to.contain("<toolbridge_calls>");
+  });
+
+  it("translates XML in every non-streaming choice", async () => {
+    const completion = {
+      choices: [
+        { index: 0, message: { content: "Ordinary text" }, finish_reason: "stop" },
+        { index: 1, message: { content: WRAPPER }, finish_reason: "stop" },
+      ],
+    };
+    await handleNonStreamingResponse(completion, FORMAT_OPENAI, FORMAT_OPENAI, ["search", "run_code"]);
+    expect(completion.choices[0]?.message.content).to.equal("Ordinary text");
+    expect(completion.choices[1]?.finish_reason).to.equal("tool_calls");
+    expect(completion.choices[1]?.message).to.have.property("tool_calls").with.length(2);
+  });
+});
 
 describe("Several calls in one wrapper", () => {
   it("OpenAI SSE: emits every call after the prose, with one finish_reason", () => {

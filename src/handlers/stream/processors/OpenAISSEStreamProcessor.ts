@@ -10,13 +10,16 @@
 
 import { logger } from "../../../logging/index.js";
 import { parseSSEDataLine } from "../../../utils/http/index.js";
-import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
+import { BaseStreamProcessor, type ToolDetectionState, type ToolExtractionResult } from "../base/BaseStreamProcessor.js";
 
 import type { OpenAIStreamChunk } from "../../../types/openai.js";
 import type { Response } from "express";
 
+type Choice = OpenAIStreamChunk["choices"][number];
+
 export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   protected readonly processorName = "OpenAI SSE Processor";
+  private readonly toolStates = new Map<number, ToolDetectionState>();
   private totalPromptTokens: number = 0;
   private totalCompletionTokens: number = 0;
 
@@ -53,28 +56,10 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     if (data === "[DONE]") {
       logger.debug(`[${this.processorName}] Received [DONE]`);
-      if (this.state.toolCallAlreadySent) {
-        this.emitFinalChunk();
-        this.end();
-        return;
-      }
-      // Finalize any pending tool call detection before ending
-      const finalResult = this.finalizeToolCallDetection();
-      if (finalResult.handled && finalResult.toolCallChunks) {
-        // Emit any preface content first
-        if (finalResult.prefaceContent) {
-          const prefaceChunk = this.createContentChunk(finalResult.prefaceContent);
-          this.sendSSE(prefaceChunk);
+      for (const [index, state] of this.toolStates) {
+        if (!state.toolCallAlreadySent) {
+          this.emitExtraction(this.finalizeToolCallDetection(state), index);
         }
-        // Emit tool call chunks
-        for (const tc of finalResult.toolCallChunks) {
-          this.sendSSE(tc);
-        }
-        logger.debug(`[${this.processorName}] Finalized tool call at stream end`);
-      } else if (finalResult.prefaceContent) {
-        // Flush any remaining buffered content as text
-        const textChunk = this.createContentChunk(finalResult.prefaceContent);
-        this.sendSSE(textChunk);
       }
       this.emitFinalChunk();
       this.end();
@@ -107,70 +92,73 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       return;
     }
 
-    // The tool call sequence already ended the turn with finish_reason "tool_calls"
-    if (this.state.toolCallAlreadySent) {
+    if (this.state.knownToolNames.length === 0) {
+      this.sendSSE(chunk);
       return;
     }
 
-    // Check if this chunk has a finish_reason (important for signaling stream end)
-    const finishReason = chunk.choices?.[0]?.finish_reason;
-
-    // Gather delta content (text) for tool-call detection
-    let contentDelta = "";
-    for (const choice of chunk.choices ?? []) {
-      if (typeof choice.delta?.content === "string") {
-        contentDelta += choice.delta.content;
-      }
+    for (const choice of chunk.choices) {
+      this.handleChoice(chunk, choice);
     }
+  }
 
-    // Run tool-call detection before forwarding
-    const detectionResult = contentDelta
-      ? this.processToolCallDetection(contentDelta)
+  private stateFor(index: number): ToolDetectionState {
+    const existing = this.toolStates.get(index);
+    if (existing) { return existing; }
+    const state = { unifiedBuffer: "", partialToolCallState: null, toolCallAlreadySent: false };
+    this.toolStates.set(index, state);
+    return state;
+  }
+
+  private emitExtraction(result: ToolExtractionResult, index: number): void {
+    if (result.prefaceContent) {
+      this.sendForChoice(this.createContentChunk(result.prefaceContent), index);
+    }
+    for (const chunk of result.toolCallChunks ?? []) {
+      this.sendForChoice(chunk, index);
+    }
+  }
+
+  private sendForChoice(chunk: OpenAIStreamChunk, index: number): void {
+    if (index === 0) {
+      this.sendSSE(chunk);
+      return;
+    }
+    this.sendSSE({ ...chunk, choices: chunk.choices.map((choice) => ({
+      ...choice,
+      index,
+      delta: {
+        ...choice.delta,
+        ...(choice.delta.tool_calls && {
+          tool_calls: choice.delta.tool_calls.map((call) => ({
+            ...call,
+            ...(call.id && { id: `${call.id}_choice${index}` }),
+          })),
+        }),
+      },
+    })) });
+  }
+
+  private handleChoice(chunk: OpenAIStreamChunk, choice: Choice): void {
+    const index = choice.index ?? 0;
+    const state = this.stateFor(index);
+    if (state.toolCallAlreadySent) { return; }
+    const content = choice.delta?.content;
+    const result = typeof content === "string" && content
+      ? this.processToolCallDetection(content, state)
       : { handled: false };
-
-    if (detectionResult.handled) {
-      // Content is being handled (either buffering or complete tool call)
-      if (detectionResult.toolCallChunks) {
-        // Tool call is complete - emit preface and tool calls
-        if (detectionResult.prefaceContent) {
-          const prefaceChunk = this.createContentChunk(detectionResult.prefaceContent);
-          this.sendSSE(prefaceChunk);
-        }
-        for (const tc of detectionResult.toolCallChunks) {
-          this.sendSSE(tc);
-        }
-      }
-      // Whether complete or still buffering, do NOT forward the raw chunk
+    if (result.handled) {
+      this.emitExtraction(result, index);
       return;
     }
-
-    // handled is false - not a tool call
-    if (detectionResult.prefaceContent !== undefined) {
-      // Flush any buffered text as a clean content chunk
-      const flushedChunk = this.createContentChunk(detectionResult.prefaceContent);
-      this.sendSSE(flushedChunk);
-
-      // If original chunk had finish_reason, send a separate finish chunk
-      // This ensures the client knows the stream is complete
-      if (finishReason) {
-        const finishChunk: OpenAIStreamChunk = {
-          id: chunk.id || `chatcmpl-${Date.now()}`,
-          object: "chat.completion.chunk",
-          created: chunk.created || Math.floor(Date.now() / 1000),
-          model: chunk.model || this.state.model || "unknown",
-          choices: [{
-            index: 0,
-            delta: {},
-            finish_reason: finishReason,
-          }],
-        };
-        this.sendSSE(finishChunk);
+    if (result.prefaceContent !== undefined) {
+      this.emitExtraction(result, index);
+      if (choice.finish_reason) {
+        this.sendSSE({ ...chunk, choices: [{ ...choice, index, delta: {} }] });
       }
       return;
     }
-
-    // Default behavior: forward the original chunk as-is
-    this.sendSSE(chunk);
+    this.sendSSE({ ...chunk, choices: [choice] });
   }
 
   private emitFinalChunk(): void {
