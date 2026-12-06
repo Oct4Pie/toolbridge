@@ -1,4 +1,4 @@
-# Deploying on a VPS
+# Deploy on a VPS
 
 Runs ToolBridge with Docker Compose behind an existing Traefik reverse proxy, which handles
 TLS. The defaults match a [Coolify](https://coolify.io) server; other Traefik setups can
@@ -9,12 +9,12 @@ git clone https://github.com/Oct4Pie/toolbridge.git
 cd toolbridge/deploy
 cp .env.example .env      # set TOOLBRIDGE_DOMAIN, BACKEND_LLM_API_KEY, TOOLBRIDGE_API_KEYS
 docker compose up -d --build
-curl https://$TOOLBRIDGE_DOMAIN/healthz
+curl "https://$TOOLBRIDGE_DOMAIN/healthz"
 ```
 
 No domain? `<name>.<server-ip>.sslip.io` resolves to the server without any DNS setup.
 
-Update:
+To update, run the following.
 
 ```bash
 git pull && docker compose up -d --build
@@ -22,8 +22,7 @@ git pull && docker compose up -d --build
 
 ## Without Traefik
 
-Drop the `labels` and `networks` sections and publish the port to localhost, then put any
-reverse proxy in front of it:
+Drop the `labels` and `networks` sections and publish the port to localhost, and use your own reverse proxy.
 
 ```yaml
     ports:

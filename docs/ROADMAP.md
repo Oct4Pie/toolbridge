@@ -1,8 +1,10 @@
-# Operating the matrix
+# Run the matrix
 
-## Deploy to Cloudflare Workers and Neon
+## Deploy
 
-Provision a Neon database or branch and open its Connect panel. Export `DATABASE_URL` from the pooled connection option and `DATABASE_URL_UNPOOLED` from the direct option. Use a Cloudflare account with Workers and Hyperdrive enabled.
+Create a Neon database or branch and export its pooled URL as `DATABASE_URL`
+and direct URL as `DATABASE_URL_UNPOOLED`. Enable Workers and Hyperdrive in
+Cloudflare.
 
 ```sh
 npm ci
@@ -14,18 +16,24 @@ npx wrangler hyperdrive create toolbridge-doctor \
   --connection-string "$DATABASE_URL" --caching-disabled
 ```
 
-Copy the Hyperdrive ID from that command into `wrangler.jsonc` in place of the all-zero ID. Then deploy and verify using the Worker URL printed by Wrangler.
+Replace the zeroed Hyperdrive ID in `wrangler.jsonc` with the returned ID.
+Deploy and set `WORKER_URL` to the URL Wrangler prints.
 
 ```sh
 npx wrangler deploy
 curl -fsS "$WORKER_URL/api/runs"
 ```
 
-Use the direct URL for migrations, seeding, and moderation. Requests go through the Worker Hyperdrive binding. Caching is disabled so an approval immediately appears in reads. Before opening submissions to the internet, set a Cloudflare rate limit on `POST /api/submissions` appropriate to the reviewer capacity. The database caps pending rows at 1,000 total and 25 per key.
+Set a rate limit on `POST /api/submissions` before opening it to the internet.
+Postgres allows 1,000 pending runs total and 25 per signing key.
 
-## Submit and moderate runs
+## Submit and review
 
-For a run from the matrix runner, use its JSON from `.doctor/results/`. For a manually managed server, include `--server`, `--version`, `--quant`, `--template-hash`, `--weights-hash`, and `--profile` when running Doctor. For llama-server, hash the GGUF bytes with `shasum -a 256 file.gguf` and the exact reported template with `curl -fsS "$SERVER_URL/props" | jq -jr '.chat_template' | shasum -a 256`. The profile should describe hardware, context size, and serving flags that affect comparisons.
+Use a report from `.doctor/results/` or run Doctor with `--server`,
+`--version`, `--quant`, `--weights-hash`, `--template-hash`, and `--profile`.
+Record hardware, context size, and serving flags in the profile. For
+llama-server, hash the GGUF with `shasum -a 256 file.gguf` and the template with
+`curl -fsS "$SERVER_URL/props" | jq -jr '.chat_template' | shasum -a 256`.
 
 ```sh
 mkdir -p .doctor
@@ -34,19 +42,18 @@ node dist/src/cli.js doctor upload --url "$WORKER_URL" \
   --key .doctor/submit.pem --report "$REPORT_FILE"
 ```
 
-Use a local site URL instead of `WORKER_URL` to try the same flow on loopback. Ed25519 signs the exact report bytes. A valid upload returns a receipt with a run ID and state. Only approved results appear publicly. Moderators can inspect pending report contents and approve or reject an ID using the direct database URL.
+The local site URL works too. Upload returns a run ID. Review pending reports
+using the direct database URL, then approve or reject the ID. Only approved
+runs appear in the matrix.
 
 ```sh
 node scripts/doctor-db.mjs pending
 node scripts/doctor-db.mjs approve "$RUN_ID"
-# Or record a rejection.
 node scripts/doctor-db.mjs reject "$RUN_ID"
 ```
 
-A signature links a payload to a key. Review the metadata, reported outcomes, and comparability before publication. For a credible regression, repeat the earlier and later builds on the same hardware and settings and keep the minimal request with the report.
+## Next
 
-## Next releases
-
-- Run the nightly workflow from the repository's default branch to check the latest public releases. It uses CPU inference on the hosted Mac runner. Import reviewed workflow artifacts with `node scripts/doctor-db.mjs seed /path/to/reports`. A run ID incorporates its timestamp and complete set of results, so repeat measurements remain visible.
-- Add multi-run comparisons and release order metadata for prereleases. The current UI sorts numeric version strings and compares with the preceding measured version in its series. The matrix lists up to 200 approved runs per filter and each detail page uses up to 100 recent runs.
-- Build a repair experiment on ToolBridge's existing proxy path. Measure recovered calls and false positives before offering opt-in repair.
+- Review CPU nightly artifacts before importing with `node scripts/doctor-db.mjs seed /path/to/reports`.
+- Compare repeat runs, order prereleases explicitly, and paginate beyond 200 runs per filter and 100 per detail page.
+- Measure recovery and false positives before offering repair.

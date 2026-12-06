@@ -1,35 +1,36 @@
-# ToolBridge Doctor design
-
-Doctor is for people pinning a local inference server for an agent, model publishers checking their tool template, and maintainers testing an upgrade. Ollama users reported that rolling back restored tool calling in a VS Code integration. llama.cpp users reported tool markup landing in the reasoning channel, and a separate Responses integration reported dropped namespace tools. These failures occur at interfaces where a model-only score offers little help. [Ollama rollback report](https://github.com/ollama/ollama/issues/17444) · [llama.cpp reasoning report](https://github.com/ggml-org/llama.cpp/issues/22684) · [llama.cpp namespace report](https://github.com/ggml-org/llama.cpp/issues/24295)
+# Doctor design
 
 ```mermaid
 flowchart LR
-  Runner[Version runner] --> Server[Local inference server]
+  Runner[Version runner] --> Server[Inference server]
   Runner --> CLI[Doctor CLI]
   CLI -->|JSON and SSE| Server
-  CLI --> Report[Versioned JSON report]
+  CLI --> Report[JSON report]
   Report -->|Signed upload| Worker
-  Worker -->|Hyperdrive| DB[(Postgres)]
-  DB -->|Approved runs| Worker[Matrix Worker]
-  Worker --> Browser
+  Worker <-->|Hyperdrive| DB[(Postgres)]
+  Worker -->|Approved runs| Browser
 ```
 
-Each probe uses synthetic tool arguments and local canned results. Doctor never executes a returned tool. Adapters expose structured calls, visible content, reasoning, and terminal signals separately. An alternate prompt-mode request asks for the same call as inline JSON. A matching leak or a repeatable protocol violation identifies where interoperability broke. If the control also fails or returns no usable evidence, the attribution stays inconclusive. A passing control shows a model can produce the arguments under the control prompt, which can change templating and decoding.
+- Inspect native output. A repair layer would hide calls emitted as text or reasoning.
+- Use synthetic tools and canned results. Executing calls would make a server check depend on external systems.
+- Inject tool-result history directly. A live first turn could fail before the history path runs.
+- Run a prompt-mode control after a native miss. Blaming the model on one reply would miss API-path failures.
+- Pin weight bytes and record the template hash. A model score would hide release differences, and grouping by template would hide changes introduced by an upgrade.
+- Keep pending and approved runs in Postgres. A separate queue would require synchronizing approval across stores.
+- Sign report bytes with Ed25519. Anonymous payloads would give moderators no stable submitter ID. Review and reproduction establish whether a run is credible.
 
-The runner reuses byte-identical GGUFs across releases and records the weight and template digests alongside the model, quant, runtime version, and settings. Changes in a rendered template are worth surfacing because they can explain changes in tool behavior. Reports record observed compatibility at temperature zero on a stated machine. Repeated runs can still differ.
+The 34 probes cover single and parallel calls, nested arguments, automatic text
+replies, tool-result history, terminal signals, and Responses namespace and
+freeform tools. Chat and Messages assemble deltas by index. Responses prefers
+the final snapshot when it contains output because it can repeat streamed items.
 
-The Worker serves HTML and JSON from Postgres. The moderation queue is a table state so publication and deduplication can be transactional. A client signature authenticates the submitted bytes to a key and gives reviewers a stable submitter identifier. Evidence of a real run comes from reproducibility and review.
+A server/parser bug verdict means Doctor found a wire violation or recovered the
+expected call from a leak or control. The control changes the prompt and can
+change decoding, so its success locates an API-path difference. Model failure
+requires the same wrong output on both paths. Ambiguous cases stay inconclusive.
 
-A model leaderboard would collapse server releases and transports into a single score. An automatic repair layer would also hide the behavior this project is trying to measure. The existing ToolBridge proxy has its own entry point and remains available.
-
-## Protocol and storage details
-
-Chat Completions associates deltas by tool-call index and recognizes `[DONE]`. Responses uses completed output items from the terminal snapshot, or accumulated SSE items when the terminal event carries only status. Messages assembles block deltas by index and checks `message_stop` and `stop_reason`. The shared SSE line parser and XML region finder come from the proxy code. Doctor keeps bounded diagnostic copies of wire bodies because routing output through the proxy's normalization would mask observed defects.
-
-Matrix comparison groups by suite, model, quantization, weight bytes, server, hardware/configuration profile, and source. The site compares to the nearest earlier measured version in a group and keeps the template hash visible. Template changes can be the mechanism behind a serving regression. Reference and community history use separate series. Every report includes 34 results, and upload validation checks the exact set of probe IDs before an insert.
-
-The store hashes normalized report fields and sorts check IDs for idempotency. It uses a transaction-scoped lock to enforce queue limits and the primary key to keep concurrent uploads and retries from creating duplicates. The Worker reads approved rows via Hyperdrive. Operator commands use the direct connection. PostgreSQL stores the review queue and public history together because approval is a row update. A transient queue plus a second store would require synchronizing moderation state across services.
-
-The 34 probes target wire behavior and simple intent. Real prompts with long context, streaming consumers that retry tools, and models with different reasoning settings need their own runs. The interface declines to infer a loss when the later verdict is inconclusive. It reports raw compatibility with the serving stack and never invokes or repairs calls.
-
-A few upstream descriptions informed the deterministic fixtures. They cover invented arguments, empty output with nonzero completion tokens, and markup emitted as text, reasoning, or an undeclared tool. The fixtures reproduce wire shapes with synthetic tool names. [Invented arguments](https://github.com/ollama/ollama/issues/16154) · [Discarded output](https://github.com/ollama/ollama/issues/17274) · [Quoted tool markup promoted to calls](https://github.com/vllm-project/vllm/issues/58147)
+The matrix groups by suite, model, quantization, weight digest, server, runtime
+profile, and source. It compares the preceding measured release and keeps
+template changes visible. An inconclusive result leaves any regression unresolved.
+Upload validation checks the full probe set. The store hashes normalized fields
+for retry deduplication and locks queue admission for the transaction.

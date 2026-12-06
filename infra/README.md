@@ -1,38 +1,18 @@
-# AWS reference deployment (EKS)
+# EKS reference deployment
 
-Terraform for running ToolBridge on Amazon EKS. This is a reference setup and is not what
-hosts the public instance (see [`deploy/`](../deploy/README.md)). It costs roughly
-**USD 130–150/month** while it exists, so destroy it when you're done.
+This Terraform example costs an estimated USD 130 to 150 per month in
+`us-east-1`. For a single VPS, see the [Compose deployment](../deploy/README.md).
 
-## Resources
+Two availability zones host EKS 1.34 on spot `t3.small` nodes, with ECR image
+scanning, an ALB with a 600-second idle timeout, and 2 to 10 workload replicas.
+Container Insights, a dashboard, and three SNS alarms cover the workload.
 
-| Layer | Resource |
-|---|---|
-| Network | VPC across 2 AZs, public and private subnets |
-| Compute | EKS 1.34, managed node group on spot `t3.small` |
-| Registry | ECR, immutable tags, scan on push |
-| Ingress | AWS Load Balancer Controller, internet-facing ALB, 600 s idle timeout |
-| Workload | Deployment (2 replicas), Service, Ingress, HPA 2–10, PodDisruptionBudget |
-| Observability | Container Insights, log group, dashboard, 3 alarms to SNS |
-
-## Cost
-
-Approximate, us-east-1:
-
-| Item | USD/mo |
-|---|---:|
-| EKS control plane (standard support) | 73 |
-| 2 × `t3.small` spot | 10 |
-| Application Load Balancer | 17–20 |
-| Public IPv4 addresses | 15 |
-| Container Insights | 5–15 |
-| Control-plane logs | 2–10 |
-| EBS, ECR, alarms, state bucket | 6 |
-
-If `cluster_version` falls out of standard support, the control plane moves to extended
-support at about USD 438/month. Check the
-[EKS version calendar](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html)
-before applying. `enable_nat_gateway = true` adds about USD 33/month.
+Monthly estimate in USD: EKS 73, two spot nodes 10, load balancer 17 to 20,
+public IPv4 addresses 15, Container Insights 5 to 15, control-plane logs
+2 to 10, and storage, registry, alarms, and state 6. A NAT gateway adds about
+33. Extended EKS support brings the control plane to about 438 per month.
+Check the [EKS support calendar](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html)
+before deploying.
 
 ## Deploy
 
@@ -70,5 +50,4 @@ curl "$(terraform output -raw service_url)/healthz"
 terraform destroy
 ```
 
-Destroy through Terraform rather than deleting the cluster first, or the ALB created by the
-Ingress is orphaned and keeps billing.
+Destroy through Terraform so it can also clean up the ALB created by the Ingress.
