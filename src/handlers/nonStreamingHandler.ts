@@ -140,18 +140,19 @@ async function convertNonStreamingResponse(
     `[NON-STREAMING] Handling response. Backend format: ${backendFormat}, Client format: ${clientFormat}`,
   );
 
+  // Normalize OpenAI text-mode tool calls before forwarding or converting to Ollama.
+  if (backendFormat === FORMAT_OPENAI && backendResponse && typeof backendResponse === "object") {
+    processOpenAIXMLToolCalls(backendResponse as OpenAIResponse, knownToolNames);
+  }
+
   if (clientFormat === backendFormat) {
     logger.debug(
       "[NON-STREAMING] Formats match. Processing XML tool calls before returning.",
     );
 
     // Even when formats match, we must still process XML tool calls
-    if (knownToolNames.length > 0 && backendResponse && typeof backendResponse === 'object') {
-      if (clientFormat === FORMAT_OPENAI) {
-        processOpenAIXMLToolCalls(backendResponse as OpenAIResponse, knownToolNames);
-      } else if (clientFormat === FORMAT_OLLAMA) {
-        processOllamaXMLToolCalls(backendResponse as OllamaResponse, knownToolNames);
-      }
+    if (clientFormat === FORMAT_OLLAMA && backendResponse && typeof backendResponse === "object") {
+      processOllamaXMLToolCalls(backendResponse as OllamaResponse, knownToolNames);
     }
 
     return backendResponse as OpenAIResponse | OllamaResponse;

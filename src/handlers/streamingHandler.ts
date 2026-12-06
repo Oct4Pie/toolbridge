@@ -162,6 +162,7 @@ streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
     });
 
     sourceStream.on("error", (error: Error) => {
+      if (this.res?.writableEnded || this.res?.destroyed) { return; }
       logger.error(`[STREAM] Backend stream error: ${describeError(error)}`);
       this.closeStreamWithError(`Stream error from backend: ${error.message}`);
     });

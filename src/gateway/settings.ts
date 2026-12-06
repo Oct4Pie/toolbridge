@@ -29,7 +29,7 @@ export interface GatewaySettings {
   models: Map<string, RouteTarget[]>;
 }
 
-type Env = NodeJS.ProcessEnv;
+type Env = Record<string, string | undefined>;
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -38,7 +38,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function integer(value: unknown, fallback: number, min: number, max: number, name: string): number {
+function integer(value: unknown, fallback: number, [min, max]: [number, number], name: string): number {
   const number = Number(value ?? fallback);
   if (!Number.isSafeInteger(number) || number < min || number > max) {
     throw new Error(`${name} must be an integer in [${min}, ${max}]`);
@@ -62,18 +62,21 @@ function httpUrl(value: unknown, name: string): string {
   return url.toString();
 }
 
-export function loadGatewaySettings(env: Env = process.env): GatewaySettings {
-  const parsed = record(JSON.parse(required(env, "GATEWAY_ROUTES_JSON")));
+function providerCredential(name: unknown, env: Env, id: string): { apiKey?: string } {
+  if (name === undefined) { return {}; }
+  if (typeof name !== "string" || !/^[A-Z_][A-Z0-9_]*$/.test(name)) {
+    throw new Error(`Invalid apiKeyEnv for provider ${id}`);
+  }
+  return { apiKey: required(env, name) };
+}
+
+function loadProviders(value: unknown, env: Env): Map<string, ProviderSettings> {
   const providers = new Map<string, ProviderSettings>();
-  for (const [id, raw] of Object.entries(record(parsed["providers"]))) {
+  for (const [id, raw] of Object.entries(record(value))) {
     if (!/^[\w-]{1,64}$/.test(id) || ["none", "cache"].includes(id)) { throw new Error("Invalid provider ID"); }
     const entry = record(raw);
     const format = entry["format"] ?? "openai";
     if (format !== "openai" && format !== "ollama") { throw new Error(`Invalid format for provider ${id}`); }
-    const keyEnv = entry["apiKeyEnv"];
-    if (keyEnv !== undefined && (typeof keyEnv !== "string" || !/^[A-Z_][A-Z0-9_]*$/.test(keyEnv))) {
-      throw new Error(`Invalid apiKeyEnv for provider ${id}`);
-    }
     if (entry["streamUsage"] !== undefined && typeof entry["streamUsage"] !== "boolean") {
       throw new Error(`Invalid streamUsage for provider ${id}`);
     }
@@ -81,15 +84,19 @@ export function loadGatewaySettings(env: Env = process.env): GatewaySettings {
       id,
       url: httpUrl(entry["url"], id),
       format,
-      ...(keyEnv ? { apiKey: required(env, keyEnv) } : {}),
-      timeoutMs: integer(entry["timeoutMs"], 4000, 10, 120000, "timeoutMs"),
-      streamIdleMs: integer(entry["streamIdleMs"], 15000, 10, 300000, "streamIdleMs"),
+      ...providerCredential(entry["apiKeyEnv"], env, id),
+      timeoutMs: integer(entry["timeoutMs"], 4000, [10, 120000], "timeoutMs"),
+      streamIdleMs: integer(entry["streamIdleMs"], 15000, [10, 300000], "streamIdleMs"),
       streamUsage: entry["streamUsage"] === true,
-      retries: integer(entry["retries"], 1, 0, 3, "retries"),
+      retries: integer(entry["retries"], 1, [0, 3], "retries"),
     });
   }
+  return providers;
+}
+
+function loadModels(value: unknown, providers: Map<string, ProviderSettings>): Map<string, RouteTarget[]> {
   const models = new Map<string, RouteTarget[]>();
-  for (const [alias, list] of Object.entries(record(parsed["models"]))) {
+  for (const [alias, list] of Object.entries(record(value))) {
     if (!alias.trim() || alias.length > 200 || !Array.isArray(list) || list.length < 1 || list.length > 8) {
       throw new Error("Each model must name 1–8 provider targets");
     }
@@ -108,19 +115,26 @@ export function loadGatewaySettings(env: Env = process.env): GatewaySettings {
     models.set(alias, targets);
   }
   if (!models.size) { throw new Error("Configure at least one routed model"); }
-  const maxCompletionTokens = integer(env["GATEWAY_MAX_COMPLETION_TOKENS"], 8192, 1, 131072, "maximum completion tokens");
+  return models;
+}
+
+export function loadGatewaySettings(env: Env = process.env): GatewaySettings {
+  const parsed = record(JSON.parse(required(env, "GATEWAY_ROUTES_JSON")));
+  const providers = loadProviders(parsed["providers"], env);
+  const models = loadModels(parsed["models"], providers);
+  const maxCompletionTokens = integer(env["GATEWAY_MAX_COMPLETION_TOKENS"], 8192, [1, 131072], "maximum completion tokens");
   return {
     databaseUrl: required(env, "GATEWAY_DATABASE_URL"),
     redisUrl: required(env, "GATEWAY_REDIS_URL"),
     dynamoEndpoint: env["GATEWAY_DYNAMODB_ENDPOINT"] ? httpUrl(env["GATEWAY_DYNAMODB_ENDPOINT"], "DynamoDB") : undefined,
     region: env["AWS_REGION"] ?? "us-east-1",
     usageTable: env["GATEWAY_USAGE_TABLE"] ?? "toolbridge-usage",
-    retentionDays: integer(env["GATEWAY_USAGE_RETENTION_DAYS"], 30, 1, 365, "usage retention"),
-    cacheTtlSeconds: integer(env["GATEWAY_CACHE_TTL_SECONDS"], 0, 0, 86400, "cache TTL"),
-    defaultCompletionTokens: integer(env["GATEWAY_DEFAULT_COMPLETION_TOKENS"], Math.min(256, maxCompletionTokens), 1, maxCompletionTokens, "default completion tokens"),
+    retentionDays: integer(env["GATEWAY_USAGE_RETENTION_DAYS"], 30, [1, 365], "usage retention"),
+    cacheTtlSeconds: integer(env["GATEWAY_CACHE_TTL_SECONDS"], 0, [0, 86400], "cache TTL"),
+    defaultCompletionTokens: integer(env["GATEWAY_DEFAULT_COMPLETION_TOKENS"], Math.min(256, maxCompletionTokens), [1, maxCompletionTokens], "default completion tokens"),
     maxCompletionTokens,
-    breakerThreshold: integer(env["GATEWAY_BREAKER_THRESHOLD"], 3, 1, 100, "breaker threshold"),
-    breakerCooldownMs: integer(env["GATEWAY_BREAKER_COOLDOWN_MS"], 10000, 10, 600000, "breaker cooldown"),
+    breakerThreshold: integer(env["GATEWAY_BREAKER_THRESHOLD"], 3, [1, 100], "breaker threshold"),
+    breakerCooldownMs: integer(env["GATEWAY_BREAKER_COOLDOWN_MS"], 10000, [10, 600000], "breaker cooldown"),
     providers,
     models,
   };

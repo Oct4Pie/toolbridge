@@ -8,7 +8,7 @@ const PUBLIC_PATHS = new Set(["/healthz", "/readyz"]);
 
 const digest = (value: string): Buffer => createHash("sha256").update(value).digest();
 
-function extractClientKey(req: Request): string | undefined {
+export function extractClientKey(req: Request): string | undefined {
   const auth = req.headers.authorization;
   if (typeof auth === "string") {
     const match = /^Bearer\s+(.+)$/i.exec(auth.trim());

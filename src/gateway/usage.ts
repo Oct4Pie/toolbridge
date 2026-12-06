@@ -76,6 +76,10 @@ export class UsageStore {
     } catch (error) {
       if (!(error instanceof Error) || error.name !== "ResourceInUseException") { throw error; }
     }
+    await this.enableLocalExpiry();
+  }
+
+  private async enableLocalExpiry(): Promise<void> {
     const { TimeToLiveDescription } = await this.client.send(
       new DescribeTimeToLiveCommand({ TableName: this.table }),
       { abortSignal: AbortSignal.timeout(3000) },

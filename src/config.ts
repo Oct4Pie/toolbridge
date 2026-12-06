@@ -304,9 +304,9 @@ export const OLLAMA_EFFECTIVE_BACKEND_URL = IS_OLLAMA_MODE ? BACKEND_LLM_BASE_UR
 
 // Debug mode - from config.json, overridable via DEBUG_MODE
 const DEBUG_MODE_ENV = getEnv("DEBUG_MODE")?.toLowerCase();
-export const DEBUG_MODE = DEBUG_MODE_ENV === undefined
+export const DEBUG_MODE = process.env["TOOLBRIDGE_GATEWAY"] !== "true" && (DEBUG_MODE_ENV === undefined
   ? config.server.defaultDebugMode
-  : DEBUG_MODE_ENV === "true" || DEBUG_MODE_ENV === "1";
+  : DEBUG_MODE_ENV === "true" || DEBUG_MODE_ENV === "1");
 
 // SECRETS (from .env)
 
