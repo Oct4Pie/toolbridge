@@ -81,11 +81,13 @@ cannot close a newly opened breaker. A replica can trip independently of its pee
 
 An accepted upstream stream is committed at response headers, after checking the upstream
 content type. OpenAI streams require `[DONE]`, and Ollama streams require `done: true`.
-After the client receives bytes, it keeps those bytes and gets an SSE error frame or a final
-NDJSON error line. The HTTP status is already committed. Before client headers, a failed committed
+The gateway validates complete upstream events before handing them to the translator. It joins
+multiline SSE data fields and translates the JSON as one event. After the client receives bytes,
+it keeps those bytes and gets an SSE error frame or a final NDJSON error line. The HTTP status is already committed. Before client headers, a failed committed
 stream gets JSON 502. Neither path starts a second provider or invents a normal terminal frame.
-An idle timeout, total stream lifetime, and byte cap bound resource use. Disconnecting the client
-cancels upstream I/O.
+An idle timeout, a ten-minute stream lifetime, and a 64 MiB total input cap bound resource use.
+The translator pauses when the client cannot keep up and closes the socket if it cannot drain
+for 30 seconds. Disconnecting the client cancels upstream I/O.
 
 ## Cache and usage
 
@@ -124,7 +126,9 @@ when the OTLP endpoint is configured.
 Successful chat responses expose auth, request translation, Redis admission, and upstream
 time in `Server-Timing`. For streaming, upstream time in that header ends at provider headers.
 The request histogram and provider span include stream completion. Readiness checks all three
-datastores. Compose exposes the dashboard, metrics and traces only on loopback. The AWS Caddy
+datastores. Compose assigns loopback ports for the dashboard, metrics and traces. Find them
+with `docker compose port`. The local fixture images carry their configuration so Compose can
+run from a clone outside the Docker VM's shared directories. The AWS Caddy
 configuration serves TLS and keeps metrics and readiness off public HTTP.
 
 The AWS reference runs one ARM EC2 instance with containerized Postgres and Redis, managed
@@ -148,3 +152,7 @@ stream idle timeout, and one retry for a known pre-admission failure. Set `strea
 for OpenAI-compatible providers that accept a forced `stream_options.include_usage`. Provider
 keys are resolved via `apiKeyEnv`. The gateway sends no client credentials upstream and disables
 the legacy prompt and payload debug logs in gateway mode.
+
+Gateway startup stops accepting requests on SIGTERM or SIGINT. After 20 seconds it closes
+remaining HTTP connections, then drains tracked usage writes and flushes traces. The Docker
+stack allows 30 seconds for that shutdown.

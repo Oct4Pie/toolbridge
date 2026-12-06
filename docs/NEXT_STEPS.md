@@ -5,7 +5,9 @@
 **Not yet measured.** The 59 existing real-backend tests are opt-in. For a later run, set
 `BACKEND_LLM_API_KEY` from an explicitly configured test account or use a local compatible
 model. For local Ollama, configure an instance with both protocols and a tool-capable model
-already loaded. Point the original proxy tests to that runtime without using a real API key.
+already loaded. Point the original proxy tests to that runtime with a local placeholder key.
+The opt-in suite includes model-dependent tool choice and schema assertions, so record the exact
+model and runtime versions when you run it.
 
 ```bash
 export OLLAMA_TEST_URL=http://127.0.0.1:11434
@@ -15,7 +17,8 @@ RUN_REAL_BACKEND_TESTS=true BACKEND_LLM_API_KEY=local-test-only \
   OLLAMA_BASE_URL="$OLLAMA_TEST_URL" TEST_BACKEND_OLLAMA_URL="$OLLAMA_TEST_URL" \
   TEST_BACKEND_OPENAI_COMPATIBLE_URL="$OLLAMA_TEST_URL/v1" \
   TEST_MODEL_OPENAI_COMPATIBLE="$OLLAMA_TEST_MODEL" TEST_MODEL_OLLAMA="$OLLAMA_TEST_MODEL" \
-  npm run test:integration
+  TEST_MODEL_OPENAI_COMPATIBLE_FALLBACK="$OLLAMA_TEST_MODEL" \
+  TEST_MODEL_OLLAMA_FALLBACK="$OLLAMA_TEST_MODEL" npm run test:integration
 ```
 
 For the standalone real-LLM harness, configure the intended provider URL, model and authorized
@@ -92,11 +95,13 @@ aws ssm delete-parameter --region us-east-1 --name "$TF_VAR_secret_parameter_nam
 
 ## Sustained capacity and recovery
 
-**Not yet measured.** Repeat with an isolated load host, a longer run, and separate provider and
-datastore machines before sizing an AWS deployment. Measure Redis restart behavior with
-persistence, long-lived streams and slow readers, DynamoDB throttling and replay after outages,
-and Postgres backup restoration. The first changes I'd make for sustained usage are durable
-metering and faster daily rollups for hot tenant partitions.
+Use a dedicated load host and separate provider and datastore machines before sizing an AWS
+deployment. The short local sweeps varied with the shared Docker and load-generator environment.
+For a longer local run, start the named stack in [Operations](OPERATIONS.md#keep-the-demo-stack-running).
+Measure Redis persistence across restarts, long-lived streams, DynamoDB throttling, and database
+restore. The local slow-reader and stream lifetime tests use a simulated socket and a virtual clock.
+Under sustained usage, the first changes I'd make are durable metering and faster daily rollups
+for hot tenant partitions.
 
 ```bash
 # Longer loopback soak against the local mock and datastores
@@ -105,9 +110,12 @@ RESULT_DIR=.cache/soak DURATION=5m RATES="25 75 150" DIRECT_RATES="150" ./bench/
 # Exercise admission, failover, stream termination, and expiration against isolated local services
 ./scripts/test.sh --grep 'gateway|provider stream observation'
 
-# Local Postgres backup and verification of the archive contents
-docker compose -f deploy/gateway.compose.yml exec -T postgres \
-  pg_dump -U toolbridge -Fc toolbridge > .cache/toolbridge.pgbackup
-docker compose -f deploy/gateway.compose.yml exec -T postgres \
-  pg_restore --list < .cache/toolbridge.pgbackup
+# Back up and restore the demo Postgres into a separate database
+mkdir -p .cache
+tb exec -T postgres pg_dump -U toolbridge -Fc toolbridge > .cache/toolbridge.pgbackup
+tb exec -T postgres createdb -U toolbridge toolbridge_restore_check
+tb exec -T postgres pg_restore --exit-on-error -U toolbridge -d toolbridge_restore_check \
+  < .cache/toolbridge.pgbackup
+tb exec -T postgres psql -U toolbridge -d toolbridge_restore_check -c 'SELECT count(*) FROM api_keys'
+tb exec -T postgres dropdb -U toolbridge toolbridge_restore_check
 ```
