@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, doctor]
   pull_request:
   workflow_dispatch:
 
@@ -22,10 +22,8 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
-      - run: npm run type-check
+      - run: npm run verify
       - run: npm run lint
-      - run: npm test
       - run: npm audit --omit=dev --audit-level=high
 
   docker:
