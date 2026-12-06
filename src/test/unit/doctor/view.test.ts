@@ -29,6 +29,12 @@ describe("Doctor matrix history", () => {
     assert.match(page, /2 runs/);
   });
 
+  it("surfaces newly passing checks when a later release fixes a failure", () => {
+    const earlier = run("b99", "server/parser bug");
+    const later = run("b100", "pass");
+    assert.match(home([earlier, later], null, null), /\+1 passing/);
+  });
+
   it("keeps different runtime profiles and inconclusive outcomes out of regression counts", () => {
     const earlier = run("b99", "pass");
     const mixed = run("b101", "server/parser bug", "Different flags");

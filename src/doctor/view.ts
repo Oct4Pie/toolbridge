@@ -23,8 +23,17 @@ function compare(run: PublicRun, runs: PublicRun[]) {
   const oldPasses = new Set(baseline?.report.results.filter(item => item.verdict === "pass").map(item => item.id));
   const regressions = new Set(run.report.results.filter(item =>
     item.verdict !== "pass" && item.verdict !== "inconclusive" && oldPasses.has(item.id)).map(item => item.id));
+  const oldFailures = new Set(baseline?.report.results.filter(item =>
+    item.verdict !== "pass" && item.verdict !== "inconclusive").map(item => item.id));
+  const gains = run.report.results.filter(item => item.verdict === "pass" && oldFailures.has(item.id)).length;
   const lastGood = versions.find(other => passed(other.report.results) === other.report.results.length);
-  return { versions, baseline, regressions, lastGood };
+  return { versions, baseline, regressions, gains, lastGood };
+}
+
+function changeLabel(gains: number, losses: number) {
+  const up = gains ? `<span class="good">+${gains} passing</span>` : "";
+  const down = losses ? `<span class="regression">${losses} ${losses === 1 ? "regression" : "regressions"}</span>` : "";
+  return [up, down].filter(Boolean).join(" · ");
 }
 
 function layout(title: string, content: string) {
@@ -58,10 +67,10 @@ export function home(runs: PublicRun[], modelFilter: string | null, server: stri
     || a[0].report.runtime.server.localeCompare(b[0].report.runtime.server)).map(group => {
     const rows = group.sort(newestFirst).map(run => {
       const { runtime, results } = run.report;
-      const { lastGood, regressions } = compare(run, group);
+      const { lastGood, regressions, gains } = compare(run, group);
       return `<tr><th scope="row"><a href="/runs/${run.id}">${esc(runtime.version)} <span class="arrow" aria-hidden="true">↗</span></a></th>
       ${protocols.map(protocol => `<td>${resultCell(results.filter(item => item.id.startsWith(protocol + "/")))}</td>`).join("")}
-      <td>${regressions.size ? `<span class="regression">${regressions.size} ${regressions.size === 1 ? "regression" : "regressions"}</span>` : "—"}</td>
+      <td>${changeLabel(gains, regressions.size) || "—"}</td>
       <td>${lastGood ? esc(lastGood.report.runtime.version) : "—"}</td></tr>`;
     }).join("");
     const run = group[0];
@@ -83,7 +92,8 @@ export function home(runs: PublicRun[], modelFilter: string | null, server: stri
 
 export function detail(run: PublicRun, comparison: PublicRun[], origin: string) {
   const { runtime, results, model, startedAt } = run.report;
-  const { versions, baseline, regressions } = compare(run, comparison);
+  const { versions, baseline, regressions, gains } = compare(run, comparison);
+  const changes = changeLabel(gains, regressions.size);
   const history = results.map(item => {
     const checked = versions.map(other => ({ other, result: other.report.results.find(result => result.id === item.id) }));
     const lastGood = checked.find(entry => entry.result?.verdict === "pass");
@@ -96,7 +106,7 @@ export function detail(run: PublicRun, comparison: PublicRun[], origin: string) 
   return layout(model + " · " + runtime.version, `
   <section class="hero compact"><a href="/">← All versions</a><h1>${esc(model)}</h1>
     <p>${esc(runtime.server)} ${esc(runtime.version)} · ${esc(runtime.quant)} · ${esc(run.origin)} · ${esc(startedAt.slice(0, 10))}</p>
-    <p>${resultCell(results)} checks passed ${regressions.size ? `· <span class="regression">${regressions.size} regressions</span>` : ""}</p>
+    <p>${resultCell(results)} checks passed ${changes ? `· ${changes}` : ""}</p>
     ${baseline ? `<p>Compared with <a href="/runs/${baseline.id}">${esc(baseline.report.runtime.version)}</a>.</p>` : ""}</section>
   <div class="card table-scroll"><table><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Evidence</th><th scope="col">Last good</th><th scope="col">History</th></tr></thead>
     <tbody>${history}</tbody></table></div>
