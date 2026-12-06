@@ -1,43 +1,16 @@
-# Infrastructure
+# EKS proxy reference
 
-Use the [single-instance EC2 stack](gateway/README.md) for ToolBridge Gateway with Postgres,
-Redis, and DynamoDB. The EKS reference below runs the original proxy.
+This EKS stack runs the standalone proxy. For the gateway use the [EC2 stack](gateway/README.md).
 
-## Original AWS reference deployment (EKS)
-
-Terraform for running ToolBridge on Amazon EKS. This is a reference setup and is not what
-hosts the public instance (see [`deploy/`](../deploy/README.md)). It costs roughly
-**USD 130–150/month** while it exists, so destroy it when you're done.
-
-## Resources
-
-| Layer | Resource |
-|---|---|
-| Network | VPC across 2 AZs, public and private subnets |
-| Compute | EKS 1.34, managed node group on spot `t3.small` |
-| Registry | ECR, immutable tags, scan on push |
-| Ingress | AWS Load Balancer Controller, internet-facing ALB, 600 s idle timeout |
-| Workload | Deployment (2 replicas), Service, Ingress, HPA 2–10, PodDisruptionBudget |
-| Observability | Container Insights, log group, dashboard, 3 alarms to SNS |
-
-## Cost
-
-Approximate, us-east-1:
-
-| Item | USD/mo |
-|---|---:|
-| EKS control plane (standard support) | 73 |
-| 2 × `t3.small` spot | 10 |
-| Application Load Balancer | 17–20 |
-| Public IPv4 addresses | 15 |
-| Container Insights | 5–15 |
-| Control-plane logs | 2–10 |
-| EBS, ECR, alarms, state bucket | 6 |
-
-If `cluster_version` falls out of standard support, the control plane moves to extended
-support at about USD 438/month. Check the
+The original us-east-1 estimate was $130–150/month, including $73 for standard EKS support,
+$10 for two spot nodes, $17–20 for the load balancer, and $15 for public IPv4. Container Insights added $5–15, control-plane logs $2–10,
+and storage, registry, alarms, and state about $6. Extended EKS
+support was about $438/month and optional NAT about $33/month. Check the
 [EKS version calendar](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html)
-before applying. `enable_nat_gateway = true` adds about USD 33/month.
+before deployment.
+
+The stack spans two availability zones and starts two replicas. It scales from two to ten
+replicas, gives the ALB a 600-second idle timeout, and sends three CloudWatch alarms to SNS.
 
 ## Deploy
 
@@ -51,7 +24,7 @@ export TF_VAR_proxy_api_keys='["'"$(openssl rand -hex 32)"'"]'
 terraform apply
 ```
 
-Then push an image (pods stay in `ImagePullBackOff` until you do):
+Build and push the image so the pods can start.
 
 ```bash
 ECR=$(terraform output -raw ecr_repository_url)
@@ -61,7 +34,7 @@ docker push "$ECR:sha-$(git rev-parse HEAD)"
 terraform apply -var="image_tag=sha-$(git rev-parse HEAD)"
 ```
 
-Check it:
+Check the deployment.
 
 ```bash
 aws eks update-kubeconfig --name toolbridge-prod

@@ -1,44 +1,69 @@
-# AWS gateway reference
+# EC2 gateway reference
 
-This Terraform root creates a VPC, public subnet, static IPv4 address, Graviton EC2 instance,
-and a DynamoDB on-demand usage table with TTL. Caddy handles HTTPS. PostgreSQL and Redis run
-on a private Docker network with named volumes on the encrypted root disk. The only public
-listeners are Caddy's ports 80 and 443. Use SSM Session Manager for host access.
+One ARM EC2 instance runs the gateway, Caddy, Postgres, and Redis. DynamoDB stores usage.
+SSM provides host access. Caddy serves TLS and blocks public access to metrics and readiness.
+Postgres and Redis use an encrypted root disk and share the host's failure domain.
+The instance role can read one SSM SecureString, access the usage table, and pull from
+private ECR when its repository policy allows it. AWS bootstrap, TLS, IAM, and capacity
+still need a live run.
 
-The instance role grants the gateway write, query and describe access to its table and fetches
-one pre-existing SSM SecureString at startup. It can pull a private ECR image if its repository
-also allows that role. Terraform receives only the secret parameter's name. The referenced
-image should support ARM64 and be pinned by digest.
+The original us-east-1 estimate was $17.51 per 730-hour month: $12.26 for a t4g.small at
+$0.0168/hour, $1.60 for 20 GiB gp3, and $3.65 for public IPv4. One million write and one
+million read units added $0.75. Storage, transfer, backups, DNS, image storage, tax, and
+provider charges vary. Usage queries can consume several read units.
 
-## Monthly estimate
+## Deploy
 
-US East (N. Virginia), USD, 730 hours at on-demand rates. The EC2 instance uses standard CPU
-credits. These are list prices, separate from the measured results.
+Supply a digest-pinned ARM64 image and a domain. Prepare a private runtime file with raw,
+unquoted `POSTGRES_PASSWORD`, `GATEWAY_DATABASE_URL`, `GATEWAY_ROUTES_JSON`, and any
+variables referenced by `apiKeyEnv`. Use the same password in
+`postgres://toolbridge:PASSWORD@postgres:5432/toolbridge`, percent-encoded if needed.
+For a customer-managed KMS key, grant the instance role decrypt access.
 
-| Component | Estimate per month |
-| --- | ---: |
-| t4g.small at $0.0168/hour | $12.26 |
-| 20 GiB gp3 at $0.08/GiB-month | $1.60 |
-| One public IPv4 at $0.005/hour | $3.65 |
-| Fixed subtotal | **$17.51** |
-| Example usage at 1 million write units and 1 million read units | $0.75 |
-
-DynamoDB storage, transfer, image storage, backups, DNS, tax and model provider charges vary with
-usage. A tenant usage query can consume multiple read units. Sources are the [EC2 instance price](https://cloud.cloudquell.com/aws/ec2/t4g.small/us-east-1/),
-[AWS gp3 price](https://aws.amazon.com/ebs/general-purpose/),
-[AWS IPv4 price](https://aws.amazon.com/vpc/pricing/), and [DynamoDB on-demand price](https://aws.amazon.com/dynamodb/pricing/).
-
-## Local checks
-
-```bash
-terraform -chdir=infra/gateway init -backend=false
-terraform -chdir=infra/gateway fmt -check
-terraform -chdir=infra/gateway validate
-tflint --chdir=infra/gateway
+```sh
+export TF_VAR_domain="$GATEWAY_DNS_NAME"
+export TF_VAR_gateway_image="$IMAGE_DIGEST_REF"
+export TF_VAR_secret_parameter_name=/toolbridge-gateway/runtime
+aws ssm put-parameter --region us-east-1 --name "$TF_VAR_secret_parameter_name" \
+  --type SecureString --value "file://$GATEWAY_RUNTIME_ENV_PATH"
+terraform -chdir=infra/gateway init
+terraform -chdir=infra/gateway plan -out=gateway.tfplan
+terraform -chdir=infra/gateway apply gateway.tfplan
+terraform -chdir=infra/gateway output public_ip
+aws ssm start-session --region us-east-1 \
+  --target "$(terraform -chdir=infra/gateway output -raw instance_id)"
 ```
 
-See [NEXT_STEPS.md](../../docs/NEXT_STEPS.md) for an authorized deployment and teardown. The cloud
-run is pending. This stack is single-host. Back up Postgres before changing the image or cloud-init,
-because those changes replace the EC2 instance and its data disk. Destroying the stack removes the
-usage table and releases the IPv4 address. Remove the separately managed DNS record and secret
-parameter afterward if they were created for this stack.
+Point the domain's A record at the public IP. On the host, check bootstrap and create a key.
+
+```sh
+sudo journalctl -u toolbridge-bootstrap.service --no-pager
+cd /opt/toolbridge
+sudo docker compose ps
+sudo docker compose exec gateway node dist/src/gateway/admin.js create-tenant verification
+sudo docker compose exec gateway node dist/src/gateway/admin.js issue-key "$TENANT_ID" "$MODEL_ALIAS" 120 100000
+```
+
+Use the returned tenant ID for `TENANT_ID`. Set `KEY` to the issued secret on the client,
+then check TLS, the catalog, chat, and usage using the request shape in
+[operations](../../docs/OPERATIONS.md#local-stack).
+
+```sh
+BASE=$(terraform -chdir=infra/gateway output -raw url)
+curl -fsS "$BASE/healthz"
+curl -fsS "$BASE/v1/models" -H "Authorization: Bearer $KEY"
+curl -fsS "$BASE/v1/usage" -H "Authorization: Bearer $KEY"
+curl -sS -o /dev/null -w '%{http_code}\n' "$BASE/metrics"
+```
+
+Expect 404 for the public metrics request. Back up Postgres before replacing the instance
+through an image or cloud-init change. Destroy removes the disk, table, and IPv4 address.
+Back up any data you need and remove the DNS record and runtime parameter if dedicated to this stack.
+
+```sh
+terraform -chdir=infra/gateway destroy
+aws ssm delete-parameter --region us-east-1 --name "$TF_VAR_secret_parameter_name"
+```
+
+For local validation use `terraform init -backend=false`, `terraform fmt -check`,
+`terraform validate`, and `tflint` in this directory.

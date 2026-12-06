@@ -1,46 +1,53 @@
 # ToolBridge Gateway
 
-ToolBridge Gateway gives small teams one OpenAI- and Ollama-compatible endpoint with per-key
-quotas, provider failover, and usage tracking. It turns text-formatted model output into
-structured tool calls, even when the upstream model lacks native tool calling.
+ToolBridge gives a team one OpenAI- and Ollama-compatible chat endpoint with per-key quotas,
+provider failover, and tenant usage. It turns XML emitted by text-only models into structured tool calls.
 
-![Terminal recording of ToolBridge translating a weather tool call, failing over after the primary stops, and reporting tenant usage](docs/media/gateway-demo.gif)
+A client can keep its SDK and model alias when the backend changes. The gateway filters model
+access and shares quota state across replicas, so running a second replica doesn't double a key's
+budget. See the [design](docs/DESIGN.md) and [operations guide](docs/OPERATIONS.md).
 
-## Run it locally
+![ToolBridge translates a weather tool call, switches to a backup provider, and reports usage](docs/media/gateway-demo.gif)
 
-```bash
+## Quick start
+
+With Node.js 24, Docker Compose, and curl, run from the repository root:
+
+```sh
 ./scripts/demo.sh
-```
-
-With Node.js and Docker Compose, the demo starts a local stack, translates `weather({"city":"Paris"})`,
-kills the primary mock, and shows the backup response and tenant usage. It cleans up on exit.
-
-## Run the tests
-
-```bash
 ./scripts/test.sh
 ```
 
-CI runs the same command. It uses real Postgres and Redis, DynamoDB Local, and fault-injection
-provider fixtures. Use Node.js 24 for the same runtime as CI.
+The demo prints a translated weather call, stops the primary mock, and shows the backup
+response and tenant usage. Both scripts clean up their containers. The test runner installs
+dependencies and uses Postgres, Redis, DynamoDB Local, and local provider fixtures. CI runs the same command.
 
-## Architecture
+For a running stack or your own providers, see [operations](docs/OPERATIONS.md).
+The [AWS reference](infra/gateway/README.md) has deployment steps for a single EC2 host.
 
-Postgres stores tenants and hashed API keys. Redis shares quotas across replicas and backs the optional
-response cache. Each gateway routes and translates chat, tracks provider circuit breakers, and writes
-usage events to DynamoDB. Prometheus, Grafana, and OpenTelemetry show what happened on each path.
-[Design and tradeoffs](docs/DESIGN.md)
+## Gateway or standalone proxy
 
-## Measured results
+| Mode | Gateway | Standalone proxy |
+| --- | --- | --- |
+| Chat | OpenAI and Ollama, ordered providers per model | OpenAI and Ollama, one backend per format |
+| Access | Tenant keys, model allowlists, quotas, usage | Shared client keys |
+| Other routes | Filtered model catalog | Embeddings, selected passthrough, optional Ollama management |
 
-**1,800 requests/s** and **22.39 ms p95 gateway overhead** in a 10-second local k6 hold
-against a mock provider. All 18,001 scheduled requests returned a valid tool call.
-[Workload, percentiles, and test results](docs/RESULTS.md)
+The [standalone proxy](docs/LEGACY.md) is the default when you start ToolBridge without gateway mode.
 
-## How this was built
+## Results
 
-AI coding agents built and reviewed the gateway upgrade. Verification used unit and HTTP
-integration tests, provider failure drills, a Docker demo from a fresh clone, and k6 load
-tests against a local mock provider. [Brief checklist and review findings](docs/REVIEW_GUIDE.md)
+At 1,800 offered requests/s, all 18,001 scheduled requests returned a valid tool call in a
+10-second hold. Gateway overhead was 22.39 ms p95. At 2,400 requests/s, 19,239 of 24,001
+completed. These are local mock-provider runs. See the [full results](docs/RESULTS.md) and
+[remaining verification](docs/ROADMAP.md).
 
-[Operations](docs/OPERATIONS.md) · [Original proxy](docs/LEGACY.md) · [AWS reference](infra/gateway/README.md) · [Next steps](docs/NEXT_STEPS.md) · [MIT license](LICENSE)
+## How it was built
+
+The gateway reuses the original proxy's translation and tool-call parser. AI coding agents
+helped build and review the gateway. Verification used HTTP integration tests, provider
+failure drills, a fresh-clone Docker demo, and k6.
+
+## License
+
+[MIT](LICENSE)
