@@ -46,17 +46,30 @@ function authenticate(identity: IdentityStore): RequestHandler {
   };
 }
 
+function validateChatMessages(body: Record<string, unknown>, acceptsPrompt: boolean): void {
+  const messages = body["messages"];
+  const prompt = body["prompt"];
+  const hasPrompt = acceptsPrompt && typeof prompt === "string" && prompt.length > 0;
+  const validMessages = Array.isArray(messages) && messages.every((entry: unknown) =>
+    entry !== null && typeof entry === "object" && "role" in entry
+    && typeof entry.role === "string" && entry.role.length > 0);
+  if ((!validMessages && messages !== undefined) || (!hasPrompt && (!validMessages || !messages.length))) {
+    throw new GatewayError(400, "Provide messages with a role, or a text prompt on /api/chat");
+  }
+}
+
 function chat(services: ChatServices): RequestHandler {
   return async (req, res) => {
     const body = req.body as Record<string, unknown> | undefined;
     const model = body?.["model"];
-    if (typeof model !== "string" || !model.trim() || (body?.["stream"] !== undefined && typeof body["stream"] !== "boolean")) {
+    if (!body || typeof model !== "string" || !model.trim() || (body["stream"] !== undefined && typeof body["stream"] !== "boolean")) {
       throw new GatewayError(400, "Provide a model and, if present, a boolean stream setting");
     }
     const key = keyFrom(res);
     if (!key.models.includes(model)) { throw new GatewayError(403, "Model is not allowed for this key"); }
     const targets = services.settings.models.get(model);
     if (!targets) { throw new GatewayError(404, "Model is not routed"); }
+    validateChatMessages(body, req.path === "/api/chat");
     const accounting = res.locals["gatewayAccounting"] as ChatAccounting;
     res.locals["managedChat"] = createManagedChat(services, {
       req, key, targets, accounting, ctx: res.locals["gatewayContext"], signal: res.locals["gatewaySignal"],

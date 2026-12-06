@@ -323,6 +323,9 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     for (const payload of [
       { ...original, stream: "false" },
       { ...original, messages: [] },
+      { ...original, messages: [null] },
+      { ...original, messages: [{}] },
+      { ...original, messages: ["hello"] },
       { ...original, max_tokens: 0 },
       { ...original, max_tokens: 1.5 },
       { ...original, max_tokens: "16" },
@@ -332,6 +335,8 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     ]) {
       assert.equal((await call(a.base, single, payload)).status, 400, JSON.stringify(payload));
     }
+    assert.equal((await call(a.base, single, { model: "demo", prompt: {} }, "/api/chat")).status, 400);
+    assert.equal((await call(a.base, single, { ...original, messages: { role: "user" } }, "/api/chat")).status, 400);
     assert.equal((await call(a.base, single, { ...original, model: "hidden" })).status, 403);
     assert.equal((await call(a.base, single, { ...original, model: "unrouted" })).status, 404);
     assert.equal((await call(a.base, single, original, "/v1/embeddings")).status, 404);
