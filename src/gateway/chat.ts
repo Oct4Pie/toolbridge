@@ -149,7 +149,7 @@ function streamError(accounting: ChatAccounting): ManagedChat["streamError"] {
     if (res.destroyed || res.writableEnded) { return; }
     const error = { message: "Provider stream ended before completion", type: "upstream_error" };
     if (!res.headersSent) {
-      res.status(502).json({ error });
+      res.status(502).type("application/json").json({ error });
     } else if (format === "openai") {
       res.end(`data: ${JSON.stringify({ error })}\n\n`);
     } else {

@@ -46,7 +46,7 @@ async function eventually<T>(operation: () => Promise<T>, accepts: (result: T) =
   throw new Error("Condition did not become true");
 }
 
-type Mode = "healthy" | "hang" | "disconnect" | "eof";
+type Mode = "healthy" | "hang" | "disconnect" | "eof" | "empty";
 function ollamaReply(res: import("node:http").ServerResponse, body: Record<string, unknown>): void {
   const message = { role: "assistant", content: "ollama primary" };
   const terminal = {
@@ -92,6 +92,7 @@ function mock(name: string, format = "openai") {
       const frame = (choices: unknown[], reported?: typeof usage) => `data: ${JSON.stringify({
         id, model, object: "chat.completion.chunk", created: 1, choices, usage: reported,
       })}\n\n`;
+      if (state.mode === "empty") { res.end(); return; }
       res.write(frame([{ index: 0, delta: { role: "assistant", content }, finish_reason: null }]));
       const mode = state.mode;
       setTimeout(() => {
@@ -385,6 +386,23 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(rows[0]?.requests, 0);
     assert.equal(rows[1]?.requests, 1);
     assert.equal(rows[1]?.prompt_tokens, 7);
+  });
+
+  it("returns JSON 502 for a committed but empty Ollama-client stream without replaying the request", async () => {
+    const isolated = await launch(settings);
+    try {
+      await eventually(() => fetch(isolated.base + "/readyz"), (r) => r.ok);
+      primary.state.mode = "empty";
+      const fallbacks = backup.state.calls;
+      const response = await call(isolated.base, key, { ...original, stream: true }, "/api/chat");
+      assert.equal(response.status, 502, await response.clone().text());
+      assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/);
+      assert.match((await response.json()).error.message, /ended before completion/);
+      assert.equal(backup.state.calls, fallbacks);
+    } finally {
+      primary.state.mode = "healthy";
+      await isolated.close();
+    }
   });
 
   for (const mode of ["disconnect", "eof"] as const) {
