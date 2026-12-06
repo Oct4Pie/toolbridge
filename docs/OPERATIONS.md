@@ -46,8 +46,7 @@ printf 'Prometheus  http://%s\n' "$(tb port prometheus 9090)"
 ```bash
 tb_admin revoke-key "$KEY_ID"
 unset KEY KEY_ID ISSUED
-tb down --volumes
-docker image rm "$GATEWAY_LOCAL_IMAGE"
+tb down --volumes --rmi local
 unset COMPOSE_PROJECT_NAME GATEWAY_LOCAL_IMAGE
 ```
 

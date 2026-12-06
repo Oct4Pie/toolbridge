@@ -30,7 +30,8 @@ flowchart LR
 3. Reserve both quotas with a single Redis call. If the request is cache-eligible, check Redis
    for the response. On a miss, try the eligible providers in order.
 4. Convert the result back with the existing tool-call handlers. For streams, watch the upstream
-   protocol's terminal frame and capture usage as it arrives.
+   protocol's terminal frame and capture usage as it arrives. OpenAI tool-call parsing keeps
+   each choice separate. Ollama's chat format exposes one choice.
 5. On response completion or a client disconnect, emit telemetry and enqueue an authenticated
    chat usage event. Post-response usage writes keep the database round trip off the chat
    response path.
