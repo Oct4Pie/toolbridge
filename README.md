@@ -36,7 +36,7 @@ means setup or usage failed. [Probe design and verdicts](docs/DESIGN.md)
 To browse the matrix locally, run `npm run build && npm run doctor:site` after
 `npm ci`. Open the printed URL to filter runs, compare releases, and copy a
 badge. Ctrl-C stops Wrangler and the Docker database.
-[Deploy or moderate submissions](docs/ROADMAP.md)
+[Deploy or moderate submissions](deploy/README.md#doctor-matrix)
 
 ## Results
 

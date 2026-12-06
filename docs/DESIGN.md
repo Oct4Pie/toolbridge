@@ -34,3 +34,5 @@ profile, and source. It compares the preceding measured release and keeps
 template changes visible. An inconclusive result leaves any regression unresolved.
 Upload validation checks the full probe set. The store hashes normalized fields
 for retry deduplication and locks queue admission for the transaction.
+
+[Roadmap](ROADMAP.md)
