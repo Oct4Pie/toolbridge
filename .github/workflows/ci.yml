@@ -24,7 +24,7 @@ jobs:
           cache: npm
       - run: ./scripts/test.sh
       - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit
 
   terraform:
     runs-on: ubuntu-latest
