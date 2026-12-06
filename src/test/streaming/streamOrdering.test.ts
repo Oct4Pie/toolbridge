@@ -1,4 +1,5 @@
-import { EventEmitter } from "events";
+import { EventEmitter, once } from "node:events";
+import { setImmediate } from "node:timers";
 import { Readable } from "stream";
 
 import { expect } from "chai";
@@ -14,6 +15,8 @@ class MockResponse extends EventEmitter {
   private readonly chunks: string[] = [];
   public headersSent = false;
   public writableEnded = false;
+  public writableNeedDrain = false;
+  public slow = false;
 
   write(chunk: string): boolean {
     if (this.writableEnded) {
@@ -21,7 +24,8 @@ class MockResponse extends EventEmitter {
     }
     this.headersSent = true;
     this.chunks.push(chunk);
-    return true;
+    this.writableNeedDrain = this.slow;
+    return !this.writableNeedDrain;
   }
 
   end(): void {
@@ -89,6 +93,29 @@ const sseData = (out: string): string[] => out
   .map((line) => line.slice(6));
 
 describe("Stream end ordering", () => {
+  for (const clientFormat of [FORMAT_OPENAI, FORMAT_OLLAMA]) {
+    it(`waits for a slow ${clientFormat} client before translating more source data`, async () => {
+      const res = new MockResponse();
+      res.slow = true;
+      const source = new Readable({ read() {} });
+      const finished = once(res, "finish");
+      setupStreamHandler(source, res as unknown as Response, clientFormat, FORMAT_OPENAI);
+      source.push(openAIChunk("first"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(res.content).to.contain("first");
+      source.push(openAIChunk("second"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(res.content).not.to.contain("second");
+      res.slow = false;
+      res.writableNeedDrain = false;
+      res.emit("drain");
+      source.push("data: [DONE]\n\n");
+      source.push(null);
+      await finished;
+      expect(res.content).to.contain("second");
+    });
+  }
+
   it("OpenAI backend -> Ollama client: text in the same read as [DONE] precedes done:true", async () => {
     const out = await run(
       [openAIChunk("Hello") + openAIChunk(" world") + "data: [DONE]\n\n"],

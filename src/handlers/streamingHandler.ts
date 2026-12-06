@@ -1,3 +1,5 @@
+import { once } from "node:events";
+
 
 import { logger } from "../logging/index.js";
 import { describeError } from "../utils/http/errorResponseHandler.js";
@@ -6,7 +8,6 @@ import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 import { FormatConvertingStreamProcessor } from "./stream/formatConvertingStreamProcessor.js";
 import { OllamaLineJSONStreamProcessor } from "./stream/processors/OllamaLineJSONStreamProcessor.js";
 import { OpenAISSEStreamProcessor } from "./stream/processors/OpenAISSEStreamProcessor.js";
-import { WrapperAwareStreamProcessor } from "./stream/wrapperAwareStreamProcessor.js";
 
 import type {
   RequestFormat,
@@ -17,18 +18,6 @@ import type {
 import type { Response } from "express";
 import type { Readable } from "stream";
 
-// Augment the stream processor prototypes with pipeFrom method
-interface StreamProcessorConstructor {
-  new(...args: unknown[]): StreamProcessor;
-  prototype: StreamProcessor & {
-    pipeFrom?: (sourceStream: Readable) => void;
-    processChunk: (chunk: Buffer | string) => void;
-    end: () => void;
-    closeStreamWithError: (errorMessage: string) => void;
-    constructor: { name: string };
-  };
-}
-
 export function setupStreamHandler(
   backendStream: Readable,
   res: Response,
@@ -38,6 +27,7 @@ export function setupStreamHandler(
   streamOptions?: { include_usage?: boolean },
   _clientRequestBody?: unknown,
   ollamaEndpoint: OllamaEndpoint = "chat",
+  onStreamError?: () => void,
 ): void {
   logger.debug(
     `[STREAM] Setting up handler: client=${clientRequestFormat}, backend=${backendFormat}`,
@@ -53,11 +43,11 @@ export function setupStreamHandler(
     clientRequestFormat === FORMAT_OPENAI &&
     backendFormat === FORMAT_OPENAI
   ) {
-  logger.debug("[STREAM] Using OpenAI SSE processor (OpenAI backend).");
+    logger.debug("[STREAM] Using OpenAI SSE processor (OpenAI backend).");
     logger.debug("[STREAM DEBUG] Using OpenAI SSE processor");
     const baseProcessor = new OpenAISSEStreamProcessor(res);
     baseProcessor.setStreamOptions(streamOptions);
-    processor = new WrapperAwareStreamProcessor(baseProcessor);
+    processor = baseProcessor;
     if (processor.setTools) {
       processor.setTools(tools);
     }
@@ -87,84 +77,51 @@ export function setupStreamHandler(
     }
   }
 
-  if (processor.pipeFrom) {
-    processor.pipeFrom(backendStream);
-  }
+  void pipeTranslated(backendStream, res, processor, onStreamError);
 }
 
-// Add pipeFrom method to stream processors that don't have it
-const streamProcessors: StreamProcessorConstructor[] = [
-  OpenAISSEStreamProcessor as StreamProcessorConstructor,
-  OllamaLineJSONStreamProcessor as StreamProcessorConstructor,
-  FormatConvertingStreamProcessor as StreamProcessorConstructor,
-];
-
-streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
-  Processor.prototype.pipeFrom ??= function(sourceStream: Readable): void {
-    // Flag to prevent race condition in stream cleanup (double-destroy scenarios)
-    let cleanupInProgress = false;
-    
-    const safeDestroySourceStream = (): void => {
-      if (cleanupInProgress || sourceStream.destroyed) {
-        return;
-      }
-      cleanupInProgress = true;
-      sourceStream.destroy();
-    };
-    
-    // Handle client disconnect - cleanup backend stream to avoid wasting resources
-    if (this.res && !this.res.writableEnded) {
-      this.res.on('close', () => {
-        logger.debug(`[STREAM] Client disconnected, cleaning up backend stream for ${this.constructor.name}`);
-        safeDestroySourceStream();
-      });
-    }
-
-    // Keeps multi-byte characters intact across chunk boundaries
-    if (!sourceStream.readableObjectMode) {
-      sourceStream.setEncoding("utf8");
-    }
-
-    sourceStream.on("data", (chunk: Buffer | string) => {
-      const handleError = (error: unknown): void => {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        logger.error(
-          `[STREAM] Error processing chunk in ${this.constructor.name}:`,
-          error,
-        );
-        this.closeStreamWithError(
-          `Error processing stream chunk: ${errorMessage}`,
-        );
-        safeDestroySourceStream();
-      };
-
-      try {
-        const result = this.processChunk(chunk);
-        if (result && typeof (result as Promise<unknown>).then === "function") {
-          (result as Promise<unknown>).catch(handleError);
-        }
-      } catch (error: unknown) {
-        handleError(error);
-      }
-    });
-
-    sourceStream.on("end", () => {
-      try {
-        this.end();
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        logger.error(
-          `[STREAM] Error finalizing stream in ${this.constructor.name}:`,
-          error,
-        );
-        this.closeStreamWithError(`Error finalizing stream: ${errorMessage}`);
-      }
-    });
-
-    sourceStream.on("error", (error: Error) => {
-      if (this.res?.writableEnded || this.res?.destroyed) { return; }
-      logger.error(`[STREAM] Backend stream error: ${describeError(error)}`);
-      this.closeStreamWithError(`Stream error from backend: ${error.message}`);
-    });
+async function pipeTranslated(
+  source: Readable,
+  res: Response,
+  processor: StreamProcessor,
+  onStreamError: (() => void) | undefined,
+): Promise<void> {
+  const clientClosed = new AbortController();
+  const disconnect = (): void => {
+    clientClosed.abort();
+    source.destroy();
   };
-});
+  res.once("close", disconnect);
+  if (!source.readableObjectMode) { source.setEncoding("utf8"); }
+
+  try {
+    for await (const chunk of source) {
+      if (res.writableEnded || res.destroyed) { break; }
+      await processor.processChunk(chunk);
+      if (processor instanceof FormatConvertingStreamProcessor) {
+        await processor.flushWrites();
+      }
+      if (res.writableNeedDrain && !res.writableEnded && !clientClosed.signal.aborted) {
+        const signal = AbortSignal.any([clientClosed.signal, AbortSignal.timeout(30_000)]);
+        try {
+          await once(res, "drain", { signal });
+        } catch (error) {
+          if (signal.aborted) { res.destroy(); }
+          throw error;
+        }
+      }
+    }
+    if (!res.writableEnded && !res.destroyed) { processor.end(); }
+  } catch (error: unknown) {
+    if (res.writableEnded || res.destroyed || clientClosed.signal.aborted) { return; }
+    if (onStreamError) {
+      onStreamError();
+    } else {
+      const message = describeError(error);
+      logger.error(`[STREAM] ${message}`);
+      processor.closeStreamWithError?.(`Stream error from backend: ${message}`);
+    }
+  } finally {
+    res.removeListener("close", disconnect);
+  }
+}

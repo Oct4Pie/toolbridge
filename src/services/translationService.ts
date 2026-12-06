@@ -86,6 +86,7 @@ class TranslationServiceImpl implements TranslationService {
       streamOptions?: { include_usage?: boolean };
       clientRequestBody?: unknown;
       ollamaEndpoint?: OllamaEndpoint;
+      onStreamError?: () => void;
     }
   ): void {
     setupStreamHandler(
@@ -96,7 +97,8 @@ class TranslationServiceImpl implements TranslationService {
       tools,
       options?.streamOptions,
       options?.clientRequestBody,
-      options?.ollamaEndpoint
+      options?.ollamaEndpoint,
+      options?.onStreamError
     );
   }
 }

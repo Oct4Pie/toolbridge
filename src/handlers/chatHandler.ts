@@ -263,6 +263,7 @@ const chatCompletionsHandler = async (
       const translationOptions: {
         streamOptions?: { include_usage?: boolean };
         clientRequestBody: OpenAIRequest | OllamaRequest;
+        onStreamError?: () => void;
       } = {
         clientRequestBody: req.body,
       };
@@ -276,7 +277,7 @@ const chatCompletionsHandler = async (
       }
       const source = backendResponseOrStream as Readable;
       if (managed) {
-        source.on("error", () => managed.streamError(res, clientRequestFormat));
+        translationOptions.onStreamError = () => managed.streamError(res, clientRequestFormat);
         if (res.destroyed) { source.destroy(); return; }
       }
       translationService.setupStreamTranslation(

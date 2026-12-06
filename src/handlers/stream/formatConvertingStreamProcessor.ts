@@ -433,6 +433,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       });
   }
 
+  async flushWrites(): Promise<void> {
+    await this.conversionQueue;
+  }
+
   private enqueueWrite(write: () => void): void {
     this.enqueueConversion(() => {
       if (!this.res.writableEnded) {
