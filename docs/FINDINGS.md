@@ -9,6 +9,8 @@ The native Responses request below used Qwen2.5 Instruct 1.5B Q4_K_M with the sa
 
 The prompt-mode control returned the expected city and tool name on both servers. Together with the flat native request, that makes the namespace envelope the useful variable to isolate when debugging this configuration. The pinned version pairs showed the same per-check verdicts across all three GGUFs, including the namespace failures. [llama.cpp namespace report](https://github.com/ggml-org/llama.cpp/issues/24295)
 
+Ollama 0.40.21 later passed both namespace checks on all three GGUFs with the same template hashes. llama.cpp b12977 retained the b11669 verdicts. Use 0.32.5 for the Ollama reproduction below. [Follow-up results](RESULTS.md#follow-up-releases)
+
 ## Minimal request
 
 Point `SERVER_URL` and `MODEL` at the server running the 1.5B checkpoint. Run both commands with the same model and server. The second replaces the namespace envelope with its inner function.

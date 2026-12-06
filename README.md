@@ -37,13 +37,13 @@ Re-run the pinned reference matrix on macOS arm64 with `bash scripts/doctor-asse
 
 ## What the reference matrix found
 
-Across **12 matched runs and 408 checks**, Ollama passed **160/204** and llama.cpp passed **156/204**. Qwen2.5 1.5B passed every Chat Completions and Anthropic Messages check on all four builds, while the same setup failed the Responses namespace and freeform cases. Results matched across the two tested releases within each server. [Workload and vLLM measurement](docs/RESULTS.md) · [Reproduction](docs/FINDINGS.md)
+Across **12 matched runs and 408 checks**, Ollama passed **160/204** and llama.cpp passed **156/204**. Qwen2.5 1.5B passed every Chat Completions and Anthropic Messages check on all four builds, while the same setup failed the Responses namespace and freeform cases. Ollama 0.40.21 subsequently passed all six namespace checks with the same weights and templates. The site contains **19 measured runs and 646 checks**, including the latest-release runs and a vLLM Metal run. [Workload and vLLM measurement](docs/RESULTS.md) · [Reproduction](docs/FINDINGS.md)
 
 BFCL measures model tool-use accuracy across a broad task corpus. Forge measures and improves agent workflow reliability with guardrails. Doctor is a compact server release check for wire compatibility with a fixed model and quantization. [BFCL](https://gorilla.cs.berkeley.edu/leaderboard.html) · [Forge](https://github.com/antoinezambelli/forge)
 
 ## How this was built
 
-AI coding agents built ToolBridge Doctor on the existing ToolBridge codebase. Verification uses protocol fixtures, generated streaming cases, a signed upload and moderation test against Postgres and Wrangler, and local inference measurements. Run the full offline-provider suite from a fresh checkout with `npm run verify`. It installs locked dependencies and starts and stops its own test services.
+AI coding agents built ToolBridge Doctor on the existing ToolBridge codebase. Protocol fixtures, generated streaming cases, and a Postgres/Worker integration test exercise the code. Review focused on attribution and review-queue visibility. Real local servers supplied the measurements. Run the full offline-provider suite from a fresh checkout with `npm run verify`. It installs locked dependencies and starts and stops its own test services.
 
 The original ToolBridge proxy is available via `npm start`. [Proxy guide](docs/PROXY.md)
 

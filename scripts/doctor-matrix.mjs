@@ -14,9 +14,17 @@ import { digest, parseReport } from "../dist/src/doctor/report.js";
 const execFile = promisify(exec);
 const root = resolve(".doctor");
 const vllmOnly = process.argv.includes("--vllm");
+const acceleration = process.env.DOCTOR_ACCELERATION ?? "metal";
+if (!["metal", "cpu"].includes(acceleration)) {
+  throw new Error("DOCTOR_ACCELERATION must be metal or cpu");
+}
+const cpuOnly = acceleration === "cpu";
+if (cpuOnly && vllmOnly) {
+  throw new Error("The vLLM configuration uses the Metal plugin");
+}
 const results = resolve(process.env.DOCTOR_OUTPUT ?? ".doctor/results");
 const hardware = `${cpus()[0].model}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GiB, ${platform()} ${release()} ${arch()}`;
-const profile = hardware + ", Metal enabled, ctx 4096";
+const profile = hardware + (cpuOnly ? ", CPU only, ctx 4096" : ", Metal enabled, ctx 4096");
 const releases = {
   ollama: (process.env.DOCTOR_OLLAMA_VERSIONS ?? "v0.32.1 v0.32.5").split(/\s+/).filter(Boolean),
   llama: (process.env.DOCTOR_LLAMA_VERSIONS ?? "b11600 b11669").split(/\s+/).filter(Boolean),
@@ -89,7 +97,7 @@ async function start(bin, args, env, url, readyPath, log) {
 
 async function measure(url, model, runtime, tag, digestModel, rawTemplate) {
   if (typeof rawTemplate !== "string" || !rawTemplate.trim()) {throw new Error(`No reported chat template for ${runtime.server} ${model}`);}
-  const report = await runDoctor({ url, model, timeout: 25_000 });
+  const report = await runDoctor({ url, model, timeout: cpuOnly ? 60_000 : 25_000 });
   const transport = report.results.find(result => result.detail.startsWith("request failed"));
   if (transport) {throw new Error(`${runtime.server} ${tag} ${model}: ${transport.id} ${transport.detail}; report was discarded`);}
   const run = parseReport({
@@ -175,7 +183,8 @@ for (const tag of vllmOnly ? [] : releases.ollama) {
     for (const model of models) {
       const alias = "doctor-" + model.name;
       const modelfile = resolve(root, "Modelfile");
-      await writeFile(modelfile, `FROM ./models/${model.file.split("/").at(-1)}\nPARAMETER num_ctx 4096\n`);
+      const layers = cpuOnly ? "PARAMETER num_gpu 0\n" : "";
+      await writeFile(modelfile, `FROM ./models/${model.file.split("/").at(-1)}\nPARAMETER num_ctx 4096\n${layers}`);
       await execFile(bin, ["create", alias, "-f", modelfile], { env, timeout: 120_000 });
       const details = await json(url + "/api/show", { method: "POST", body: JSON.stringify({ model: alias }) });
       await measure(url, alias, { server: "ollama", version }, tag, model, details.template);
@@ -197,7 +206,7 @@ for (const tag of vllmOnly ? [] : releases.llama) {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     const args = ["--host", "127.0.0.1", "--port", String(port), "--model", model.file, "--alias", model.name,
-      "--jinja", "--n-gpu-layers", "99", "--ctx-size", "4096", "--parallel", "1"];
+      "--jinja", "--n-gpu-layers", cpuOnly ? "0" : "99", "--ctx-size", "4096", "--parallel", "1"];
     const child = await start(bin, args, process.env, url, "/health", resolve(root, "logs", `llama-${tag}-${model.name}.log`));
     try {
       const props = await json(url + "/props");

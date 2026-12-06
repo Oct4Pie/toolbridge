@@ -24,6 +24,24 @@ Times use nearest-rank percentiles over all 204 check durations for each server.
 
 Reproduce the workload with `bash scripts/doctor-assets.sh && npm run doctor:matrix`. The matrix uses a small, synthetic interoperability suite. Extrapolation to different agents, temperatures, quantizations, thinking modes, or templates requires another run.
 
+## Follow-up releases
+
+The local nightly runner discovered Ollama 0.40.21 and llama.cpp b12977. It re-ran the same three model files on the same Mac with the Metal settings above. The 6 additional runs contain 204 checks. Each model retained its previous server-specific template hash and GGUF digest.
+
+| Qwen2.5 Instruct | Ollama 0.40.21 | llama.cpp b12977 |
+| --- | ---: | ---: |
+| 0.5B | 26/34 | 24/34 |
+| 1.5B | 32/34 | 30/34 |
+| 3B | 28/34 | 24/34 |
+
+The two namespace checks changed from failure to pass for every model on Ollama. The custom tool cases still failed. All 102 verdicts on b12977 matched b11669.
+
+```sh
+export DOCTOR_OLLAMA_VERSIONS=v0.40.21 DOCTOR_LLAMA_VERSIONS=b12977
+bash scripts/doctor-assets.sh
+npm run doctor:matrix
+```
+
 ## vLLM Metal
 
 A separate `vllm-metal` 0.34.0+cpu run on the same Mac used the Metal plugin, Hermes parser, and a pinned MLX 4-bit Qwen2.5 0.5B Instruct checkpoint. It passed **8/34** checks. Twenty were labeled server/parser bug and six were inconclusive. The package version suffix is `+cpu`, and the startup log reported active Metal memory and paged-attention kernels. Its weight digest and quantization differ from the matched GGUF runs.

@@ -47,6 +47,6 @@ A signature links a payload to a key. Review the metadata, reported outcomes, an
 
 ## Next releases
 
-- Run the nightly workflow from the repository's default branch to check the latest public releases. Import reviewed workflow artifacts with `node scripts/doctor-db.mjs seed /path/to/reports`. A run ID incorporates its timestamp and complete set of results, so repeat measurements remain visible.
+- Run the nightly workflow from the repository's default branch to check the latest public releases. It uses CPU inference on the hosted Mac runner. Import reviewed workflow artifacts with `node scripts/doctor-db.mjs seed /path/to/reports`. A run ID incorporates its timestamp and complete set of results, so repeat measurements remain visible.
 - Add multi-run comparisons and release order metadata for prereleases. The current UI sorts numeric version strings and compares with the preceding measured version in its series. The matrix lists up to 200 approved runs per filter and each detail page uses up to 100 recent runs.
 - Build a repair experiment on ToolBridge's existing proxy path. Measure recovered calls and false positives before offering opt-in repair.

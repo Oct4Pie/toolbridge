@@ -16,7 +16,7 @@ export interface Observation {
   tokens: number;
 }
 
-export class WireError extends Error {}
+class WireError extends Error {}
 
 export function* events(raw: string): Generator<Json> {
   for (const frame of raw.replace(/\r\n?/g, "\n").split("\n\n")) {

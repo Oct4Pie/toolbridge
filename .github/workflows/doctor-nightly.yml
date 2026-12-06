@@ -29,6 +29,8 @@ jobs:
           path: .doctor/models
           key: doctor-qwen25-q4km-v1
       - name: Check latest published builds
+        env:
+          DOCTOR_ACCELERATION: cpu
         run: bash scripts/doctor-latest.sh
       - uses: actions/upload-artifact@v7
         with:

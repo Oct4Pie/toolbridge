@@ -31,7 +31,7 @@ const defineTool = (name: string, description: string, properties: object): Func
 });
 
 const city = { type: "string" };
-export const weather = defineTool("get_weather", "Look up the weather for one city.", { city });
+const weather = defineTool("get_weather", "Look up the weather for one city.", { city });
 const time = defineTool("get_time", "Look up the time for one city.", { city });
 const route = defineTool("plan_route", "Plan a route through the named stops.", {
   route: {
@@ -41,8 +41,8 @@ const route = defineTool("plan_route", "Plan a route through the named stops.", 
     additionalProperties: false,
   },
 });
-export const oslo = { name: weather.name, args: { city: "Oslo" } };
-export const toolResult = "The result code is violet-618.";
+const oslo = { name: weather.name, args: { city: "Oslo" } };
+const toolResult = "The result code is violet-618.";
 
 const basic: Probe[] = [
   { id: "required", prompt: "Call get_weather with city Oslo.", tools: [weather], expected: [oslo], choice: "required" },
