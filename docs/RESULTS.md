@@ -1,101 +1,139 @@
 # Local verification and load results
 
-The last 20-second sweep sustained **800 offered requests/s** with **16,001 valid tool
-completions, zero dropped iterations**, and **1.38 / 8.70 / 33.77 ms** p50/p95/p99 gateway
-overhead. At **1,000 requests/s**, k6 dropped **799 of 20,001 scheduled iterations** and
-the overhead p95 rose to **510.27 ms**. The saturation interval in that sweep was
-**above 800 and at or below 1,000 offered requests/s**, using completion of at least
-99% of scheduled requests as the cutoff. The earlier sweep missed its target at lower
-rates, so this is a short-run result for this workstation and workload.
+The highest clean hold delivered **18,001 of 18,001** scheduled tool completions at
+**1,800 offered requests/s** with **5.75 / 22.39 / 64.80 ms** p50/p95/p99 gateway overhead.
+At **2,400 requests/s** the gateway completed **19,239 of 24,001** while the direct mock
+completed **24,001 of 24,001**. That puts the observed high-rate saturation interval
+**above 1,800 and at or below 2,400 requests/s** for these 10-second holds.
 
-## Test and workload setup
+## Workload and measurement
 
-- Measured on an Apple M5 Max with 18 CPU cores and 128 GiB RAM, macOS 27.0.1. Docker
-  Engine 29.5.2 reported 18 CPUs and about 62.7 GiB available to containers.
-- k6 2.4.0 ran on the macOS host against one Node 24.23.0 gateway in Docker. Postgres 17,
-  Redis 8, DynamoDB Local 3.3.0, two Node mock providers, and the telemetry stack ran in
-  the same Docker VM. Cache was disabled and trace export was on.
-- Each request sent a non-streaming weather tool prompt at temperature 0.5 with a
-  32-token completion bound. The primary waited 5 ms before returning fixed XML and a
-  fixed usage payload. A valid gateway response was HTTP 200 with a translated tool call.
-  A separate direct run checked the XML response from the same primary mock.
-- k6 used constant arrival rates with a warm-up before each sweep. The first sweep used
-  15-second holds. The two follow-ups used 20-second holds. The slot count is k6 completed
-  iterations plus dropped iterations. A drop means k6 had no free iteration slot at arrival.
-- Gateway overhead is the k6 HTTP request duration minus the gateway's upstream timing
-  **for each valid response**, followed by percentiles of those differences. This includes
-  client-to-gateway HTTP time and gateway processing outside upstream calls. The direct
-  mock runs are a capacity control. The end-to-end values below include all attempted HTTP
-  calls, including timeouts.
+- Apple M5 Max, 18 host CPU cores, 128 GiB RAM, macOS 27.0.1. The final sweep ran one
+  Node 24.23.0 gateway in Docker Engine 29.5.2 on a Colima VM with 8 vCPUs and about
+  23.4 GiB RAM available to Docker. Postgres 17, Redis 8, DynamoDB Local 3.3.0, the two
+  mock providers, and the telemetry stack shared that VM. k6 2.4.0 ran on the macOS host.
+- Each request sent a non-streaming weather tool prompt with a 32-token completion bound.
+  The mock waited 5 ms, then returned fixed XML and token usage. Cache was disabled and
+  trace export was on. A valid response contained the `weather` tool call with `city: Paris`
+  and, for the gateway, a complete `Server-Timing` header.
+- k6 offered constant arrival rates. Each hold in the final sweep lasted 10 seconds. A
+  scheduled request is a completed k6 iteration or a dropped iteration. A drop means k6
+  had no free iteration slot when the request was due.
+- For each valid gateway response, subtract measured upstream attempt time from k6's HTTP
+  request duration and then compute percentiles. The difference includes gateway processing
+  and client-to-gateway HTTP time. The direct control runs the same request against the mock.
+  An end-to-end HTTP p95 includes all attempted HTTP calls, including timeouts.
 
-## Gateway measurements
+## Low-to-mid-rate sweep
 
-All latency values are in milliseconds. The sweep rows are in execution order within each group.
+Latencies are in milliseconds. A rate meets the completion target when at least 99% of its
+scheduled requests return a valid tool call.
 
-| Sweep | Offered RPS | Valid / slots | Dropped | Overhead p50 | p95 | p99 | HTTP p95 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Initial | 25 | 376 / 376 | 0 | 3.27 | 6.64 | 268.63 | 13.59 |
-| Initial | 75 | 1,125 / 1,125 | 0 | 2.67 | 13.09 | 55.82 | 22.37 |
-| Initial | 150 | 2,189 / 2,251 | 62 | 6.88 | 277.49 | 917.50 | 328.45 |
-| Initial | 300 | 4,500 / 4,500 | 0 | 5.61 | 64.84 | 118.72 | 118.05 |
-| Initial | 500 | 286 / 7,501 | 6,415 | 286.99 | 1,051.06 | 1,585.03 | 4,000.33 |
-| Initial | 1,000 | 1,628 / 15,000 | 11,245 | 572.11 | 2,228.75 | 2,971.39 | 3,999.93 |
-| Repeat | 150 | 3,000 / 3,000 | 0 | 1.72 | 3.34 | 4.79 | 9.38 |
-| Repeat | 300 | 6,001 / 6,001 | 0 | 2.04 | 4.11 | 7.74 | 10.57 |
-| Repeat | 400 | 8,001 / 8,001 | 0 | 1.80 | 3.95 | 6.03 | 10.17 |
-| Repeat | 500 | 10,001 / 10,001 | 0 | 1.63 | 7.19 | 16.02 | 14.98 |
-| Capacity | 650 | 13,001 / 13,001 | 0 | 1.51 | 4.70 | 11.30 | 11.77 |
-| Capacity | 800 | 16,001 / 16,001 | 0 | 1.38 | 8.70 | 33.77 | 18.09 |
-| Capacity | 1,000 | 19,202 / 20,001 | 799 | 72.95 | 510.27 | 531.22 | 568.67 |
-| Capacity | 1,400 | 26,043 / 28,001 | 1,958 | 19.12 | 504.14 | 593.14 | 545.04 |
+| Offered requests/s | Valid / scheduled | Dropped | Overhead p50 | Overhead p95 | Overhead p99 | HTTP p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 25 | 250 / 250 | 0 | 2.83 | 4.09 | 8.50 | 10.62 |
+| 150 | 1,501 / 1,501 | 0 | 3.41 | 5.30 | 7.00 | 11.70 |
+| 300 | 3,001 / 3,001 | 0 | 3.64 | 159.46 | 250.97 | 225.34 |
+| 400 | 3,992 / 4,001 | 9 | 1.73 | 201.83 | 299.16 | 313.96 |
+| 500 | 5,000 / 5,000 | 0 | 1.60 | 3.48 | 7.82 | 9.68 |
+| 650 | 6,500 / 6,500 | 0 | 1.77 | 4.78 | 10.41 | 11.65 |
 
-The direct control completed **15,000 / 15,000 at 1,000 RPS** and **28,001 / 28,001 at
-1,400 RPS**, with no drops. Its HTTP p50/p95/p99 at 1,400 RPS were **6.91 / 9.42 / 12.14 ms**.
-This puts the practical throughput limit in the gateway stack under the tested settings.
+| Direct mock offered requests/s | Valid / scheduled | Dropped | HTTP p50 | HTTP p95 | HTTP p99 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 300 | 3,001 / 3,001 | 0 | 6.58 | 7.54 | 9.28 |
+| 500 | 5,001 / 5,001 | 0 | 6.24 | 7.22 | 12.64 |
+| 650 | 6,501 / 6,501 | 0 | 5.79 | 7.07 | 7.48 |
 
-At 800 RPS, median measured Postgres authentication, request translation, and Redis admission
-were **0.159, 0.025, and 0.098 ms**. At 1,000 RPS in the capacity sweep those medians were
-**35.901, 0.019, and 10.110 ms**. Waiting around authentication and Redis mattered much more
-than request translation under load. The measurements include client/pool scheduling and do
-not isolate time inside either database. The first 500 RPS run also recorded **273 failed
-usage writes** and **11 overload drops**. The repeated 500 RPS run recorded all **10,001**
-usage writes with zero write errors or overload drops. The capacity sweep recorded all
-**16,001** writes at 800 RPS. The cause of the between-run variation remains open.
+Median authentication, translation, and Redis admission at 650 requests/s were **0.21, 0.04,
+and 0.13 ms**. The slower tails at 300 and 400 show how much latency varied across holds.
+Auth and quota timings include client and pool scheduling, leaving the cause of those
+slowdowns open. The sweep reached 650 with every rate meeting the 99% completion target.
 
-## Local checks
+## Higher-rate sweep
 
-The baseline ran the original `npm run test:all` with the three Docker datastores and Node
-22.18.0. The second pass ran `./scripts/test.sh` with Node 24.23.0 and Docker Engine 29.5.2
-on the same Apple M5 Max (18 cores, 128 GiB RAM, macOS 27.0.1). Both runs used the local
-Mocha workload. The gateway tests exercised real Postgres 17, Redis 8, and DynamoDB Local
-3.3.0 with loopback HTTP provider fixtures.
+I started a fresh stack with the same application build and Docker VM settings. Each hold
+lasted 10 seconds.
 
-| Mocha results | Before | After |
-| --- | ---: | ---: |
-| Passing | 435 | 457 |
-| Gateway tests passing | 13 | 35 |
-| Pending live-provider cases | 59 | 59 |
+| Offered requests/s | Valid / scheduled | Dropped | Overhead p50 | Overhead p95 | Overhead p99 | HTTP p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 650 | 6,501 / 6,501 | 0 | 1.88 | 30.29 | 144.00 | 53.12 |
+| 800 | 8,001 / 8,001 | 0 | 1.68 | 4.44 | 8.54 | 11.19 |
+| 1,000 | 10,001 / 10,001 | 0 | 1.93 | 6.88 | 12.83 | 14.13 |
+| 1,400 | 14,001 / 14,001 | 0 | 6.71 | 25.51 | 39.29 | 42.57 |
 
-V8/c8 measured **94.85%** line coverage and **88.75%** branch coverage across `src/gateway`
-in the updated suite, including the compiled operator CLI. Coverage here describes the
-gateway source files.
+| Direct mock offered requests/s | Valid / scheduled | Dropped | HTTP p50 | HTTP p95 | HTTP p99 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 800 | 8,001 / 8,001 | 0 | 5.74 | 6.92 | 8.44 |
+| 1,000 | 10,001 / 10,001 | 0 | 5.81 | 6.89 | 7.17 |
+| 1,400 | 14,001 / 14,001 | 0 | 5.87 | 6.66 | 7.34 |
 
-The added cases verified simultaneous key revocation and metering retries, cross-tenant
-usage isolation with real tenant IDs, shared quota debt, provider failure classification,
-stream cancellation and error framing, and pagination through real DynamoDB cursors.
-The regression tests caught explicit null limits reaching the provider and a JSON 502
-carrying the stream media type before the first client byte.
+Median authentication, translation, and Redis admission at 1,400 requests/s were **1.151,
+0.015, and 0.459 ms**. Compared with the 1,000 hold, authentication and Redis admission
+rose more than translation, while the direct mock stayed near its earlier latency. The stage
+timings include queueing and scheduling around the datastore calls.
 
-### First-pass smoke and infrastructure checks
+## Saturation sweep
 
-- Type checking, ESLint with zero errors, production dependency audit, GitHub Actions
-  validation with actionlint, and shell syntax checks passed.
-- The Compose demo returned a translated weather call and a tenant usage rollup. Stopping the
-  primary returned output from the backup, and restarting the primary restored it. Prometheus
-  scraped the gateway, Grafana loaded the dashboard, and Jaeger showed the provider span
-  parented to its chat request. The original proxy image passed its health and auth smoke check.
-- Terraform formatting, validation and tflint passed offline. The rendered AWS Compose,
-  bootstrap shell syntax, and Caddy configuration passed local checks.
+This final sweep used another fresh stack with the same build and runtime configuration.
+
+| Offered requests/s | Valid / scheduled | Dropped | Overhead p50 | Overhead p95 | Overhead p99 | HTTP p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,400 | 13,840 / 14,001 | 161 | 7.88 | 118.37 | 2,230.76 | 150.24 |
+| 1,800 | 18,001 / 18,001 | 0 | 5.75 | 22.39 | 64.80 | 40.16 |
+| 2,400 | 19,239 / 24,001 | 4,762 | 245.88 | 281.95 | 306.56 | 304.74 |
+| 3,200 | 19,898 / 32,001 | 12,103 | 232.18 | 269.54 | 1,145.69 | 291.73 |
+
+| Direct mock offered requests/s | Valid / scheduled | Dropped | HTTP p50 | HTTP p95 | HTTP p99 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,800 | 18,000 / 18,000 | 0 | 5.81 | 6.39 | 9.71 |
+| 2,400 | 24,001 / 24,001 | 0 | 5.61 | 6.27 | 6.78 |
+| 3,200 | 32,001 / 32,001 | 0 | 5.64 | 6.52 | 7.26 |
+
+At 1,400, the earlier sweep met the target and this sweep missed it. Treat 1,800 as the
+highest successful short hold on this workstation. The direct controls sustained all tested
+rates, so the high-rate drop occurred in the gateway stack under these conditions.
+
+### Earlier sweeps and interruptions
+
+- A 15-second run during this pass completed **4,501 / 4,501 at 300 requests/s**.
+  It delivered **4,211 / 7,501 at 500**, with **3,290 drops**. The Docker host connection
+  went away before the direct control. This shows a throughput drop in that run and leaves
+  its cause open.
+- A 20-second run on the 18-vCPU default Colima VM returned **1,561 / 2,001 at 100** with
+  **281 drops**. The direct control later suffered connection failures as the Docker socket
+  became unavailable. Those figures describe a degraded run.
+- The preceding pass completed **16,001 / 16,001 at 800** with overhead of
+  **1.38 / 8.70 / 33.77 ms**. At **1,000** it completed **19,202 / 20,001** with
+  **799 drops**. The direct control completed **28,001 / 28,001 at 1,400**. That
+  20-second sweep put its saturation above 800 and at or below 1,000. Different Docker
+  VM configurations and shared-host conditions make the comparisons approximate.
+
+## Local verification
+
+The default runner builds TypeScript and uses real Postgres and Redis, DynamoDB Local, and
+local HTTP provider fixtures. Final verification used Node 22.18.0 on this host and the same
+test command CI uses with Node 24.
+
+| Mocha results | First pass | Second pass | Third pass |
+| --- | ---: | ---: | ---: |
+| Passing | 435 | 457 | 470 |
+| Gateway tests passing | 13 | 35 | 40 |
+| Pending opt-in live-provider cases | 59 | 59 | 59 |
+
+- The demo and test runner passed from a local clone under `$TMPDIR`. I selected the
+  working `colima-recon-platform` Docker context after the default host socket failed.
+  The clone used no ToolBridge configuration overrides, credentials, or pre-existing npm cache
+  directory. I removed the clone after the checks.
+- Docker Compose returned the translated weather call, the backup response after the primary
+  stopped, and both usage events. Prometheus reported the gateway target up, Grafana served the
+  provisioned dashboard, and Jaeger returned a provider span parented to its chat span. The
+  benchmark gateway exited with code 0 on Docker stop after the load ended.
+- TypeScript, ESLint with zero errors, both npm audits, actionlint, shellcheck, offline
+  Terraform formatting and validation, and tflint passed. The rendered AWS Compose, bootstrap
+  shell syntax, and Caddy configuration passed local checks.
+
+V8/c8 measured **95.46% line coverage** and **89.36% branch coverage** across
+`src/gateway`, including the compiled admin CLI.
 
 ### Reproduce test coverage
 
@@ -107,15 +145,32 @@ NODE_V8_COVERAGE="$v8_dir" ./scripts/test.sh
   --include 'dist/src/gateway/**/*.js' --reporter text-summary --no-check-coverage
 ```
 
-## Reproduce load sweeps
+## Reproduce the load sweeps
+
+Start the named stack from [Operations](OPERATIONS.md#keep-the-demo-stack-running).
+This function runs the direct controls first, followed by the gateway holds, using dynamically
+assigned ports. It saves k6 summaries and before/after Prometheus counters.
 
 ```bash
-docker compose -f deploy/gateway.compose.yml up --build -d --wait
-RESULT_DIR=.cache/benchmark-final ./bench/run.sh
-RESULT_DIR=.cache/benchmark-repeat DURATION=20s RATES="150 300 400 500" DIRECT_RATES="" ./bench/run.sh
-RESULT_DIR=.cache/benchmark-capacity DURATION=20s RATES="650 800 1000 1400" DIRECT_RATES="1400" ./bench/run.sh
+sweep() {
+  local result_dir=$1 gateway_rates=$2
+  shift 2
+  mkdir -p "$result_dir"
+  for rate in "$@"; do
+    TARGET=mock URL="http://$(tb port primary 3400)" RATE="$rate" DURATION=10s \
+      REPORT="$result_dir/mock-$rate.json" k6 run --quiet --log-output=none bench/chat.k6.js
+  done
+  RESULT_DIR="$result_dir" DURATION=10s RATES="$gateway_rates" DIRECT_RATES="" ./bench/run.sh
+}
+
+sweep .cache/benchmark-low-to-mid "25 150 300 400 500 650" 300 500 650
+tb down --volumes --rmi local
+tb up --build -d --wait
+sweep .cache/benchmark-higher "650 800 1000 1400" 800 1000 1400
+tb down --volumes --rmi local
+tb up --build -d --wait
+sweep .cache/benchmark-saturation "1400 1800 2400 3200" 1800 2400 3200
+tb down --volumes --rmi local
 ```
 
-The script writes k6 summaries and before/after Prometheus counter snapshots. Cloud
-performance, real-provider behavior, and longer-duration capacity are **not yet measured**.
-The commands for those checks are in [NEXT_STEPS.md](NEXT_STEPS.md).
+[Further provider, AWS, and sustained-load verification](NEXT_STEPS.md)

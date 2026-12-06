@@ -33,7 +33,9 @@ usage events to DynamoDB. Prometheus, Grafana, and OpenTelemetry show what happe
 
 ## Measured results
 
-[Local k6 measurements and test results](docs/RESULTS.md)
+**1,800 requests/s** and **22.39 ms p95 gateway overhead** in a 10-second local k6 hold
+against a mock provider. All 18,001 scheduled requests returned a valid tool call.
+[Workload, percentiles, and test results](docs/RESULTS.md)
 
 ## How this was built
 
