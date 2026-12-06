@@ -38,7 +38,7 @@ export async function eventually<T>(operation: () => Promise<T>, accepts: (resul
   throw new Error("Condition did not become true");
 }
 
-type Mode = "healthy" | "hang" | "disconnect" | "eof" | "idle" | "empty" | "bad-json" | number;
+type Mode = "healthy" | "hang" | "disconnect" | "eof" | "idle" | "empty" | "bad-json" | "bad-shape" | number;
 function ollamaReply(res: ServerResponse, body: Record<string, unknown>): void {
   const message = { role: "assistant", content: "ollama primary" };
   const terminal = {
@@ -77,6 +77,11 @@ export function mock(name: string, format = "openai") {
         res.setHeader("Content-Type", "application/json");
         res.statusCode = typeof mode === "number" ? mode : 200;
         res.end("private fixture detail");
+        return;
+      }
+      if (mode === "bad-shape") {
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify(format === "ollama" ? { message: true } : { choices: [{}] }));
         return;
       }
       if (format === "ollama") { ollamaReply(res, state.lastBody); return; }

@@ -399,12 +399,14 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       const [entry, ...others] = (await redis.keys("tb:cache:v1:*")).filter((name) => !known.has(name));
       assert.ok(entry);
       assert.deepEqual(others, []);
-      await redis.set(entry, "{invalid", "EX", 30);
       const calls = primary.state.calls;
-      assert.equal(await responseText(await call(b.base, token, body)), "primary");
+      for (const badEntry of ["{invalid", JSON.stringify({ format: "openai", body: { choices: [] } })]) {
+        await redis.set(entry, badEntry, "EX", 30);
+        assert.equal(await responseText(await call(b.base, token, body)), "primary");
+      }
       assert.equal(await responseText(await call(a.base, token, body)), "primary");
-      assert.equal(primary.state.calls - calls, 1);
-      assert.match(await (await fetch(b.base + "/metrics")).text(), /toolbridge_gateway_cache_total\{outcome="error"\} 1/);
+      assert.equal(primary.state.calls - calls, 2);
+      assert.match(await (await fetch(b.base + "/metrics")).text(), /toolbridge_gateway_cache_total\{outcome="error"\} 2/);
     } finally {
       redis.disconnect();
     }
@@ -414,7 +416,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     const isolated = await launch({ ...settings, breakerThreshold: 10 });
     try {
       await eventually(() => fetch(isolated.base + "/readyz"), (r) => r.ok);
-      for (const mode of [408, 429, 503, "bad-json"] as const) {
+      for (const mode of [408, 429, 503, "bad-json", "bad-shape"] as const) {
         primary.state.mode = mode;
         const calls = primary.state.calls;
         const fallbacks = backup.state.calls;

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { GatewayError, type ProviderResult, type ProviderRouter } from "./provider.js";
+import { GatewayError, isChatResponse, type ProviderResult, type ProviderRouter } from "./provider.js";
 import { noUsage, type TokenUsage } from "./providerStream.js";
 
 import type { ManagedChat } from "./chatContext.js";
@@ -107,7 +107,7 @@ async function readCache(redis: Redis, telemetry: Telemetry, key: string): Promi
     const entry = await redis.get(key);
     if (entry) {
       const value = object(JSON.parse(entry));
-      if ((value["format"] === "openai" || value["format"] === "ollama") && value["body"]) {
+      if ((value["format"] === "openai" || value["format"] === "ollama") && isChatResponse(value["body"], value["format"])) {
         telemetry.cache.inc({ outcome: "hit" });
         return { format: value["format"], body: value["body"] };
       }

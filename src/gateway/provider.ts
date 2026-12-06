@@ -30,6 +30,21 @@ export interface ProviderResult {
   format: ProviderFormat;
 }
 
+export function isChatResponse(body: unknown, format: ProviderFormat): boolean {
+  const payload = asObject(body);
+  if (payload["error"]) { return false; }
+  if (format === "ollama") {
+    return typeof asObject(payload["message"])["content"] === "string";
+  }
+  const choices = payload["choices"];
+  return Array.isArray(choices) && choices.length > 0 && choices.every((choice: unknown) => {
+    const message = asObject(asObject(choice)["message"]);
+    return typeof message["content"] === "string" || message["content"] === null
+      || Array.isArray(message["tool_calls"]) || typeof message["refusal"] === "string"
+      || typeof asObject(message["audio"])["id"] === "string";
+  });
+}
+
 class AttemptFailure extends Error {
   constructor(readonly status: number, readonly retryable = false) { super("Upstream request failed"); }
 }
@@ -64,8 +79,7 @@ async function readJson(response: Response, format: ProviderFormat): Promise<unk
   }
   // Avoid a fatal decoder error including any upstream response content.
   const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  const payload = asObject(body);
-  if (payload["error"] || (format === "openai" ? !Array.isArray(payload["choices"]) : !payload["message"])) {
+  if (!isChatResponse(body, format)) {
     throw new AttemptFailure(502);
   }
   return body;
