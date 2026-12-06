@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 
 import { trackedStream, type TokenUsage } from "../../gateway/providerStream.js";
 
 import type { ProviderFormat, ProviderSettings } from "../../gateway/settings.js";
+
+const providerFor = (format: ProviderFormat): ProviderSettings => ({
+  id: "test", url: "http://127.0.0.1", format, timeoutMs: 1000,
+  streamIdleMs: 1000, streamUsage: false, retries: 0,
+});
 
 function observe(format: ProviderFormat, chunks: Uint8Array[]) {
   const controller = new AbortController();
@@ -16,12 +22,8 @@ function observe(format: ProviderFormat, chunks: Uint8Array[]) {
       stream.close();
     },
   });
-  const provider: ProviderSettings = {
-    id: "test", url: "http://127.0.0.1", format, timeoutMs: 1000,
-    streamIdleMs: 1000, streamUsage: false, retries: 0,
-  };
   const consume = async () => {
-    for await (const bytes of trackedStream(source, provider, {
+    for await (const bytes of trackedStream(source, providerFor(format), {
       controller,
       call: {
         signal: new AbortController().signal,
@@ -72,6 +74,51 @@ describe("provider stream observation", () => {
       }
     });
   }
+
+  it("counts bytes even for upstream comments and stops at the total stream cap", async () => {
+    const keepalive = Buffer.from(":" + " ".repeat(512 * 1024 - 3) + "\n\n");
+    const done = Buffer.from("data: [DONE]\n\n");
+    const observed = observe("openai", [...Array<Buffer>(128).fill(keepalive), done]);
+    await assert.rejects(observed.consume(), /Provider stream ended before completion/);
+    assert.deepEqual(observed.output, []);
+    assert.deepEqual(observed.statuses, [502]);
+  });
+
+  it("ends an active stream at the absolute lifetime even while it receives data", async () => {
+    const controller = new AbortController();
+    const statuses: number[] = [];
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const body = new ReadableStream<Uint8Array>({
+        start(source) {
+          controller.signal.addEventListener("abort", () => source.error(new Error("aborted")), { once: true });
+        },
+        pull(source) {
+          mock.timers.tick(900);
+          if (!controller.signal.aborted) {
+            source.enqueue(Buffer.from('data: {"choices":[]}\n\n'));
+          }
+        },
+      }, { highWaterMark: 0 });
+      const chunks = trackedStream(body, providerFor("openai"), {
+        controller,
+        call: {
+          signal: new AbortController().signal,
+          receivedUsage: () => undefined,
+          streamFailed: () => undefined,
+        },
+        finish: (status) => statuses.push(status),
+      });
+      let count = 0;
+      await assert.rejects(async () => {
+        for await (const _ of chunks) { count++; }
+      }, /Provider stream ended before completion/);
+      assert.equal(count, Math.floor(600_000 / 900));
+      assert.deepEqual(statuses, [502]);
+    } finally {
+      mock.timers.reset();
+    }
+  });
 
   it("withholds an unterminated SSE terminal event", async () => {
     const observed = observe("openai", [Buffer.from("data: [DONE]\n")]);

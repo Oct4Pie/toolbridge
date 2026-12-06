@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { DynamoDBClient, QueryCommand } from "@aws-sdk/client-dynamodb";
+import { DescribeTimeToLiveCommand, DynamoDBClient, QueryCommand } from "@aws-sdk/client-dynamodb";
 import { BatchWriteCommand, DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { context, propagation, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
@@ -85,6 +85,21 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     await Promise.allSettled([a?.close(), b?.close(), stop(primary.server), stop(backup.server), stop(ollamaProvider.server)]);
     await identity.close();
     usageStore.close();
+  });
+
+  it("enables expiry on the local usage table after concurrent initialization", async () => {
+    const client = new DynamoDBClient({
+      endpoint: local.dynamoEndpoint,
+      region: "us-east-1",
+      credentials: { accessKeyId: "local", secretAccessKey: "local" },
+    });
+    try {
+      const result = await client.send(new DescribeTimeToLiveCommand({ TableName: table }));
+      assert.equal(result.TimeToLiveDescription?.TimeToLiveStatus, "ENABLED");
+      assert.equal(result.TimeToLiveDescription?.AttributeName, "expiresAt");
+    } finally {
+      client.destroy();
+    }
   });
 
   it("filters model listing and rejects leaked hashes and revoked keys across replicas", async () => {
