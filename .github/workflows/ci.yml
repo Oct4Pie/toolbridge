@@ -16,26 +16,14 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    env:
-      RUN_REAL_BACKEND_TESTS: "false"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
-      - run: npm run type-check
+      - run: ./scripts/test.sh
       - run: npm run lint
-      - name: Start gateway integration dependencies
-        run: docker compose -f deploy/gateway.compose.yml up -d --wait postgres redis dynamodb
-      - run: npm run test:all
-      - name: Show service logs on failure
-        if: failure()
-        run: docker compose -f deploy/gateway.compose.yml logs --tail=100 postgres redis dynamodb
-      - name: Stop test services
-        if: always()
-        run: docker compose -f deploy/gateway.compose.yml down --volumes
       - run: npm audit --omit=dev --audit-level=high
 
   terraform:
