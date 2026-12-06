@@ -22,7 +22,7 @@ services:
       POSTGRES_USER: toolbridge
       POSTGRES_PASSWORD: local-dev
       POSTGRES_DB: toolbridge
-    ports: ["127.0.0.1:${GATEWAY_PG_PORT:-57432}:5432"]
+    ports: ["127.0.0.1::5432"]
     volumes: ["postgres:/var/lib/postgresql/data"]
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U toolbridge -d toolbridge"]
@@ -32,7 +32,7 @@ services:
   redis:
     image: redis:8-alpine
     command: [redis-server, --appendonly, "yes", --maxmemory-policy, noeviction]
-    ports: ["127.0.0.1:${GATEWAY_REDIS_PORT:-56379}:6379"]
+    ports: ["127.0.0.1::6379"]
     volumes: ["redis:/data"]
     healthcheck:
       test: [CMD, redis-cli, ping]
@@ -42,7 +42,7 @@ services:
   dynamodb:
     image: amazon/dynamodb-local:3.3.0
     command: [-jar, DynamoDBLocal.jar, -sharedDb, -inMemory]
-    ports: ["127.0.0.1:${GATEWAY_DDB_PORT:-58000}:8000"]
+    ports: ["127.0.0.1::8000"]
     healthcheck:
       test: [CMD, bash, -c, ": </dev/tcp/127.0.0.1/8000"]
       interval: 2s
@@ -61,7 +61,7 @@ services:
     command: [node, /mock.mjs]
     environment: {MOCK_PROVIDER: primary}
     volumes: ["./gateway/mock-provider.mjs:/mock.mjs:ro"]
-    ports: ["127.0.0.1:53400:3400"]
+    ports: ["127.0.0.1::3400"]
   backup:
     image: node:24-bookworm-slim
     command: [node, /mock.mjs]
@@ -76,7 +76,7 @@ services:
       redis: {condition: service_healthy}
       primary: {condition: service_started}
       backup: {condition: service_started}
-    ports: ["127.0.0.1:53100:3100"]
+    ports: ["127.0.0.1::3100"]
     init: true
     stop_grace_period: 30s
     healthcheck:
@@ -87,7 +87,7 @@ services:
   prometheus:
     image: prom/prometheus:v3.10.0
     volumes: ["./gateway/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["127.0.0.1:59090:9090"]
+    ports: ["127.0.0.1::9090"]
   grafana:
     image: grafana/grafana:12.4.0
     environment:
@@ -98,10 +98,10 @@ services:
     volumes:
       - "./gateway/observability/provisioning:/etc/grafana/provisioning:ro"
       - "./gateway/observability/dashboard.json:/dashboards/toolbridge.json:ro"
-    ports: ["127.0.0.1:53000:3000"]
+    ports: ["127.0.0.1::3000"]
   jaeger:
     image: jaegertracing/jaeger:2.16.0
-    ports: ["127.0.0.1:56686:16686"]
+    ports: ["127.0.0.1::16686"]
 
 volumes:
   postgres:

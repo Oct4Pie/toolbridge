@@ -137,3 +137,17 @@ test-streaming-raw.sh
 *.tfstate
 *.tfstate.*
 *.tfplan
+
+# Local datasets, model downloads and Python tooling
+/data/
+/datasets/
+/models/
+/weights/
+*.gguf
+*.safetensors
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

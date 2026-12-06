@@ -16,3 +16,13 @@ deploy
 *.log
 .vscode
 .idea
+
+docs
+data
+datasets
+models
+weights
+.venv
+venv
+**/*.gguf
+**/*.safetensors
