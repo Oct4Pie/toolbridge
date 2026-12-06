@@ -131,3 +131,9 @@ reports/
 pnpm-lock.yaml
 test-endpoints.sh
 test-streaming-raw.sh
+
+# Terraform local state and provider installation directories
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

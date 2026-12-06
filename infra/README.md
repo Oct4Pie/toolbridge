@@ -1,4 +1,9 @@
-# AWS reference deployment (EKS)
+# Infrastructure
+
+Use the [single-instance EC2 stack](gateway/README.md) for ToolBridge Gateway with Postgres,
+Redis, and DynamoDB. The EKS reference below runs the original proxy.
+
+## Original AWS reference deployment (EKS)
 
 Terraform for running ToolBridge on Amazon EKS. This is a reference setup and is not what
 hosts the public instance (see [`deploy/`](../deploy/README.md)). It costs roughly

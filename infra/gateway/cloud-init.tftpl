@@ -1,0 +1,67 @@
+#cloud-config
+write_files:
+  - path: /opt/toolbridge/compose.yml
+    permissions: '0644'
+    content: |
+      ${compose}
+  - path: /opt/toolbridge/Caddyfile
+    permissions: '0644'
+    content: |
+      ${caddy}
+  - path: /opt/toolbridge/.env
+    permissions: '0600'
+    content: |
+      ${env}
+  - path: /usr/local/sbin/toolbridge-bootstrap
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      umask 077
+      cd /opt/toolbridge
+      set -a
+      source .env
+      set +a
+      aws ssm get-parameter --region "$AWS_REGION" --name "$SSM_PARAMETER" \
+        --with-decryption --query Parameter.Value --output text > secrets.env.new
+      grep -m 1 '^POSTGRES_PASSWORD=.' secrets.env.new > postgres.env.new
+      mv postgres.env.new postgres.env
+      mv secrets.env.new secrets.env
+      if [ -n "$ECR_REGISTRY" ]; then
+        aws ecr get-login-password --region "$ECR_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+      fi
+      docker compose up -d --wait postgres redis
+      docker compose run --rm gateway node dist/src/gateway/admin.js migrate
+      docker compose up -d --wait
+  - path: /etc/systemd/system/toolbridge-bootstrap.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Start ToolBridge Gateway and refresh its runtime configuration
+      After=network-online.target docker.service
+      Wants=network-online.target
+      Requires=docker.service
+      StartLimitIntervalSec=0
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/toolbridge-bootstrap
+      RemainAfterExit=yes
+      Restart=on-failure
+      RestartSec=15
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - [dnf, install, -y, docker, awscli-2]
+  - |
+      set -e
+      install -d /usr/local/lib/docker/cli-plugins
+      version=v2.39.4
+      base="https://github.com/docker/compose/releases/download/$version"
+      cd /usr/local/lib/docker/cli-plugins
+      curl -fsSLo docker-compose-linux-aarch64 "$base/docker-compose-linux-aarch64"
+      echo '49082844b87f03cdcd5f5bbef1ba8c9c897b7a2dfb80cea18d61ec8ca6117e0c  docker-compose-linux-aarch64' | sha256sum -c -
+      install -m 0755 docker-compose-linux-aarch64 docker-compose
+      rm docker-compose-linux-aarch64
+  - [systemctl, enable, --now, docker, amazon-ssm-agent]
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, --now, toolbridge-bootstrap.service]
