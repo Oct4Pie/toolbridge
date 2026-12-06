@@ -680,7 +680,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     }
   });
 
-  for (const mode of ["disconnect", "eof"] as const) {
+  for (const mode of ["disconnect", "eof", "unfinished-terminal"] as const) {
     it(`does not fail over after a stream starts (${mode})`, async () => {
       primary.state.mode = mode;
       const fallbackAttempts = backup.state.calls;

@@ -36,40 +36,49 @@ class StreamFrames {
 
   constructor(private readonly format: ProviderFormat, private readonly acceptUsage: (usage: TokenUsage) => void) {}
 
-  inspect(bytes?: Uint8Array): void {
+  *inspect(bytes?: Uint8Array): Generator<string> {
     this.pending += this.decoder.decode(bytes, { stream: bytes !== undefined });
-    let newline = this.pending.indexOf("\n");
     let offset = 0;
-    while (newline !== -1 && !this.completed) {
-      this.line(this.pending.slice(offset, newline).replace(/\r$/, ""));
+    while (!this.completed) {
+      const newline = this.pending.indexOf("\n", offset);
+      if (newline === -1) { break; }
+      const frame = this.line(this.pending.slice(offset, newline).replace(/\r$/, ""));
       offset = newline + 1;
-      newline = this.pending.indexOf("\n", offset);
+      if (frame) { yield frame; }
     }
     this.pending = this.pending.slice(offset);
+    if (this.completed) { return; }
     if (this.pending.length > 1024 * 1024) { throw new Error("Invalid provider stream"); }
-    if (!bytes && !this.completed) {
-      if (this.pending) { this.line(this.pending); }
-      if (!this.completed && this.format === "openai") { this.line(""); }
+    // NDJSON may end with a complete JSON value and no trailing newline.
+    if (!bytes && this.format === "ollama" && this.pending) {
+      const frame = this.line(this.pending);
+      if (frame) { yield frame; }
     }
   }
 
-  private line(line: string): void {
+  private line(line: string): string | undefined {
+    if (line.length > 1024 * 1024) { throw new Error("Invalid provider stream"); }
     if (this.format === "ollama") {
-      if (line.trim()) { this.payload(line); }
-      return;
+      if (!line.trim()) { return undefined; }
+      this.payload(line);
+      return line + "\n";
     }
     if (line.startsWith("data:")) {
       const data = line.slice(5).replace(/^ /, "");
-      this.eventSize += data.length;
+      this.eventSize += data.length + 1;
       if (this.eventSize > 1024 * 1024) { throw new Error("Invalid provider stream"); }
       this.event.push(data);
     } else if (!line && this.event.length) {
-      const data = this.event.join("\n");
+      const data = this.event.join("\n").trim();
+      const multiline = this.event.length > 1;
       this.event = [];
       this.eventSize = 0;
-      if (data.trim() === "[DONE]") { this.complete(); }
+      if (data === "[DONE]") { this.complete(); }
       else { this.payload(data); }
+      // The shared translators consume one JSON value per data line.
+      return `data: ${multiline && !this.completed ? JSON.stringify(JSON.parse(data)) : data}\n\n`;
     }
+    return undefined;
   }
 
   private payload(data: string): void {
@@ -118,21 +127,19 @@ export async function* trackedStream(
 ): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
   const frames = new StreamFrames(provider.format, call.receivedUsage);
+  const encoder = new TextEncoder();
   const maxLifetime = setTimeout(() => controller.abort(), 600_000);
   let totalBytes = 0;
   try {
     while (!frames.completed) {
       const next = await readChunk(reader, controller, provider.streamIdleMs);
-      if (next.done) {
-        frames.inspect();
-        break;
-      }
-      totalBytes += next.value.byteLength;
+      totalBytes += next.value?.byteLength ?? 0;
       if (totalBytes > 64 * 1024 * 1024) { throw new Error("Invalid provider stream"); }
-      frames.inspect(next.value);
-      if (frames.completed) { finish(200); }
-      // Readable.from() with objectMode disabled preserves chunk boundaries for the existing translator.
-      yield next.value;
+      for (const frame of frames.inspect(next.value)) {
+        if (frames.completed) { finish(200); }
+        yield encoder.encode(frame);
+      }
+      if (next.done) { break; }
     }
     if (!frames.completed) { throw new Error("Incomplete provider stream"); }
     finish(200);
