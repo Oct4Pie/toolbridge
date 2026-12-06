@@ -2,6 +2,131 @@
 
 A versatile proxy server that enables tool/function calling capabilities across LLM providers and bridges the gap between different LLM API formats.
 
+## ToolBridge Gateway
+
+The opt-in gateway gives a team separate API keys and model access, shared Redis quotas, usage
+history, ordered provider failover, an optional response cache, and request telemetry. It runs
+OpenAI and Ollama chat through ToolBridge's existing tool-call translation.
+
+### Run the demo
+
+With Docker running, start the gateway, both mock providers, the databases, and the telemetry
+stack with one command. The demo uses loopback ports and local credentials.
+
+```bash
+docker compose -f deploy/gateway.compose.yml up --build -d --wait
+```
+
+Create a tenant and capture its new key in your shell. The admin CLI prints a plaintext key once
+when it issues the key. Postgres stores its hash.
+
+```bash
+tb_admin() {
+  docker compose -f deploy/gateway.compose.yml exec -T gateway node dist/src/gateway/admin.js "$@"
+}
+TENANT=$(tb_admin create-tenant "demo-$(date +%s)" | node -pe 'JSON.parse(fs.readFileSync(0)).id')
+ISSUED=$(tb_admin issue-key "$TENANT" demo 120 100000)
+KEY=$(node -pe 'JSON.parse(fs.readFileSync(0)).secret' <<< "$ISSUED")
+KEY_ID=$(node -pe 'JSON.parse(fs.readFileSync(0)).id' <<< "$ISSUED")
+```
+
+Ask the mock for a tool call. Expect a structured `weather` call with `city: Paris` in
+`choices[0].message.tool_calls`. The provider emits XML for the gateway to translate.
+
+```bash
+curl -fsS http://127.0.0.1:53100/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"demo","messages":[{"role":"user","content":"What is the weather in Paris?"}],"tools":[{"type":"function","function":{"name":"weather","description":"Look up weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}]}'
+
+curl -fsS http://127.0.0.1:53100/v1/usage -H "Authorization: Bearer $KEY"
+```
+
+Usage lands just after the response. Use `?from=YYYY-MM-DD&to=YYYY-MM-DD` for up to 31 inclusive
+UTC days. Each key can read its tenant's rollups. The demo's usage history lasts until DynamoDB
+Local restarts.
+
+Stop the primary mock and call chat again to see the backup. Restart the primary and wait
+two seconds for the breaker probe. Use a plain message like `hello` to see the provider name
+in the generated text.
+
+```bash
+docker compose -f deploy/gateway.compose.yml stop primary
+curl -fsS http://127.0.0.1:53100/v1/chat/completions \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"demo","messages":[{"role":"user","content":"hello"}]}'
+docker compose -f deploy/gateway.compose.yml start primary
+```
+
+Open [Grafana](http://127.0.0.1:53000/d/toolbridge-gateway/toolbridge-gateway),
+[Jaeger](http://127.0.0.1:56686), or [Prometheus](http://127.0.0.1:59090).
+Revoke the demo key and stop the stack when you're done.
+
+```bash
+tb_admin revoke-key "$KEY_ID"
+unset KEY ISSUED
+docker compose -f deploy/gateway.compose.yml down
+```
+
+### Configure and verify
+
+Gateway mode is selected by `TOOLBRIDGE_GATEWAY=true`. It serves `POST /v1/chat/completions`,
+`POST /api/chat`, `GET /v1/models`, and `GET /v1/usage`. Both `Authorization: Bearer` and
+`x-api-key` are accepted. Run without that setting for the original single-user proxy and
+its existing routes.
+
+Set `GATEWAY_DATABASE_URL`, `GATEWAY_REDIS_URL`, and `GATEWAY_ROUTES_JSON`. Use
+`GATEWAY_DYNAMODB_ENDPOINT` for the local emulator. For AWS, configure `AWS_REGION` and
+`GATEWAY_USAGE_TABLE` and give the runtime IAM access to the table. Point provider credentials at
+environment variable names with `apiKeyEnv`. The JSON URL is the full chat endpoint.
+
+```json
+{
+  "providers": {
+    "first": {
+      "url": "https://first.example/v1/chat/completions",
+      "apiKeyEnv": "FIRST_LLM_KEY",
+      "timeoutMs": 4000,
+      "streamUsage": true
+    },
+    "second": {
+      "url": "http://ollama:11434/api/chat",
+      "format": "ollama",
+      "streamIdleMs": 15000
+    }
+  },
+  "models": {
+    "team-model": [
+      {"provider": "first", "model": "provider-model-id"},
+      {"provider": "second", "model": "local-model-id"}
+    ]
+  }
+}
+```
+
+A provider ID on its own uses the public model alias as its upstream model ID. Optional settings
+are documented in [DESIGN.md](docs/DESIGN.md). Enable caching by setting a positive
+`GATEWAY_CACHE_TTL_SECONDS`. Use `node dist/src/gateway/admin.js migrate` to initialize Postgres.
+When a local DynamoDB endpoint is set, the same command creates the usage table and enables TTL.
+
+```bash
+npm ci
+docker compose -f deploy/gateway.compose.yml up -d --wait postgres redis dynamodb
+npm run type-check
+npm run lint
+npm run test:all
+```
+
+The gateway upgrade was built with AI coding agents. We verified it with the existing Mocha suites,
+HTTP integration tests against Docker Postgres, Redis and DynamoDB Local, fault-injection mock
+providers, an end-to-end Docker demo, k6 load tests, and offline Terraform checks.
+
+- [Design and operating behavior](docs/DESIGN.md)
+- [Owner's code review guide and interview questions](docs/REVIEW_GUIDE.md)
+- [Local benchmark and verification results](docs/RESULTS.md)
+- [Follow-up verification and deployment commands](docs/NEXT_STEPS.md)
+
+## Original ToolBridge proxy
+
 ## Table of Contents
 
 - [Introduction](#introduction)
