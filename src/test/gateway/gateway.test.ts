@@ -1,136 +1,25 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { execFile } from "node:child_process";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
+import { DynamoDBClient, QueryCommand } from "@aws-sdk/client-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { context, propagation, trace } from "@opentelemetry/api";
+import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import pg from "pg";
 import { Redis } from "ioredis";
 
-import { createGateway } from "../../gateway/app.js";
 import { CircuitBreaker } from "../../gateway/breaker.js";
 import { IdentityStore } from "../../gateway/identity.js";
 import { Quota } from "../../gateway/quota.js";
 import { loadGatewaySettings, type GatewaySettings } from "../../gateway/settings.js";
 import { usageDays, UsageStore } from "../../gateway/usage.js";
 
-import type { AddressInfo } from "node:net";
-
-const local = {
-  databaseUrl: process.env["GATEWAY_TEST_DATABASE_URL"] ?? "postgres://toolbridge:local-dev@127.0.0.1:57432/toolbridge",
-  redisUrl: process.env["GATEWAY_TEST_REDIS_URL"] ?? "redis://127.0.0.1:56379",
-  dynamoEndpoint: process.env["GATEWAY_TEST_DDB_ENDPOINT"] ?? "http://127.0.0.1:58000",
-};
-const original = { model: "demo", messages: [{ role: "user", content: "hello" }] };
-
-async function listen(server: Server, port = 0): Promise<string> {
-  server.listen(port, "127.0.0.1");
-  await once(server, "listening");
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
-
-async function stop(server: Server): Promise<void> {
-  if (!server.listening) return;
-  const closed = once(server, "close");
-  server.close();
-  server.closeAllConnections();
-  await closed;
-}
-
-async function eventually<T>(operation: () => Promise<T>, accepts: (result: T) => boolean): Promise<T> {
-  for (let i = 0; i < 80; i++) {
-    const value = await operation();
-    if (accepts(value)) return value;
-    await delay(30);
-  }
-  throw new Error("Condition did not become true");
-}
-
-type Mode = "healthy" | "hang" | "disconnect" | "eof" | "empty";
-function ollamaReply(res: import("node:http").ServerResponse, body: Record<string, unknown>): void {
-  const message = { role: "assistant", content: "ollama primary" };
-  const terminal = {
-    model: body["model"], created_at: "2026-01-01T00:00:00Z", done: true, done_reason: "stop",
-    message, prompt_eval_count: 17, eval_count: 5,
-  };
-  if (body["stream"] !== true) {
-    res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify(terminal));
-    return;
-  }
-  res.setHeader("Content-Type", "application/x-ndjson");
-  res.write(JSON.stringify({ ...terminal, done: false, prompt_eval_count: undefined, eval_count: undefined }) + "\n");
-  res.end(JSON.stringify({ ...terminal, message: { ...message, content: "" } }) + "\n");
-}
-
-function mock(name: string, format = "openai") {
-  const state = { calls: 0, mode: "healthy" as Mode, lastBody: {} as Record<string, unknown>, auth: undefined as string | undefined };
-  const server = createServer((req, res) => {
-    let data = "";
-    req.setEncoding("utf8").on("data", (chunk) => { data += chunk; });
-    req.on("end", () => {
-      state.calls++;
-      state.auth = req.headers.authorization;
-      state.lastBody = JSON.parse(data);
-      if (state.mode === "hang") return;
-      if (format === "ollama") { ollamaReply(res, state.lastBody); return; }
-      const usage = { prompt_tokens: 17, completion_tokens: 5, total_tokens: 22 };
-      const id = "chatcmpl-test";
-      const model = state.lastBody["model"];
-      const content = state.lastBody["tools"] || data.includes("weather")
-        ? '<toolbridge_calls><weather><city>Paris</city></weather></toolbridge_calls>'
-        : name;
-      res.setHeader("Content-Type", "application/json");
-      if (state.lastBody["stream"] !== true) {
-        res.end(JSON.stringify({
-          id, model, object: "chat.completion", created: 1, usage,
-          choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
-        }));
-        return;
-      }
-      res.setHeader("Content-Type", "text/event-stream");
-      const frame = (choices: unknown[], reported?: typeof usage) => `data: ${JSON.stringify({
-        id, model, object: "chat.completion.chunk", created: 1, choices, usage: reported,
-      })}\n\n`;
-      if (state.mode === "empty") { res.end(); return; }
-      res.write(frame([{ index: 0, delta: { role: "assistant", content }, finish_reason: null }]));
-      const mode = state.mode;
-      setTimeout(() => {
-        if (mode === "disconnect") { res.destroy(); return; }
-        if (mode === "eof") { res.end(); return; }
-        res.end(frame([{ index: 0, delta: {}, finish_reason: "stop" }]) + frame([], usage) + "data: [DONE]\n\n");
-      }, 40);
-    });
-  });
-  return { server, state };
-}
-
-async function launch(settings: GatewaySettings) {
-  const gateway = createGateway(settings);
-  const server = createServer(gateway.app);
-  const base = await listen(server);
-  return {
-    base,
-    async close() {
-      await stop(server);
-      await gateway.close();
-    },
-  };
-}
-
-function call(base: string, key: string, body: object = original, path = "/v1/chat/completions"): Promise<Response> {
-  return fetch(base + path, {
-    method: "POST",
-    headers: { "content-type": "application/json", "authorization": `Bearer ${key}` },
-    body: JSON.stringify(body),
-  });
-}
-
-async function responseText(response: Response): Promise<string> {
-  assert.equal(response.status, 200, await response.clone().text());
-  const body = await response.json();
-  return body.choices[0].message.content;
-}
+import { call, eventually, launch, listen, local, mock, original, responseText, stop } from "./fixtures.js";
 
 describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
   this.timeout(15000);
@@ -149,8 +38,16 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
   let primaryPort: number;
 
   before(async () => {
-    await identity.migrate();
-    await usageStore.initializeLocal();
+    // Exercise first boot against a fresh database/table with independent clients.
+    const secondIdentity = new IdentityStore(local.databaseUrl);
+    const secondUsage = new UsageStore(table, 30, local.dynamoEndpoint, "us-east-1");
+    try {
+      await Promise.all([identity.migrate(), secondIdentity.migrate(),
+        usageStore.initializeLocal(), secondUsage.initializeLocal()]);
+    } finally {
+      await secondIdentity.close();
+      secondUsage.close();
+    }
     const primaryUrl = await listen(primary.server);
     primaryPort = Number(new URL(primaryUrl).port);
     const backupUrl = await listen(backup.server);
@@ -206,11 +103,37 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       assert.equal(await responseText(await call(a.base, disposable.secret)), "primary");
       assert.equal(primary.state.auth, "Bearer provider-local-test-key");
       assert.equal(primary.state.lastBody["model"], "physical");
-      assert.equal(await identity.revokeKey(disposable.id), true);
+      const revocations = await Promise.all(Array.from({ length: 8 }, () => identity.revokeKey(disposable.id)));
+      assert.equal(revocations.filter(Boolean).length, 1);
       assert.equal((await call(b.base, disposable.secret)).status, 401);
     } finally {
       await db.end();
     }
+  });
+
+  it("authenticates keys issued by the operator CLI and observes revocation across replicas", async () => {
+    const executable = fileURLToPath(new URL("../../gateway/admin.js", import.meta.url));
+    const exec = promisify(execFile);
+    const admin = async (...args: string[]) => (await exec("/usr/bin/env", [
+      "-i",
+      "DOTENV_CONFIG_PATH=/dev/null",
+      `NODE_V8_COVERAGE=${process.env["NODE_V8_COVERAGE"] ?? ""}`,
+      `GATEWAY_DATABASE_URL=${local.databaseUrl}`,
+      `GATEWAY_DYNAMODB_ENDPOINT=${local.dynamoEndpoint}`,
+      `GATEWAY_USAGE_TABLE=${table}`,
+      process.execPath, executable, ...args,
+    ], { timeout: 5000 })).stdout;
+
+    await admin("migrate");
+    const created = JSON.parse(await admin("create-tenant", `operator-${randomUUID()}`));
+    const issued = JSON.parse(await admin("issue-key", created.id, "demo,unrouted", "10", "800"));
+    assert.match(issued.secret, /^tbk_[\w-]{43}$/);
+    const models = await fetch(a.base + "/v1/models", { headers: { "x-api-key": issued.secret } });
+    assert.equal(models.status, 200);
+    assert.deepEqual((await models.json()).data.map((model: { id: string }) => model.id), ["demo"]);
+    await admin("revoke-key", issued.id);
+    assert.equal((await call(b.base, issued.secret)).status, 401);
+    await assert.rejects(admin("revoke-key", issued.id), { code: 1 });
   });
 
   it("rejects explicit null completion limits and choice counts before admission", async () => {
@@ -291,16 +214,16 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(await responseText(await call(a.base, firstKey, { ...body, temperature: 0.1 })), "primary");
     assert.equal(primary.state.calls - calls, 3);
 
-    const fetchUsage = async (secret: string) => {
-      const response = await fetch(a.base + "/v1/usage?tenant_id=ignored", { headers: { "x-api-key": secret } });
+    const fetchUsage = async (secret: string, foreignTenant: string) => {
+      const response = await fetch(a.base + "/v1/usage?tenant_id=" + foreignTenant, { headers: { "x-api-key": secret } });
       assert.equal(response.status, 200);
       return response.json();
     };
-    const rollup = await eventually(() => fetchUsage(firstKey), (data) => data.data[0].requests === 3);
+    const rollup = await eventually(() => fetchUsage(firstKey, other), (data) => data.data[0].requests === 3);
     assert.equal(rollup.tenant_id, tenantId);
     assert.equal(rollup.data[0].prompt_tokens, 34);
     assert.equal(rollup.data[0].completion_tokens, 10);
-    const foreign = await eventually(() => fetchUsage(otherKey), (data) => data.data[0].requests === 1);
+    const foreign = await eventually(() => fetchUsage(otherKey, tenantId), (data) => data.data[0].requests === 1);
     assert.equal(foreign.tenant_id, other);
     assert.equal(foreign.data[0].completion_tokens, 5);
     const metrics = await (await fetch(b.base + "/metrics")).text();
@@ -380,12 +303,177 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     };
     const expired = new Date(Date.now() - 31 * 86400000).toISOString();
     await usageStore.record({ ...event, startedAt: expired });
-    await usageStore.record(event);
-    await usageStore.record(event);
+    await Promise.all(Array.from({ length: 12 }, () => usageStore.record(event)));
     const rows = await usageStore.daily(tenantId, [expired.slice(0, 10), event.startedAt.slice(0, 10)]);
     assert.equal(rows[0]?.requests, 0);
     assert.equal(rows[1]?.requests, 1);
     assert.equal(rows[1]?.prompt_tokens, 7);
+  });
+
+  it("rejects malformed, oversized and out-of-policy requests without spending quota", async () => {
+    const single = (await identity.issueKey(tenant, ["demo", "unrouted"], 1, 100_000)).secret;
+    const calls = primary.state.calls;
+    const raw = (body: string) => fetch(a.base + "/v1/chat/completions", {
+      method: "POST", headers: { "content-type": "application/json", "x-api-key": single }, body,
+    });
+    const malformed = await raw('{"model":"demo","messages":[');
+    assert.equal(malformed.status, 400);
+    assert.deepEqual((await malformed.json()).error, { message: "Invalid request body", type: "invalid_request_error" });
+    assert.equal((await raw(JSON.stringify({ ...original, extra: "a".repeat(2 * 1024 * 1024) }))).status, 413);
+    for (const payload of [
+      { ...original, stream: "false" },
+      { ...original, messages: [] },
+      { ...original, max_tokens: 0 },
+      { ...original, max_tokens: 1.5 },
+      { ...original, max_tokens: "16" },
+      { ...original, max_tokens: settings.maxCompletionTokens + 1 },
+      { ...original, max_tokens: 1, max_completion_tokens: 1 },
+      { ...original, n: 9 },
+    ]) {
+      assert.equal((await call(a.base, single, payload)).status, 400, JSON.stringify(payload));
+    }
+    assert.equal((await call(a.base, single, { ...original, model: "hidden" })).status, 403);
+    assert.equal((await call(a.base, single, { ...original, model: "unrouted" })).status, 404);
+    assert.equal((await call(a.base, single, original, "/v1/embeddings")).status, 404);
+    assert.equal(primary.state.calls, calls);
+    assert.equal(await responseText(await call(b.base, single, {
+      ...original, max_completion_tokens: settings.maxCompletionTokens, n: 8,
+    })), "primary");
+    assert.equal(primary.state.lastBody["max_completion_tokens"], settings.maxCompletionTokens);
+    assert.equal(primary.state.lastBody["max_tokens"], undefined);
+    assert.equal(primary.state.lastBody["n"], 8);
+  });
+
+  it("charges catalog, usage and cache hits against the same key across replicas", async () => {
+    const tenantId = await identity.createTenant(randomUUID());
+    const single = (await identity.issueKey(tenantId, ["demo"], 3, 100_000)).secret;
+    const sibling = (await identity.issueKey(tenantId, ["demo"], 1, 100_000)).secret;
+    const get = (base: string, path: string) => fetch(base + path, { headers: { "x-api-key": single } });
+    assert.equal((await fetch(a.base + "/v1/usage?tenant_id=" + tenantId)).status, 401);
+    assert.equal((await get(a.base, "/v1/usage?from=2026-01-01&from=2026-01-01")).status, 400);
+    const body = { ...original, temperature: 0, max_tokens: 1 };
+    assert.equal(await responseText(await call(a.base, sibling, body)), "primary");
+    const calls = primary.state.calls;
+    assert.equal((await get(a.base, "/v1/models")).status, 200);
+    assert.equal((await get(b.base, "/v1/usage")).status, 200);
+    assert.equal(await responseText(await call(a.base, single, body)), "primary");
+    assert.equal((await call(b.base, single, body)).status, 429);
+    assert.equal(primary.state.calls, calls);
+  });
+
+  it("applies provider-reported overage to the next admission on another replica", async () => {
+    const tenantId = await identity.createTenant(randomUUID());
+    const { id, secret } = await identity.issueKey(tenantId, ["demo"], 100, 400);
+    const redis = new Redis(local.redisUrl);
+    try {
+      primary.state.promptTokens = 1000;
+      const body = { ...original, messages: [{ role: "user", content: "雪🌊" }], max_tokens: 1 };
+      const admitted = await call(a.base, secret, body);
+      assert.match(admitted.headers.get("server-timing") ?? "",
+        /^auth;dur=[\d.]+, translate;dur=[\d.]+, quota;dur=[\d.]+, upstream;dur=[\d.]+$/);
+      assert.equal(await responseText(admitted), "primary");
+      await eventually(async () => Number(await redis.hget(`tb:quota:${id}`, "t")), (tokens) => tokens < -590);
+      const calls = primary.state.calls;
+      const rejected = await call(b.base, secret, body);
+      assert.equal(rejected.status, 429);
+      assert.ok(Number(rejected.headers.get("retry-after")) > 60);
+      assert.equal(primary.state.calls, calls);
+      const impossible = await call(b.base, secret, { ...body, max_tokens: 401 });
+      assert.equal(impossible.status, 429);
+      assert.equal(impossible.headers.get("retry-after"), "60");
+      assert.match(await impossible.text(), /exceeds the key token capacity/);
+    } finally {
+      primary.state.promptTokens = 17;
+      redis.disconnect();
+    }
+  });
+
+  it("recovers from a corrupt cached response through the provider between replicas", async () => {
+    const tenantId = await identity.createTenant(randomUUID());
+    const token = (await identity.issueKey(tenantId, ["demo"], 100, 100_000)).secret;
+    const redis = new Redis(local.redisUrl);
+    const body = { ...original, temperature: 0, max_tokens: 1, messages: [{ role: "user", content: randomUUID() }] };
+    try {
+      const known = new Set(await redis.keys("tb:cache:v1:*"));
+      assert.equal(await responseText(await call(a.base, token, body)), "primary");
+      const [entry, ...others] = (await redis.keys("tb:cache:v1:*")).filter((name) => !known.has(name));
+      assert.ok(entry);
+      assert.deepEqual(others, []);
+      await redis.set(entry, "{invalid", "EX", 30);
+      const calls = primary.state.calls;
+      assert.equal(await responseText(await call(b.base, token, body)), "primary");
+      assert.equal(await responseText(await call(a.base, token, body)), "primary");
+      assert.equal(primary.state.calls - calls, 1);
+      assert.match(await (await fetch(b.base + "/metrics")).text(), /toolbridge_gateway_cache_total\{outcome="error"\} 1/);
+    } finally {
+      redis.disconnect();
+    }
+  });
+
+  it("fails over once on transient provider responses and stops on a permanent rejection", async () => {
+    const isolated = await launch({ ...settings, breakerThreshold: 10 });
+    try {
+      await eventually(() => fetch(isolated.base + "/readyz"), (r) => r.ok);
+      for (const mode of [408, 429, 503, "bad-json"] as const) {
+        primary.state.mode = mode;
+        const calls = primary.state.calls;
+        const fallbacks = backup.state.calls;
+        assert.equal(await responseText(await call(isolated.base, key)), "backup", String(mode));
+        assert.equal(primary.state.calls - calls, 1, String(mode));
+        assert.equal(backup.state.calls - fallbacks, 1, String(mode));
+      }
+      primary.state.mode = 422;
+      const fallbacks = backup.state.calls;
+      const rejected = await call(isolated.base, key);
+      assert.equal(rejected.status, 422);
+      assert.equal((await rejected.json()).error.message, "Provider rejected the request");
+      assert.equal(backup.state.calls, fallbacks);
+    } finally {
+      primary.state.mode = "healthy";
+      await isolated.close();
+    }
+  });
+
+  it("links failover attempts to the incoming trace and strips client credentials", async () => {
+    const exporter = new InMemorySpanExporter();
+    const tracer = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+    tracer.register();
+    const isolated = await launch(settings);
+    const traceId = "1234567890abcdef1234567890abcdef";
+    const parent = "1234567890abcdef";
+    try {
+      await eventually(() => fetch(isolated.base + "/readyz"), (r) => r.ok);
+      primary.state.mode = 503;
+      const response = await fetch(isolated.base + "/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, traceparent: `00-${traceId}-${parent}-01` },
+        body: JSON.stringify(original),
+      });
+      assert.equal(await responseText(response), "backup");
+      const spans = await eventually(async () => exporter.getFinishedSpans(), (finished) => finished.length === 3);
+      const request = spans.find((span) => span.name === "chat");
+      assert.ok(request);
+      assert.equal(request.spanContext().traceId, traceId);
+      assert.equal(request.parentSpanContext?.spanId, parent);
+      assert.equal(request.attributes["toolbridge.request_id"], response.headers.get("x-request-id"));
+      for (const [id, upstream, status] of [["primary", primary, 503], ["backup", backup, 200]] as const) {
+        const attempt = spans.find((span) => span.attributes["toolbridge.provider"] === id);
+        assert.ok(attempt);
+        assert.equal(attempt.parentSpanContext?.spanId, request.spanContext().spanId);
+        assert.equal(attempt.attributes["http.response.status_code"], status);
+        assert.equal(upstream.state.traceparent, `00-${traceId}-${attempt.spanContext().spanId}-01`);
+        assert.equal(upstream.state.clientKey, undefined);
+      }
+      assert.equal(primary.state.auth, "Bearer provider-local-test-key");
+      assert.equal(backup.state.auth, undefined);
+    } finally {
+      primary.state.mode = "healthy";
+      await isolated.close();
+      await tracer.shutdown();
+      trace.disable();
+      context.disable();
+      propagation.disable();
+    }
   });
 
   it("returns JSON 502 for a committed but empty Ollama-client stream without replaying the request", async () => {
@@ -402,6 +490,191 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     } finally {
       primary.state.mode = "healthy";
       await isolated.close();
+    }
+  });
+
+  it("cancels upstream I/O and records exactly one 499 when the client disconnects", async () => {
+    const tenantId = await identity.createTenant(randomUUID());
+    const token = (await identity.issueKey(tenantId, ["demo"], 100, 100_000)).secret;
+    const controller = new AbortController();
+    primary.state.mode = "idle";
+    const closes = primary.state.closedStreams;
+    const fallbacks = backup.state.calls;
+    try {
+      const response = await fetch(a.base + "/v1/chat/completions", {
+        method: "POST", signal: controller.signal,
+        headers: { "content-type": "application/json", "x-api-key": token },
+        body: JSON.stringify({ ...original, stream: true }),
+      });
+      assert.ok(response.body);
+      const reader = response.body.getReader();
+      const { value } = await reader.read();
+      assert.match(Buffer.from(value ?? []).toString(), /primary/);
+      controller.abort();
+      await assert.rejects(reader.read(), { name: "AbortError" });
+      await eventually(async () => primary.state.closedStreams, (count) => count === closes + 1);
+      assert.equal(backup.state.calls, fallbacks);
+      const metrics = await (await fetch(a.base + "/metrics")).text();
+      assert.match(metrics, /toolbridge_gateway_requests_total\{operation="chat",status="499"\} 1/);
+      assert.match(metrics, /toolbridge_gateway_breaker_state\{provider="primary"\} 0/);
+      const rows = await eventually(() => usageStore.daily(tenantId, usageDays(undefined, undefined)),
+        (values) => values[0]?.requests === 1);
+      assert.deepEqual(rows[0], {
+        day: rows[0]?.day, requests: 1, errors: 1, prompt_tokens: 0, completion_tokens: 0, unknown_usage: 1,
+      });
+    } finally {
+      controller.abort();
+      primary.state.mode = "healthy";
+    }
+  });
+
+  it("follows DynamoDB cursors through expired rows and sums later pages", async () => {
+    const tenantId = await identity.createTenant(randomUUID());
+    const token = (await identity.issueKey(tenantId, ["demo"], 100, 100_000)).secret;
+    const [day] = usageDays(undefined, undefined);
+    const client = new DynamoDBClient({
+      endpoint: local.dynamoEndpoint, region: "us-east-1",
+      credentials: { accessKeyId: "local", secretAccessKey: "local" },
+    });
+    const pages: number[] = [];
+    async function queryPage(req: IncomingMessage, res: ServerResponse): Promise<void> {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const input = JSON.parse(Buffer.concat(chunks).toString());
+      // Ask the emulator to cut small pages so the fixture uses normal event sizes.
+      const result = await client.send(new QueryCommand({ ...input, Limit: 1 }));
+      pages.push(result.Count ?? 0);
+      res.writeHead(200, { "content-type": "application/x-amz-json-1.0" });
+      res.end(JSON.stringify(result));
+    }
+    const pager = createServer((req, res) => {
+      void queryPage(req, res).catch(() => { res.writeHead(502).end(); });
+    });
+    const isolated = await launch({ ...settings, dynamoEndpoint: await listen(pager) });
+    try {
+      const headers = { "x-api-key": token };
+      await eventually(() => fetch(isolated.base + "/v1/models", { headers }), (r) => r.ok);
+      const documents = DynamoDBDocumentClient.from(client);
+      const pk = `${tenantId}#${day}`;
+      const now = Math.floor(Date.now() / 1000);
+      const items = [
+        { pk, sk: "0-expired", expiresAt: now - 60, status: 200, promptTokens: 100, completionTokens: 100 },
+        { pk, sk: "1-live", expiresAt: now + 3600, status: 200, promptTokens: 11, completionTokens: 4 },
+        { pk, sk: "2-live", expiresAt: now + 3600, status: 502, promptTokens: 2, completionTokens: null },
+      ];
+      const written = await documents.send(new BatchWriteCommand({
+        RequestItems: { [table]: items.map((Item) => ({ PutRequest: { Item } })) },
+      }));
+      assert.deepEqual(written.UnprocessedItems ?? {}, {});
+      const response = await fetch(isolated.base + `/v1/usage?from=${day}&to=${day}`, { headers });
+      assert.equal(response.status, 200);
+      assert.deepEqual(pages.slice(0, 3), [0, 1, 1], "the emulator must return an empty page before the live rows");
+      assert.deepEqual(await response.json(), {
+        tenant_id: tenantId,
+        data: [{ day, requests: 2, errors: 1, prompt_tokens: 13, completion_tokens: 4, unknown_usage: 1 }],
+      });
+    } finally {
+      client.destroy();
+      await isolated.close();
+      await stop(pager);
+    }
+  });
+
+  it("reports unhealthy readiness for unavailable identity and usage stores", async () => {
+    const missingDb = new URL(local.databaseUrl);
+    missingDb.pathname = "/missing-" + randomUUID();
+    const missingIdentity = await launch({ ...settings, databaseUrl: missingDb.toString() });
+    const missingUsage = await launch({ ...settings, usageTable: "missing-" + randomUUID() });
+    try {
+      for (const gateway of [missingIdentity, missingUsage]) {
+        assert.equal((await fetch(gateway.base + "/healthz")).status, 200);
+        assert.equal((await fetch(gateway.base + "/readyz")).status, 503);
+      }
+      const calls = primary.state.calls;
+      const blocked = await call(missingIdentity.base, key);
+      assert.equal(blocked.status, 503);
+      assert.equal((await blocked.json()).error.message, "Authentication store unavailable");
+      assert.equal(primary.state.calls, calls);
+      const unavailable = await fetch(missingUsage.base + "/v1/usage", { headers: { "x-api-key": key } });
+      assert.equal(unavailable.status, 503);
+      assert.equal((await unavailable.json()).error.message, "Usage store unavailable");
+      assert.equal(await responseText(await call(missingUsage.base, key)), "primary");
+    } finally {
+      await Promise.all([missingIdentity.close(), missingUsage.close()]);
+    }
+  });
+
+  it("retries a refused connection within its budget and calls the backup once", async () => {
+    const refused = createServer();
+    const url = await listen(refused);
+    await stop(refused);
+    const provider = settings.providers.get("primary");
+    assert.ok(provider);
+    const providers = new Map(settings.providers).set("primary", { ...provider, url, retries: 1, timeoutMs: 1000 });
+    const isolated = await launch({ ...settings, providers });
+    try {
+      await eventually(() => fetch(isolated.base + "/readyz"), (r) => r.ok);
+      const calls = backup.state.calls;
+      assert.equal(await responseText(await call(isolated.base, key)), "backup");
+      assert.equal(backup.state.calls - calls, 1);
+      const metrics = await (await fetch(isolated.base + "/metrics")).text();
+      assert.match(metrics, /toolbridge_gateway_provider_attempts_total\{provider="primary",outcome="502"\} 2/);
+    } finally {
+      await isolated.close();
+    }
+  });
+
+  it("ends an idle Ollama-client stream with one NDJSON error and accounts for the failure", async () => {
+    const tenantId = await identity.createTenant(randomUUID());
+    const token = (await identity.issueKey(tenantId, ["demo"], 100, 100_000)).secret;
+    const provider = settings.providers.get("primary");
+    assert.ok(provider);
+    const providers = new Map(settings.providers).set("primary", { ...provider, streamIdleMs: 300 });
+    const isolated = await launch({ ...settings, providers });
+    try {
+      await eventually(() => fetch(isolated.base + "/readyz"), (r) => r.ok);
+      primary.state.mode = "idle";
+      const attempts = backup.state.calls;
+      const closed = primary.state.closedStreams;
+      const response = await call(isolated.base, token, { ...original, stream: true }, "/api/chat");
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type") ?? "", /^application\/x-ndjson\b/);
+      const rows = (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+      assert.equal(rows[0]?.message.content, "primary");
+      assert.deepEqual(rows.at(-1), { error: "Provider stream ended before completion" });
+      assert.equal(rows.filter((row) => row.error).length, 1);
+      assert.ok(rows.every((row) => row.done !== true));
+      assert.equal(backup.state.calls, attempts);
+      await eventually(async () => primary.state.closedStreams, (count) => count === closed + 1);
+      const usage = await eventually(() => usageStore.daily(tenantId, usageDays(undefined, undefined)),
+        (values) => values[0]?.requests === 1);
+      assert.equal(usage[0]?.errors, 1);
+      assert.equal(usage[0]?.unknown_usage, 1);
+    } finally {
+      primary.state.mode = "healthy";
+      await isolated.close();
+    }
+  });
+
+  it("serializes token debits across Redis clients and caps refills after idle time", async () => {
+    const redis = new Redis(local.redisUrl);
+    const replica = new Redis(local.redisUrl);
+    try {
+      const quota = new Quota(redis);
+      const otherQuota = new Quota(replica);
+      const id = randomUUID();
+      const results = await Promise.all(Array.from({ length: 20 }, (_, i) =>
+        (i % 2 ? quota : otherQuota).admit(id, 100, 5000, 1000)));
+      assert.equal(results.filter((result) => result === 0).length, 5);
+      const [seconds, micros] = await redis.time();
+      const past = Number(seconds) * 1000 + Math.floor(Number(micros) / 1000) - 180_000;
+      // Advance the persisted timestamp's distance from Redis TIME without a three-minute sleep.
+      await redis.hset(`tb:quota:${id}`, "ms", past);
+      assert.equal(await quota.admit(id, 100, 5000, 5000), 0);
+      assert.ok(await quota.admit(id, 100, 5000, 1000) > 0);
+    } finally {
+      redis.disconnect();
+      replica.disconnect();
     }
   });
 
