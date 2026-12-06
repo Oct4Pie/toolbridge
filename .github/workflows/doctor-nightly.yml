@@ -1,0 +1,37 @@
+name: ToolBridge Doctor nightly
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolbridge-doctor-nightly
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/cache@v5
+        with:
+          path: .doctor/models
+          key: doctor-qwen25-q4km-v1
+      - name: Check latest published builds
+        run: bash scripts/doctor-latest.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: doctor-matrix
+          path: .doctor/results/*.json
+          if-no-files-found: error
