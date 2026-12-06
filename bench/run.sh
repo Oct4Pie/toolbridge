@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Docker exec must not consume input that belongs to the caller.
+exec </dev/null
 compose=(docker compose --env-file /dev/null -f deploy/gateway.compose.yml)
 results=${RESULT_DIR:-.cache/benchmark}
 mkdir -p "$results"

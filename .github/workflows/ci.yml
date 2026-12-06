@@ -58,3 +58,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3200/v1/models)" = 401
           test "$(docker inspect -f '{{.State.Health.Status}}' tb)" != unhealthy
           docker rm -f tb
+      - name: Run the gateway demo without consuming caller input
+        run: |
+          printf '%s\n' caller-input | {
+            ./scripts/demo.sh
+            IFS= read -r sentinel
+            test "$sentinel" = caller-input
+          }

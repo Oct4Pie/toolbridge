@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# Docker exec must not consume input that belongs to the caller.
+exec </dev/null
 
 project="toolbridge-demo-$$-${RANDOM}"
 export GATEWAY_LOCAL_IMAGE="$project:local"
