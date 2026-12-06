@@ -57,16 +57,16 @@ services:
       dynamodb: {condition: service_healthy}
     restart: "on-failure:5"
   primary:
-    image: node:24-bookworm-slim
+    build: {context: ./gateway, target: mock}
     command: [node, /mock.mjs]
+    init: true
     environment: {MOCK_PROVIDER: primary}
-    volumes: ["./gateway/mock-provider.mjs:/mock.mjs:ro"]
     ports: ["127.0.0.1::3400"]
   backup:
-    image: node:24-bookworm-slim
+    build: {context: ./gateway, target: mock}
     command: [node, /mock.mjs]
+    init: true
     environment: {MOCK_PROVIDER: backup}
-    volumes: ["./gateway/mock-provider.mjs:/mock.mjs:ro"]
   gateway:
     <<: *app
     build:
@@ -85,19 +85,15 @@ services:
       timeout: 3s
       retries: 25
   prometheus:
-    image: prom/prometheus:v3.10.0
-    volumes: ["./gateway/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    build: {context: ./gateway, target: prometheus}
     ports: ["127.0.0.1::9090"]
   grafana:
-    image: grafana/grafana:12.4.0
+    build: {context: ./gateway, target: grafana}
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes:
-      - "./gateway/observability/provisioning:/etc/grafana/provisioning:ro"
-      - "./gateway/observability/dashboard.json:/dashboards/toolbridge.json:ro"
     ports: ["127.0.0.1::3000"]
   jaeger:
     image: jaegertracing/jaeger:2.16.0

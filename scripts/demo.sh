@@ -12,7 +12,7 @@ cleanup() {
   trap - EXIT
   local removed=0
   if (( status != 0 )); then compose logs --tail=15 >&2 || true; fi
-  compose down --volumes >&2 || removed=1
+  compose down --volumes --rmi local >&2 || removed=1
   if docker image inspect "$GATEWAY_LOCAL_IMAGE" >/dev/null 2>&1; then
     docker image rm "$GATEWAY_LOCAL_IMAGE" >&2 || removed=1
   fi
