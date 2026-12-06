@@ -1,5 +1,3 @@
-/** Sends requests to the backend LLM: dispatch, retries, error handling. */
-
 import axios, { type AxiosError, type AxiosResponse } from "axios";
 
 import { config } from "../config.js";
@@ -17,7 +15,7 @@ import type {
   BackendError,
   RequestFormat,
   OpenAIResponse,
-  OllamaResponse
+  OllamaResponse,
 } from "../types/index.js";
 import type { Readable } from "stream";
 
@@ -30,8 +28,13 @@ class BackendServiceImpl implements BackendService {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  private parseRetryAfter(headerValue: string | undefined, maxMs = 3100): number | null {
-    if (!headerValue) { return null; }
+  private parseRetryAfter(
+    headerValue: string | undefined,
+    maxMs = 3100,
+  ): number | null {
+    if (!headerValue) {
+      return null;
+    }
     const seconds = Number(headerValue);
     if (!Number.isNaN(seconds) && seconds >= 0) {
       return Math.min(Math.floor(seconds * 1000), maxMs);
@@ -44,7 +47,7 @@ class BackendServiceImpl implements BackendService {
     headers: BackendRequestHeaders,
     format: RequestFormat,
     url: string,
-    streamRequested: boolean
+    streamRequested: boolean,
   ): void {
     logger.debug(
       `\n[BACKEND REQUEST] Sending request to ${format.toUpperCase()} backend (${url})`,
@@ -67,17 +70,21 @@ class BackendServiceImpl implements BackendService {
   private async postWithRetries<T>(
     url: string,
     payload: unknown,
-    options: { headers: Record<string, string | undefined>; responseType: "json" | "stream" },
+    options: {
+      headers: Record<string, string | undefined>;
+      responseType: "json" | "stream";
+    },
     maxRetries = 2,
     baseDelayMs = 500,
   ): Promise<AxiosResponse<T>> {
     let attempt = 0;
     // Use stream timeout for streaming requests, connection timeout otherwise
-    const timeout = options.responseType === "stream"
-      ? config.performance.streamConnectionTimeout
-      : config.performance.connectionTimeout;
+    const timeout =
+      options.responseType === "stream"
+        ? config.performance.streamConnectionTimeout
+        : config.performance.connectionTimeout;
 
-    for (; ;) {
+    for (;;) {
       try {
         return await axios.post<T>(url, payload, { ...options, timeout });
       } catch (err) {
@@ -86,17 +93,23 @@ class BackendServiceImpl implements BackendService {
         const headers = error.response?.headers;
         const retryAfterHeader = headers?.["retry-after"];
         const retryAfterMs = this.parseRetryAfter(
-          typeof retryAfterHeader === 'string' ? retryAfterHeader : undefined,
-          3100
+          typeof retryAfterHeader === "string" ? retryAfterHeader : undefined,
+          3100,
         );
-        const retriable = (status >= 500 && status < 600) || !error.response || (status === 429 && retryAfterMs !== null);
+        const retriable =
+          (status >= 500 && status < 600) ||
+          !error.response ||
+          (status === 429 && retryAfterMs !== null);
 
         if (!retriable || attempt >= maxRetries) {
           throw error;
         }
 
-        const backoff = retryAfterMs ?? Math.min(baseDelayMs * 2 ** attempt, 3100);
-        logger.warn(`[BACKEND REQUEST] Retrying (${attempt + 1}/${maxRetries}) after ${backoff}ms due to ${status || "network error"}.`);
+        const backoff =
+          retryAfterMs ?? Math.min(baseDelayMs * 2 ** attempt, 3100);
+        logger.warn(
+          `[BACKEND REQUEST] Retrying (${attempt + 1}/${maxRetries}) after ${backoff}ms due to ${status || "network error"}.`,
+        );
         await this.sleep(backoff);
         attempt++;
       }
@@ -126,17 +139,22 @@ class BackendServiceImpl implements BackendService {
       }
       const upstreamMessage = upstreamErrorMessage(errorBody);
       errorMessage += ` Status ${errorStatus}: ${upstreamMessage}`;
-      logger.error(`[BACKEND ERROR] ${url} returned ${errorStatus}: ${upstreamMessage}`);
+      logger.error(
+        `[BACKEND ERROR] ${url} returned ${errorStatus}: ${upstreamMessage}`,
+      );
       logger.debug("[BACKEND ERROR] Response body:", errorBody);
     } else if (error.request) {
       errorMessage += " No response received from the backend.";
       errorStatus = 504;
-      logger.error(`[BACKEND ERROR] No response from ${url}: ${error.code ?? error.message}`);
+      logger.error(
+        `[BACKEND ERROR] No response from ${url}: ${error.code ?? error.message}`,
+      );
     } else {
       errorMessage += ` Request setup failed: ${error.message}`;
-      logger.error(`[BACKEND ERROR] Request setup failed for ${url}: ${error.message}`);
+      logger.error(
+        `[BACKEND ERROR] Request setup failed for ${url}: ${error.message}`,
+      );
     }
-
 
     const backendError = new Error(errorMessage) as BackendError;
     backendError.status = errorStatus;
@@ -154,7 +172,7 @@ class BackendServiceImpl implements BackendService {
     format: RequestFormat,
     provider: string,
     authHeader?: string,
-    headers?: Record<string, string | string[] | undefined>
+    headers?: Record<string, string | string[] | undefined>,
   ): Promise<unknown | Readable> {
     const backendHeaders: BackendRequestHeaders = buildBackendHeaders(
       authHeader,
@@ -167,23 +185,21 @@ class BackendServiceImpl implements BackendService {
     const backendPayload = payload as BackendPayload;
     backendPayload.stream = stream;
 
-    // Determine URL based on format (supports auto-detection)
     let apiUrl: string;
     let endpointPath = "";
 
     if (format === FORMAT_OLLAMA) {
-      // Use Ollama backend URL
       const baseUrl = configService.getOllamaBackendUrl();
       apiUrl = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
       endpointPath = OLLAMA_ENDPOINTS.CHAT;
     } else {
-      // Use OpenAI backend URL
       let baseUrl = configService.getOpenAIBackendUrl();
-      // Remove trailing slash
       baseUrl = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
 
-      // Check if URL already includes the chat completions endpoint
-      if (baseUrl.endsWith("/chat/completions") || baseUrl.endsWith(OPENAI_ENDPOINTS.CHAT_COMPLETIONS)) {
+      if (
+        baseUrl.endsWith("/chat/completions") ||
+        baseUrl.endsWith(OPENAI_ENDPOINTS.CHAT_COMPLETIONS)
+      ) {
         apiUrl = baseUrl;
       } else if (baseUrl.endsWith("/v1")) {
         apiUrl = `${baseUrl}/chat/completions`;
@@ -195,24 +211,27 @@ class BackendServiceImpl implements BackendService {
     if (!apiUrl) {
       throw new Error(
         `Backend URL is not properly configured for ${format} format client. ` +
-        `Check your config.json file - make sure backends.defaultBaseUrls is set correctly for your backend mode.`,
+          `Check your config.json file - make sure backends.defaultBaseUrls is set correctly for your backend mode.`,
       );
     }
 
-    const fullUrl = format === FORMAT_OLLAMA ? `${apiUrl}${endpointPath}` : apiUrl;
+    const fullUrl =
+      format === FORMAT_OLLAMA ? `${apiUrl}${endpointPath}` : apiUrl;
 
     this.logRequest(backendPayload, backendHeaders, format, fullUrl, stream);
 
     try {
-      const response: AxiosResponse<OpenAIResponse | OllamaResponse | Readable> = await this.postWithRetries(
+      const response: AxiosResponse<
+        OpenAIResponse | OllamaResponse | Readable
+      > = await this.postWithRetries(
         fullUrl,
         backendPayload,
         {
           headers: backendHeaders,
           responseType: stream ? "stream" : "json",
         },
-        2, // retries
-        500, // base delay
+        2,
+        500,
       );
 
       logger.debug(

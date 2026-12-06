@@ -1,6 +1,4 @@
 #!/bin/bash
-# Manual Verification Test Suite for ToolBridge
-# Phase 2: Live Server Testing
 
 BASE_URL="http://localhost:3100"
 PASS=0
@@ -12,7 +10,6 @@ echo "Server: $BASE_URL"
 echo "==========================================="
 echo ""
 
-# Test 1: Health/Version Check
 echo "Test 1: API Version Check"
 RESULT=$(curl -s "$BASE_URL/api/version")
 if echo "$RESULT" | grep -q "version"; then
@@ -25,7 +22,6 @@ fi
 echo "  Response: $RESULT"
 echo ""
 
-# Test 2: Model Listing (OpenAI format)
 echo "Test 2: OpenAI Models Endpoint"
 RESULT=$(curl -s "$BASE_URL/v1/models" | head -c 500)
 if echo "$RESULT" | grep -q "data"; then
@@ -38,7 +34,6 @@ fi
 echo "  Response (first 200 chars): $(echo "$RESULT" | head -c 200)"
 echo ""
 
-# Test 3: Ollama Tags Endpoint (translation)
 echo "Test 3: Ollama Tags Endpoint (translated from OpenAI)"
 RESULT=$(curl -s "$BASE_URL/api/tags")
 if echo "$RESULT" | grep -q "models"; then
@@ -51,7 +46,6 @@ fi
 echo "  Response (first 200 chars): $(echo "$RESULT" | head -c 200)"
 echo ""
 
-# Test 4: Non-Streaming Chat (Ollama format with tools)
 echo "Test 4: Non-Streaming Ollama Chat with Tool"
 RESULT=$(curl -s -X POST "$BASE_URL/api/chat" \
     -H "Content-Type: application/json" \
@@ -83,7 +77,6 @@ if echo "$RESULT" | grep -q "message"; then
     echo "  ✅ PASS: Non-streaming chat returns message"
     ((PASS++))
     
-    # Check for tool calls
     if echo "$RESULT" | grep -q "tool_calls"; then
         echo "  ✅ BONUS: Tool call detected in response!"
     fi
@@ -94,7 +87,6 @@ else
 fi
 echo ""
 
-# Test 5: Streaming Chat (Ollama format)
 echo "Test 5: Streaming Ollama Chat"
 STREAM_OUTPUT=$(curl -s -X POST "$BASE_URL/api/chat" \
     -H "Content-Type: application/json" \
@@ -116,7 +108,6 @@ fi
 echo "  First chunks: $(echo "$STREAM_OUTPUT" | head -c 300)"
 echo ""
 
-# Test 6: OpenAI Format Non-Streaming
 echo "Test 6: OpenAI Format Chat Completion"
 RESULT=$(curl -s -X POST "$BASE_URL/v1/chat/completions" \
     -H "Content-Type: application/json" \
@@ -138,7 +129,6 @@ fi
 echo "  Response (first 300 chars): $(echo "$RESULT" | head -c 300)"
 echo ""
 
-# Test 7: OpenAI Streaming
 echo "Test 7: OpenAI Streaming Chat"
 STREAM_OUTPUT=$(curl -s -X POST "$BASE_URL/v1/chat/completions" \
     -H "Content-Type: application/json" \
@@ -160,7 +150,6 @@ fi
 echo "  First chunks: $(echo "$STREAM_OUTPUT" | head -c 400)"
 echo ""
 
-# Summary
 echo "==========================================="
 echo "           VERIFICATION SUMMARY           "
 echo "==========================================="

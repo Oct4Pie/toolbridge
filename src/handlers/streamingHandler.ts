@@ -1,4 +1,3 @@
-
 import { logger } from "../logging/index.js";
 import { describeError } from "../utils/http/errorResponseHandler.js";
 
@@ -17,9 +16,8 @@ import type {
 import type { Response } from "express";
 import type { Readable } from "stream";
 
-// Augment the stream processor prototypes with pipeFrom method
 interface StreamProcessorConstructor {
-  new(...args: unknown[]): StreamProcessor;
+  new (...args: unknown[]): StreamProcessor;
   prototype: StreamProcessor & {
     pipeFrom?: (sourceStream: Readable) => void;
     processChunk: (chunk: Buffer | string) => void;
@@ -45,7 +43,9 @@ export function setupStreamHandler(
   logger.debug(`[STREAM] Tools received:`, tools.length, tools);
   logger.debug(`[STREAM] Stream options:`, streamOptions);
 
-  logger.debug(`[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`);
+  logger.debug(
+    `[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`,
+  );
 
   let processor: StreamProcessor;
 
@@ -53,7 +53,7 @@ export function setupStreamHandler(
     clientRequestFormat === FORMAT_OPENAI &&
     backendFormat === FORMAT_OPENAI
   ) {
-  logger.debug("[STREAM] Using OpenAI SSE processor (OpenAI backend).");
+    logger.debug("[STREAM] Using OpenAI SSE processor (OpenAI backend).");
     logger.debug("[STREAM DEBUG] Using OpenAI SSE processor");
     const baseProcessor = new OpenAISSEStreamProcessor(res);
     baseProcessor.setStreamOptions(streamOptions);
@@ -65,9 +65,15 @@ export function setupStreamHandler(
     clientRequestFormat === FORMAT_OLLAMA &&
     backendFormat === FORMAT_OLLAMA
   ) {
-    logger.debug("[STREAM] Using Ollama Line-JSON processor (Ollama native backend).");
-    logger.debug("[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)");
-    processor = new OllamaLineJSONStreamProcessor(res, { endpoint: ollamaEndpoint });
+    logger.debug(
+      "[STREAM] Using Ollama Line-JSON processor (Ollama native backend).",
+    );
+    logger.debug(
+      "[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)",
+    );
+    processor = new OllamaLineJSONStreamProcessor(res, {
+      endpoint: ollamaEndpoint,
+    });
     if (processor.setTools) {
       processor.setTools(tools);
     }
@@ -75,12 +81,14 @@ export function setupStreamHandler(
     logger.debug(
       `[STREAM] Using format converting processor (${backendFormat} -> ${clientRequestFormat}).`,
     );
-    logger.debug(`[STREAM DEBUG] Using FormatConvertingStreamProcessor (${backendFormat} → ${clientRequestFormat})`);
+    logger.debug(
+      `[STREAM DEBUG] Using FormatConvertingStreamProcessor (${backendFormat} → ${clientRequestFormat})`,
+    );
     processor = new FormatConvertingStreamProcessor(
       res,
       backendFormat,
       clientRequestFormat,
-      { ollamaEndpoint }
+      { ollamaEndpoint },
     );
     if (processor.setTools) {
       processor.setTools(tools);
@@ -92,7 +100,6 @@ export function setupStreamHandler(
   }
 }
 
-// Add pipeFrom method to stream processors that don't have it
 const streamProcessors: StreamProcessorConstructor[] = [
   OpenAISSEStreamProcessor as StreamProcessorConstructor,
   OllamaLineJSONStreamProcessor as StreamProcessorConstructor,
@@ -100,10 +107,10 @@ const streamProcessors: StreamProcessorConstructor[] = [
 ];
 
 streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
-  Processor.prototype.pipeFrom ??= function(sourceStream: Readable): void {
+  Processor.prototype.pipeFrom ??= function (sourceStream: Readable): void {
     // Flag to prevent race condition in stream cleanup (double-destroy scenarios)
     let cleanupInProgress = false;
-    
+
     const safeDestroySourceStream = (): void => {
       if (cleanupInProgress || sourceStream.destroyed) {
         return;
@@ -111,11 +118,12 @@ streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
       cleanupInProgress = true;
       sourceStream.destroy();
     };
-    
-    // Handle client disconnect - cleanup backend stream to avoid wasting resources
+
     if (this.res && !this.res.writableEnded) {
-      this.res.on('close', () => {
-        logger.debug(`[STREAM] Client disconnected, cleaning up backend stream for ${this.constructor.name}`);
+      this.res.on("close", () => {
+        logger.debug(
+          `[STREAM] Client disconnected, cleaning up backend stream for ${this.constructor.name}`,
+        );
         safeDestroySourceStream();
       });
     }
@@ -127,7 +135,8 @@ streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
 
     sourceStream.on("data", (chunk: Buffer | string) => {
       const handleError = (error: unknown): void => {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         logger.error(
           `[STREAM] Error processing chunk in ${this.constructor.name}:`,
           error,
@@ -152,7 +161,8 @@ streamProcessors.forEach((Processor: StreamProcessorConstructor) => {
       try {
         this.end();
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         logger.error(
           `[STREAM] Error finalizing stream in ${this.constructor.name}:`,
           error,

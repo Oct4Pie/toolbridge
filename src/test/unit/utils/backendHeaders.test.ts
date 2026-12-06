@@ -6,7 +6,13 @@ import { buildBackendHeaders } from "../../../utils/http/index.js";
 
 describe("buildBackendHeaders key selection", () => {
   it("sends the Ollama key, not the OpenAI key, to an Ollama target", () => {
-    const headers = buildBackendHeaders(undefined, {}, "chat", "ollama", "ollama");
+    const headers = buildBackendHeaders(
+      undefined,
+      {},
+      "chat",
+      "ollama",
+      "ollama",
+    );
     if (OLLAMA_API_KEY) {
       expect(headers.Authorization).to.equal(`Bearer ${OLLAMA_API_KEY}`);
     } else {
@@ -15,9 +21,17 @@ describe("buildBackendHeaders key selection", () => {
   });
 
   it("sends the OpenAI key to an OpenAI target", () => {
-    const headers = buildBackendHeaders(undefined, {}, "chat", "openai", "openai");
+    const headers = buildBackendHeaders(
+      undefined,
+      {},
+      "chat",
+      "openai",
+      "openai",
+    );
     if (OPENAI_BACKEND_API_KEY) {
-      expect(headers.Authorization).to.equal(`Bearer ${OPENAI_BACKEND_API_KEY}`);
+      expect(headers.Authorization).to.equal(
+        `Bearer ${OPENAI_BACKEND_API_KEY}`,
+      );
     }
   });
 });

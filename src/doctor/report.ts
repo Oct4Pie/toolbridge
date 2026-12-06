@@ -16,30 +16,64 @@ export interface Runtime {
 
 export type MatrixReport = Report & { runtime: Runtime };
 
-const ids = new Set(protocols.flatMap(protocol => ["json", "sse"].flatMap(mode =>
-  probesFor(protocol).map(probe => `${protocol}/${mode}/${probe.id}`))));
-const labels = new Set(["pass", "server/parser bug", "model failure", "inconclusive", "unsupported"]);
+const ids = new Set(
+  protocols.flatMap((protocol) =>
+    ["json", "sse"].flatMap((mode) =>
+      probesFor(protocol).map((probe) => `${protocol}/${mode}/${probe.id}`),
+    ),
+  ),
+);
+const labels = new Set([
+  "pass",
+  "server/parser bug",
+  "model failure",
+  "inconclusive",
+  "unsupported",
+]);
 const controls = new Set(["unneeded", "pass", "fail", "unavailable"]);
 
 function safeString(value: unknown, max: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value);
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= max &&
+    !/[\u0000-\u001f\u007f]/u.test(value)
+  );
 }
 function hash(value: unknown) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
 function runtimeFields(runtime: Record<string, unknown>): Runtime {
-  const { server, version, quant, templateHash, weightsHash, profile } = runtime;
-  if (!safeString(server, 32) || !safeString(version, 64) || !safeString(quant, 32)
-    || !safeString(profile, 200) || !hash(templateHash) || !hash(weightsHash)) {
+  const { server, version, quant, templateHash, weightsHash, profile } =
+    runtime;
+  if (
+    !safeString(server, 32) ||
+    !safeString(version, 64) ||
+    !safeString(quant, 32) ||
+    !safeString(profile, 200) ||
+    !hash(templateHash) ||
+    !hash(weightsHash)
+  ) {
     throw new Error("Invalid runtime metadata or SHA-256 digests.");
   }
-  return { server, version, quant, templateHash, weightsHash, profile } as Runtime;
+  return {
+    server,
+    version,
+    quant,
+    templateHash,
+    weightsHash,
+    profile,
+  } as Runtime;
 }
 
 function validTimestamp(value: unknown): value is string {
-  return safeString(value, 24) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)
-    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+  return (
+    safeString(value, 24) &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value
+  );
 }
 
 function isLabel(value: unknown, allowed: Set<string>): boolean {
@@ -47,12 +81,22 @@ function isLabel(value: unknown, allowed: Set<string>): boolean {
 }
 
 function duration(value: unknown): boolean {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 3_600_000;
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 3_600_000
+  );
 }
 
 function validateResult(result: unknown, seen: Set<string>) {
   const { id, verdict, detail, control, ms } = object(result);
-  if (typeof id !== "string" || !ids.has(id) || seen.has(id) || !safeString(detail, 300)) {
+  if (
+    typeof id !== "string" ||
+    !ids.has(id) ||
+    seen.has(id) ||
+    !safeString(detail, 300)
+  ) {
     throw new Error("Invalid or duplicate check result.");
   }
   if (!isLabel(verdict, labels) || !isLabel(control, controls)) {
@@ -68,20 +112,42 @@ function validateResult(result: unknown, seen: Set<string>) {
 export function parseReport(value: unknown): MatrixReport {
   const body = object(value);
   const { suite, model, startedAt, results } = body;
-  if (suite !== "doctor/1" || !safeString(model, 160) || !validTimestamp(startedAt)
-    || !Array.isArray(results) || results.length !== ids.size) {
+  if (
+    suite !== "doctor/1" ||
+    !safeString(model, 160) ||
+    !validTimestamp(startedAt) ||
+    !Array.isArray(results) ||
+    results.length !== ids.size
+  ) {
     throw new Error("Expected a complete doctor/1 report.");
   }
   const seen = new Set<string>();
-  return { suite, model, startedAt, runtime: runtimeFields(object(body["runtime"])),
-    results: results.map(result => validateResult(result, seen)) };
+  return {
+    suite,
+    model,
+    startedAt,
+    runtime: runtimeFields(object(body["runtime"])),
+    results: results.map((result) => validateResult(result, seen)),
+  };
 }
 
-export const digest = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+export const digest = (data: string | Buffer) =>
+  createHash("sha256").update(data).digest("hex");
 
-export function verifySignature(raw: Uint8Array, publicKey: string, signature: string): string {
-  const key = createPublicKey({ key: Buffer.from(publicKey, "base64url"), format: "der", type: "spki" });
-  if (key.asymmetricKeyType !== "ed25519" || !verify(null, raw, key, Buffer.from(signature, "base64url"))) {
+export function verifySignature(
+  raw: Uint8Array,
+  publicKey: string,
+  signature: string,
+): string {
+  const key = createPublicKey({
+    key: Buffer.from(publicKey, "base64url"),
+    format: "der",
+    type: "spki",
+  });
+  if (
+    key.asymmetricKeyType !== "ed25519" ||
+    !verify(null, raw, key, Buffer.from(signature, "base64url"))
+  ) {
     throw new Error("Invalid Ed25519 signature.");
   }
   return digest(key.export({ format: "der", type: "spki" }));

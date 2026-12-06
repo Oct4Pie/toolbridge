@@ -1,12 +1,12 @@
 import { PassThrough } from "stream";
 
-import type { 
-  OpenAIRequest, 
-  OpenAIResponse, 
+import type {
+  OpenAIRequest,
+  OpenAIResponse,
   OpenAIStreamChunk,
   OllamaRequest,
   OllamaResponse,
-  OllamaStreamChunk
+  OllamaStreamChunk,
 } from "../../types/index.js";
 
 interface MockRequestOptions {
@@ -408,15 +408,21 @@ export async function wait(ms: number): Promise<void> {
 
 export function createMockFetch(
   responseData: unknown,
-  status: number = 200
+  status: number = 200,
 ): () => Promise<MockFetchResponse> {
-  return async () => Promise.resolve({
-    status,
-    json: async () => Promise.resolve(
-      typeof responseData === "function" ? responseData() : responseData),
-    text: async () => Promise.resolve(JSON.stringify(
-        typeof responseData === "function" ? responseData() : responseData,
-      )),
-    headers: new Map(),
-  });
+  return async () =>
+    Promise.resolve({
+      status,
+      json: async () =>
+        Promise.resolve(
+          typeof responseData === "function" ? responseData() : responseData,
+        ),
+      text: async () =>
+        Promise.resolve(
+          JSON.stringify(
+            typeof responseData === "function" ? responseData() : responseData,
+          ),
+        ),
+      headers: new Map(),
+    });
 }

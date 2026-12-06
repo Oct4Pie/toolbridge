@@ -1,9 +1,3 @@
-/**
- * License Constants
- *
- * License texts used throughout the application.
- */
-
 export const APACHE_LICENSE_TEXT = `                                 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

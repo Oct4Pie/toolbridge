@@ -4,7 +4,10 @@ import { describe, it } from "mocha";
 import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
 import { extractToolCall } from "../../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../../types/index.js";
 
 interface StreamTestResult {
   success: boolean;
@@ -28,7 +31,10 @@ describe("Streaming Chunked Tool Call Tests", function () {
     "create_file",
   ];
 
-  function testStreamedToolCall(chunks: string[], expectedToolName: string): StreamTestResult {
+  function testStreamedToolCall(
+    chunks: string[],
+    expectedToolName: string,
+  ): StreamTestResult {
     let partialContent = "";
     let detectedToolCall: string | null = null;
     let errors: Array<{ chunk: string; error: string }> = [];
@@ -53,7 +59,8 @@ describe("Streaming Chunked Tool Call Tests", function () {
           }
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         errors.push({
           chunk: chunk.substring(0, 50) + (chunk.length > 50 ? "..." : ""),
           error: errorMessage,
@@ -118,9 +125,12 @@ describe("Streaming Chunked Tool Call Tests", function () {
     "</analyze>\n\nNow I can implement a solution based on this analysis.",
   ];
 
-  it("should detect simple tool call in chunks", function () {
+  it("detect simple tool call in chunks", function () {
     const completeContent = simpleChunkedTool.join("");
-    const result: ToolCallDetectionResult = detectPotentialToolCall(completeContent, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      completeContent,
+      knownToolNames,
+    );
 
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
@@ -128,9 +138,12 @@ describe("Streaming Chunked Tool Call Tests", function () {
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should detect tool call with HTML/JSX in chunks", function () {
+  it("detect tool call with HTML/JSX in chunks", function () {
     const completeContent = htmlInChunkedTool.join("");
-    const result: ToolCallDetectionResult = detectPotentialToolCall(completeContent, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      completeContent,
+      knownToolNames,
+    );
 
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
@@ -138,15 +151,21 @@ describe("Streaming Chunked Tool Call Tests", function () {
     expect(result.rootTagName).to.equal("create_file");
   });
 
-  it("should detect tool call after HTML-like content", function () {
+  it("detect tool call after HTML-like content", function () {
     const htmlContent = delayedToolInChunks[0];
-    const htmlResult: ToolCallDetectionResult = detectPotentialToolCall(htmlContent, knownToolNames);
+    const htmlResult: ToolCallDetectionResult = detectPotentialToolCall(
+      htmlContent,
+      knownToolNames,
+    );
 
     expect(htmlResult.mightBeToolCall).to.be.false;
   });
 
-  it("should detect tool call with code containing XML-breaking characters", function () {
-    const result: StreamTestResult = testStreamedToolCall(codeWithBreakingChars, "run_code");
+  it("detect tool call with code containing XML-breaking characters", function () {
+    const result: StreamTestResult = testStreamedToolCall(
+      codeWithBreakingChars,
+      "run_code",
+    );
 
     expect(result.success).to.be.true;
     expect(result.detectedName).to.equal("run_code");
@@ -159,8 +178,11 @@ describe("Streaming Chunked Tool Call Tests", function () {
     }
   });
 
-  it("should handle multiple potential but invalid tool calls and find the valid one", function () {
-    const result: StreamTestResult = testStreamedToolCall(multiplePartialTools, "analyze");
+  it("handle multiple potential but invalid tool calls and find the valid one", function () {
+    const result: StreamTestResult = testStreamedToolCall(
+      multiplePartialTools,
+      "analyze",
+    );
     expect(result.success).to.be.true;
     expect(result.detectedName).to.equal("analyze");
   });

@@ -21,14 +21,14 @@ try {
       execSync(`npx mocha ${filePath} --experimental-modules`, {
         stdio: "inherit",
       });
-      console.log(`✅ Tests passed in ${file}`);
+      console.log(`Tests passed in ${file}`);
     } catch (_err: unknown) {
-      console.error(`❌ Tests failed in ${file}`);
+      console.error(`Tests failed in ${file}`);
       process.exit(1);
     }
   }
 
-  console.log("\n✅ All HTML buffer handling tests passed!");
+  console.log("\nAll HTML buffer handling tests passed!");
 } catch (error: unknown) {
   const errorMessage = error instanceof Error ? error.message : String(error);
   console.error("Error running tests:", errorMessage);

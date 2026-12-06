@@ -1,8 +1,4 @@
-/** Shared tool definitions for integration tests. */
-
-import type OpenAI from 'openai';
-
-// TYPE DEFINITIONS
+import type OpenAI from "openai";
 
 export interface WeatherArgs {
   location: string;
@@ -78,11 +74,6 @@ export interface SendEmailResult {
   status: string;
 }
 
-// TOOL DEFINITIONS (OpenAI Format)
-
-/**
- * Weather tool - Get current weather information for a location
- */
 export const weatherTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
@@ -93,22 +84,19 @@ export const weatherTool: OpenAI.Chat.ChatCompletionTool = {
       properties: {
         location: {
           type: "string",
-          description: "The city and state, e.g. San Francisco, CA"
+          description: "The city and state, e.g. San Francisco, CA",
         },
         unit: {
           type: "string",
           enum: ["celsius", "fahrenheit"],
-          description: "Temperature unit"
-        }
+          description: "Temperature unit",
+        },
       },
-      required: ["location"]
-    }
-  }
+      required: ["location"],
+    },
+  },
 };
 
-/**
- * Calculator tool - Perform mathematical calculations
- */
 export const calculatorTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
@@ -119,23 +107,20 @@ export const calculatorTool: OpenAI.Chat.ChatCompletionTool = {
       properties: {
         operation: {
           type: "string",
-          enum: ["add", "subtract", "multiply", "divide"]
+          enum: ["add", "subtract", "multiply", "divide"],
         },
         a: { type: "number", description: "First number" },
         b: { type: "number", description: "Second number" },
         expression: {
           type: "string",
-          description: "The mathematical expression to evaluate"
-        }
+          description: "The mathematical expression to evaluate",
+        },
       },
-      required: []
-    }
-  }
+      required: [],
+    },
+  },
 };
 
-/**
- * Database search tool - Search the database
- */
 export const searchDatabaseTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
@@ -146,16 +131,13 @@ export const searchDatabaseTool: OpenAI.Chat.ChatCompletionTool = {
       properties: {
         query: { type: "string", description: "Search query" },
         table: { type: "string", description: "Database table" },
-        limit: { type: "number", description: "Maximum results" }
+        limit: { type: "number", description: "Maximum results" },
       },
-      required: ["query"]
-    }
-  }
+      required: ["query"],
+    },
+  },
 };
 
-/**
- * File creation tool - Create a new file with content
- */
 export const createFileTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
@@ -165,16 +147,13 @@ export const createFileTool: OpenAI.Chat.ChatCompletionTool = {
       type: "object",
       properties: {
         filename: { type: "string", description: "Name of the file" },
-        content: { type: "string", description: "File content" }
+        content: { type: "string", description: "File content" },
       },
-      required: ["filename", "content"]
-    }
-  }
+      required: ["filename", "content"],
+    },
+  },
 };
 
-/**
- * Email tool - Send an email
- */
 export const sendEmailTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
@@ -185,36 +164,23 @@ export const sendEmailTool: OpenAI.Chat.ChatCompletionTool = {
       properties: {
         to: { type: "string", description: "Recipient email" },
         subject: { type: "string", description: "Email subject" },
-        body: { type: "string", description: "Email body" }
+        body: { type: "string", description: "Email body" },
       },
-      required: ["to", "subject"]
-    }
-  }
+      required: ["to", "subject"],
+    },
+  },
 };
 
-// TOOL COLLECTIONS
-
-/**
- * Basic tools - Weather and calculator (most commonly used)
- */
 export const basicTools = [weatherTool, calculatorTool];
 
-/**
- * All tools - Complete set for comprehensive testing
- */
 export const allTools = [
   weatherTool,
   calculatorTool,
   searchDatabaseTool,
   createFileTool,
-  sendEmailTool
+  sendEmailTool,
 ];
 
-// FUNCTION IMPLEMENTATIONS (For execution tests)
-
-/**
- * Type for available function implementations
- */
 export type AvailableFunction =
   | ((args: WeatherArgs) => Promise<WeatherResult>)
   | ((args: CalculateArgs) => Promise<CalculateResult>)
@@ -222,9 +188,6 @@ export type AvailableFunction =
   | ((args: CreateFileArgs) => Promise<CreateFileResult>)
   | ((args: SendEmailArgs) => Promise<SendEmailResult>);
 
-/**
- * Function implementations for testing real execution
- */
 const WEATHER_PROFILES: Array<{
   displayName: string;
   aliases: string[];
@@ -262,7 +225,12 @@ const WEATHER_PROFILES: Array<{
   },
   {
     displayName: "San Francisco",
-    aliases: ["san francisco", "sf", "san francisco, ca", "san francisco, california"],
+    aliases: [
+      "san francisco",
+      "sf",
+      "san francisco, ca",
+      "san francisco, california",
+    ],
     tempC: 16,
     condition: "foggy",
     humidity: 75,
@@ -271,10 +239,18 @@ const WEATHER_PROFILES: Array<{
 
 const resolveWeatherProfile = (rawLocation: string) => {
   const normalized = rawLocation.trim().toLowerCase();
-  const candidates = [normalized, normalized.split(",")[0]?.trim()].filter(Boolean) as string[];
+  const candidates = [normalized, normalized.split(",")[0]?.trim()].filter(
+    Boolean,
+  ) as string[];
 
   for (const profile of WEATHER_PROFILES) {
-    if (profile.aliases.some(alias => candidates.some(candidate => candidate === alias || candidate.includes(alias)))) {
+    if (
+      profile.aliases.some((alias) =>
+        candidates.some(
+          (candidate) => candidate === alias || candidate.includes(alias),
+        ),
+      )
+    ) {
       return profile;
     }
   }
@@ -283,8 +259,11 @@ const resolveWeatherProfile = (rawLocation: string) => {
 };
 
 export const availableFunctions: Record<string, AvailableFunction> = {
-  get_weather: async ({ location, unit = "celsius" }: WeatherArgs): Promise<WeatherResult> => {
-    await Promise.resolve(); // Make async
+  get_weather: async ({
+    location,
+    unit = "celsius",
+  }: WeatherArgs): Promise<WeatherResult> => {
+    await Promise.resolve();
 
     const profile = resolveWeatherProfile(location);
     const displayLocation = profile?.displayName ?? location;
@@ -293,36 +272,49 @@ export const availableFunctions: Record<string, AvailableFunction> = {
     const humidityValue = profile?.humidity ?? 60;
 
     const tempUnit = unit === "fahrenheit" ? "F" : "C";
-    const tempValue = unit === "fahrenheit" ? Math.round(tempC * 9/5 + 32) : tempC;
+    const tempValue =
+      unit === "fahrenheit" ? Math.round((tempC * 9) / 5 + 32) : tempC;
 
     return {
       location: displayLocation,
       temperature: `${tempValue}°${tempUnit}`,
       condition,
       humidity: `${humidityValue}%`,
-      forecast: "Stable for next 24 hours"
+      forecast: "Stable for next 24 hours",
     };
   },
 
-  calculate: async ({ expression, operation, a, b }: CalculateArgs): Promise<CalculateResult> => {
-    // Real calculator function
+  calculate: async ({
+    expression,
+    operation,
+    a,
+    b,
+  }: CalculateArgs): Promise<CalculateResult> => {
     try {
-      await Promise.resolve(); // Make async
+      await Promise.resolve();
 
-      // If explicit operation with a/b
       if (operation && a !== undefined && b !== undefined) {
         let result: number;
         switch (operation) {
-          case "add": result = a + b; break;
-          case "subtract": result = a - b; break;
-          case "multiply": result = a * b; break;
-          case "divide": result = b !== 0 ? a / b : NaN; break;
-          default: throw new Error("Invalid operation");
+          case "add":
+            result = a + b;
+            break;
+          case "subtract":
+            result = a - b;
+            break;
+          case "multiply":
+            result = a * b;
+            break;
+          case "divide":
+            result = b !== 0 ? a / b : NaN;
+            break;
+          default:
+            throw new Error("Invalid operation");
         }
         return {
           expression: `${a} ${operation} ${b}`,
           result: result.toString(),
-          operation: operation ?? "calculation"
+          operation: operation ?? "calculation",
         };
       }
 
@@ -333,19 +325,22 @@ export const availableFunctions: Record<string, AvailableFunction> = {
       return {
         expression,
         result: result.toString(),
-        operation: operation ?? "calculation"
+        operation: operation ?? "calculation",
       };
     } catch (_error: unknown) {
       return {
         expression,
         error: "Invalid expression",
-        operation: operation ?? "calculation"
+        operation: operation ?? "calculation",
       };
     }
   },
 
-  search_database: async ({ query, table, limit = 10 }: SearchArgs): Promise<SearchResult> => {
-    // Simulate database search
+  search_database: async ({
+    query,
+    table,
+    limit = 10,
+  }: SearchArgs): Promise<SearchResult> => {
     await Promise.resolve();
     const mockResults = [];
     for (let i = 1; i <= Math.min(limit, 5); i++) {
@@ -354,7 +349,7 @@ export const availableFunctions: Record<string, AvailableFunction> = {
         name: `User ${i}`,
         email: `user${i}@example.com`,
         joined: "2024-01-" + String(i).padStart(2, "0"),
-        matched: query.toLowerCase()
+        matched: query.toLowerCase(),
       });
     }
 
@@ -362,24 +357,29 @@ export const availableFunctions: Record<string, AvailableFunction> = {
       query,
       table: table ?? "users",
       total_results: mockResults.length,
-      results: mockResults
+      results: mockResults,
     };
   },
 
-  create_file: async ({ filename, content }: CreateFileArgs): Promise<CreateFileResult> => {
-    // Simulate file creation (don't actually create files in tests)
+  create_file: async ({
+    filename,
+    content,
+  }: CreateFileArgs): Promise<CreateFileResult> => {
     await Promise.resolve();
     return {
       success: true,
       filename,
       size: content.length,
       created_at: new Date().toISOString(),
-      path: `/virtual/test/${filename}`
+      path: `/virtual/test/${filename}`,
     };
   },
 
-  send_email: async ({ to, subject, body: _body }: SendEmailArgs): Promise<SendEmailResult> => {
-    // Simulate email sending
+  send_email: async ({
+    to,
+    subject,
+    body: _body,
+  }: SendEmailArgs): Promise<SendEmailResult> => {
     await Promise.resolve();
     return {
       success: true,
@@ -387,7 +387,7 @@ export const availableFunctions: Record<string, AvailableFunction> = {
       to,
       subject,
       sent_at: new Date().toISOString(),
-      status: "queued"
+      status: "queued",
     };
-  }
+  },
 };

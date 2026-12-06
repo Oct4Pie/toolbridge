@@ -17,7 +17,11 @@ const tools = [
     function: {
       name: "run_bash",
       description: "Run a shell command",
-      parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+      parameters: {
+        type: "object",
+        properties: { command: { type: "string" } },
+        required: ["command"],
+      },
     },
   },
 ];
@@ -30,8 +34,16 @@ const historyRequest = {
       role: "assistant",
       content: null,
       tool_calls: [
-        { id: "call_1", type: "function", function: { name: "run_bash", arguments: "{\"command\":\"ls\"}" } },
-        { id: "call_2", type: "function", function: { name: "run_bash", arguments: "{\"command\":\"date\"}" } },
+        {
+          id: "call_1",
+          type: "function",
+          function: { name: "run_bash", arguments: '{"command":"ls"}' },
+        },
+        {
+          id: "call_2",
+          type: "function",
+          function: { name: "run_bash", arguments: '{"command":"date"}' },
+        },
       ],
     },
     { role: "tool", tool_call_id: "call_1", content: "a.txt\nb.txt" },
@@ -46,7 +58,11 @@ async function translateWith(passTools: boolean): Promise<OpenAIRequest> {
     from: "openai",
     to: "openai",
     request: historyRequest,
-    context: { knownToolNames: ["run_bash"], enableXMLToolParsing: true, passTools },
+    context: {
+      knownToolNames: ["run_bash"],
+      enableXMLToolParsing: true,
+      passTools,
+    },
   });
   expect(result.success, String(result.error)).to.be.true;
   return result.data as OpenAIRequest;
@@ -58,8 +74,8 @@ describe("passTools=false: tool call history", () => {
     const serialized = JSON.stringify(out);
 
     expect(out.tools).to.be.undefined;
-    expect(serialized).to.not.include("\"tool_calls\"");
-    expect(serialized).to.not.include("\"tool_call_id\"");
+    expect(serialized).to.not.include('"tool_calls"');
+    expect(serialized).to.not.include('"tool_call_id"');
     expect(out.messages.map((m) => m.role)).to.not.include("tool");
   });
 
@@ -72,7 +88,9 @@ describe("passTools=false: tool call history", () => {
 
     const last = out.messages[out.messages.length - 1];
     expect(last?.role).to.equal("user");
-    expect(last?.content).to.include("<tool_result name=\"run_bash\" id=\"call_1\">\na.txt\nb.txt\n</tool_result>");
+    expect(last?.content).to.include(
+      '<tool_result name="run_bash" id="call_1">\na.txt\nb.txt\n</tool_result>',
+    );
     expect(last?.content).to.include("Thu Oct 9");
   });
 
@@ -92,12 +110,18 @@ describe("passTools=false: tool call history", () => {
     });
     const out = result.data as OpenAIRequest;
     const assistant = out.messages.find((m) => m.role === "assistant");
-    expect(assistant?.content).to.include("<run_bash id=\"call_1\">\n    <command>ls</command>\n  </run_bash>");
-    expect(assistant?.content).to.include("<run_bash id=\"call_2\">");
+    expect(assistant?.content).to.include(
+      '<run_bash id="call_1">\n    <command>ls</command>\n  </run_bash>',
+    );
+    expect(assistant?.content).to.include('<run_bash id="call_2">');
 
     const last = out.messages[out.messages.length - 1]?.content as string;
-    expect(last.indexOf("<tool_result name=\"run_bash\" id=\"call_2\">\nThu Oct 9")).to.equal(0);
-    expect(last).to.include("<tool_result name=\"run_bash\" id=\"call_1\">\na.txt\n</tool_result>");
+    expect(
+      last.indexOf('<tool_result name="run_bash" id="call_2">\nThu Oct 9'),
+    ).to.equal(0);
+    expect(last).to.include(
+      '<tool_result name="run_bash" id="call_1">\na.txt\n</tool_result>',
+    );
   });
 
   it("wraps values containing markup in CDATA", async () => {
@@ -110,13 +134,24 @@ describe("passTools=false: tool call history", () => {
           {
             role: "assistant",
             content: null,
-            tool_calls: [{
-              id: "call_1",
-              type: "function",
-              function: { name: "run_bash", arguments: JSON.stringify({ command: "echo '</command>' && a]]>b" }) },
-            }],
+            tool_calls: [
+              {
+                id: "call_1",
+                type: "function",
+                function: {
+                  name: "run_bash",
+                  arguments: JSON.stringify({
+                    command: "echo '</command>' && a]]>b",
+                  }),
+                },
+              },
+            ],
           },
-          { role: "tool", tool_call_id: "call_1", content: "<html></tool_result>" },
+          {
+            role: "tool",
+            tool_call_id: "call_1",
+            content: "<html></tool_result>",
+          },
         ],
       },
       context: { passTools: false },
@@ -126,7 +161,7 @@ describe("passTools=false: tool call history", () => {
       "<command><![CDATA[echo '</command>' && a]]]]><![CDATA[>b]]></command>",
     );
     expect(out.messages[1]?.content).to.equal(
-      "<tool_result name=\"run_bash\" id=\"call_1\">\n<![CDATA[<html></tool_result>]]>\n</tool_result>",
+      '<tool_result name="run_bash" id="call_1">\n<![CDATA[<html></tool_result>]]>\n</tool_result>',
     );
   });
 
@@ -138,7 +173,11 @@ describe("passTools=false: tool call history", () => {
         model: "m",
         messages: [
           { role: "user", content: "List files" },
-          { role: "assistant", content: null, function_call: { name: "run_bash", arguments: "{\"command\":\"ls\"}" } },
+          {
+            role: "assistant",
+            content: null,
+            function_call: { name: "run_bash", arguments: '{"command":"ls"}' },
+          },
           { role: "function", name: "run_bash", content: "a.txt" },
         ],
       },
@@ -148,9 +187,17 @@ describe("passTools=false: tool call history", () => {
     const out = result.data as OpenAIRequest;
     const serialized = JSON.stringify(out.messages);
     expect(serialized).to.not.include("function_call");
-    expect(out.messages.map((m) => m.role)).to.deep.equal(["user", "assistant", "user"]);
-    expect(out.messages[1]?.content).to.match(/<run_bash id="[^"]+">\n {4}<command>ls<\/command>/);
-    expect(out.messages[2]?.content).to.match(/^<tool_result name="run_bash" id="[^"]+">\na\.txt\n<\/tool_result>$/);
+    expect(out.messages.map((m) => m.role)).to.deep.equal([
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(out.messages[1]?.content).to.match(
+      /<run_bash id="[^"]+">\n {4}<command>ls<\/command>/,
+    );
+    expect(out.messages[2]?.content).to.match(
+      /^<tool_result name="run_bash" id="[^"]+">\na\.txt\n<\/tool_result>$/,
+    );
   });
 
   it("keeps native history untouched when passTools=true", async () => {

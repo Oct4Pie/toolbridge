@@ -15,17 +15,22 @@ interface ToolCallResult {
 }
 
 describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
-  it("should handle parameter value with XML entities", () => {
+  it("handle parameter value with XML entities", () => {
     const text = `Text <tool_name><param><value> & "quotes'</param></tool_name> After`;
-    const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
+    const result: ExtractedToolCall | null = extractToolCall(text, [
+      "tool_name",
+    ]);
 
     if (result?.name === "tool_name") {
       assert.strictEqual(
-        (result.arguments as Record<string, unknown>)['param'],
+        (result.arguments as Record<string, unknown>)["param"],
         "<value> & \"quotes'",
         "Test Case 1 Failed: Parameter value mismatch",
       );
-    } else if (result && ((result as ToolCallResult).toolCalls?.length ?? 0) > 0) {
+    } else if (
+      result &&
+      ((result as ToolCallResult).toolCalls?.length ?? 0) > 0
+    ) {
       const resultWithToolCalls = result as ToolCallResult;
       const expectedToolCall = {
         tool_name: "tool_name",
@@ -53,18 +58,24 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
     }
   });
 
-  it("should handle parameter value with angle brackets (unescaped - potentially problematic)", () => {
+  it("handle parameter value with angle brackets (unescaped - potentially problematic)", () => {
     const text =
       "Text <tool_name><param>some <tag> here</param></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
+    const result: ExtractedToolCall | null = extractToolCall(text, [
+      "tool_name",
+    ]);
 
     if (result?.name === "tool_name") {
       assert.strictEqual(
-        (result.arguments as Record<string, unknown>)['param'],
+        (result.arguments as Record<string, unknown>)["param"],
         "some <tag> here",
         "Test Case 2 Failed: Parameter value mismatch (unescaped <>)",
       );
-    } else if (result && (result as ToolCallResult).toolCalls && ((result as ToolCallResult).toolCalls?.length ?? 0) > 0) {
+    } else if (
+      result &&
+      (result as ToolCallResult).toolCalls &&
+      ((result as ToolCallResult).toolCalls?.length ?? 0) > 0
+    ) {
       const resultWithToolCalls = result as ToolCallResult;
       const expectedToolCall = {
         tool_name: "tool_name",
@@ -93,49 +104,59 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
       );
     }
   });
-  
-  it("should handle parameter value with CDATA section", () => {
+
+  it("handle parameter value with CDATA section", () => {
     const text =
       'Text <tool_name><param><![CDATA[<value> & "unescaped" content]]></param></tool_name> After';
-    const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
+    const result: ExtractedToolCall | null = extractToolCall(text, [
+      "tool_name",
+    ]);
 
     assert.ok(result, "Result should not be null");
     assert.strictEqual(result.name, "tool_name", "Tool name should be correct");
 
     assert.strictEqual(
-      (result.arguments as Record<string, unknown>)['param'],
+      (result.arguments as Record<string, unknown>)["param"],
       '<value> & "unescaped" content',
       "CDATA content should be extracted (inner content only)",
     );
   });
 
-  it("should handle parameter value with mixed CDATA and regular text", () => {
+  it("handle parameter value with mixed CDATA and regular text", () => {
     const text =
       "Text <tool_name><param>Regular text <![CDATA[<cdata>]]> more text</param></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
+    const result: ExtractedToolCall | null = extractToolCall(text, [
+      "tool_name",
+    ]);
 
     assert.ok(result, "Result should not be null");
     assert.strictEqual(result.name, "tool_name", "Tool name should be correct");
 
     assert.strictEqual(
-      (result.arguments as Record<string, unknown>)['param'],
+      (result.arguments as Record<string, unknown>)["param"],
       "Regular text <cdata> more text",
       "Mixed CDATA content should have CDATA extracted",
     );
   });
 
-  it("should handle parameter value with newline characters", () => {
+  it("handle parameter value with newline characters", () => {
     const text =
       "Text <tool_name><param>Line 1\nLine 2\r\nLine 3</param></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, ["tool_name"]);
+    const result: ExtractedToolCall | null = extractToolCall(text, [
+      "tool_name",
+    ]);
 
     if (result?.name === "tool_name") {
       assert.strictEqual(
-        (result.arguments as Record<string, unknown>)['param'],
+        (result.arguments as Record<string, unknown>)["param"],
         "Line 1\nLine 2\r\nLine 3",
         "Test Case 5 Failed: Parameter value mismatch (Newlines)",
       );
-    } else if (result && (result as ToolCallResult).toolCalls && ((result as ToolCallResult).toolCalls?.length ?? 0) > 0) {
+    } else if (
+      result &&
+      (result as ToolCallResult).toolCalls &&
+      ((result as ToolCallResult).toolCalls?.length ?? 0) > 0
+    ) {
       const resultWithToolCalls = result as ToolCallResult;
       const expectedToolCall = {
         tool_name: "tool_name",

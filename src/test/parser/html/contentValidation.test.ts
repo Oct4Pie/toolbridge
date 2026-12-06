@@ -4,7 +4,10 @@ import { describe, it } from "mocha";
 import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
 import { extractToolCall } from "../../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../../types/index.js";
 
 interface TestCase {
   name: string;
@@ -101,12 +104,17 @@ filtered = [x for x in range(20) if x < 15]</code>
 
   testCases.forEach((testCase) => {
     it(`should properly handle ${testCase.name}`, function () {
-      const detection: ToolCallDetectionResult = detectPotentialToolCall(testCase.content, knownTools);
+      const detection: ToolCallDetectionResult = detectPotentialToolCall(
+        testCase.content,
+        knownTools,
+      );
       expect(detection).to.not.be.null;
       expect(detection.mightBeToolCall).to.be.true;
 
       try {
-        const parsedResult: ExtractedToolCall | null = extractToolCall(testCase.content);
+        const parsedResult: ExtractedToolCall | null = extractToolCall(
+          testCase.content,
+        );
 
         if (parsedResult) {
           const args = parsedResult.arguments;

@@ -49,11 +49,11 @@ testFiles.forEach((file) => {
 
   if (result.status === 0) {
     passed++;
-    console.log(`✅ Passed: ${relativePath}`);
+    console.log(`Passed: ${relativePath}`);
   } else {
     failed++;
     errorFiles.push(relativePath);
-    console.log(`❌ Failed: ${relativePath}`);
+    console.log(`Failed: ${relativePath}`);
   }
 });
 

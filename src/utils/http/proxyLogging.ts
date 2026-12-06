@@ -1,7 +1,3 @@
-/**
- * Proxy logging utilities
- */
-
 import { logger } from "../../logging/index.js";
 
 import { redactHeaders } from "./headerUtils.js";
@@ -15,10 +11,6 @@ interface ProxyRequest {
   path: string;
 }
 
-/**
- * Log proxy request details with sanitized body
- * Centralizes duplicate logging code from genericProxy and ollamaProxy
- */
 export const logRequestDetails = (
   label: string,
   req: ProxyRequest,
@@ -36,7 +28,11 @@ export const logRequestDetails = (
     let safeBody: unknown;
     try {
       safeBody = JSON.parse(JSON.stringify(body));
-      if (typeof safeBody === "object" && safeBody !== null && "api_key" in safeBody) {
+      if (
+        typeof safeBody === "object" &&
+        safeBody !== null &&
+        "api_key" in safeBody
+      ) {
         (safeBody as Record<string, unknown>)["api_key"] = "********";
       }
     } catch {

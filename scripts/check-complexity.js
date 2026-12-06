@@ -1,17 +1,9 @@
 #!/usr/bin/env node
 
-/**
- * Checks:
- * - Cyclomatic complexity (max: 10)
- * - File size (max: 300 lines)
- * - Function size (max: 50 lines)
-
- */
-
-import { readFileSync, readdirSync, statSync } from 'fs';
-import { join, relative } from 'path';
-import { fileURLToPath } from 'url';
-import { dirname } from 'path';
+import { readFileSync, readdirSync, statSync } from "fs";
+import { join, relative } from "path";
+import { fileURLToPath } from "url";
+import { dirname } from "path";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -19,19 +11,18 @@ const __dirname = dirname(__filename);
 const COMPLEXITY_LIMIT = 10;
 const MAX_FILE_LINES = 300;
 const MAX_FUNCTION_LINES = 50;
-const SRC_DIR = join(__dirname, '..', 'src');
+const SRC_DIR = join(__dirname, "..", "src");
 
-// Legacy files being refactored - warnings only
 const LEGACY_FILES = [
-  'src/parsers/xml/toolCallParser.ts',
-  'src/parsers/xml/xmlUtils.ts',
-  'src/handlers/stream/formatConvertingStreamProcessor.ts',
-  'src/handlers/stream/openaiStreamProcessor.ts',
-  'src/handlers/stream/ollamaStreamProcessor.ts',
-  'src/translation/converters/ollama.ts',
-  'src/translation/engine/translator.ts',
-  'src/services/modelService.ts',
-  'src/services/translationService.ts',
+  "src/parsers/xml/toolCallParser.ts",
+  "src/parsers/xml/xmlUtils.ts",
+  "src/handlers/stream/formatConvertingStreamProcessor.ts",
+  "src/handlers/stream/openaiStreamProcessor.ts",
+  "src/handlers/stream/ollamaStreamProcessor.ts",
+  "src/translation/converters/ollama.ts",
+  "src/translation/engine/translator.ts",
+  "src/services/modelService.ts",
+  "src/services/translationService.ts",
 ];
 
 const violations = [];
@@ -45,9 +36,18 @@ function getAllTsFiles(dir) {
     const fullPath = join(dir, item);
     const stat = statSync(fullPath);
 
-    if (stat.isDirectory() && !item.startsWith('.') && item !== 'test' && item !== 'node_modules') {
+    if (
+      stat.isDirectory() &&
+      !item.startsWith(".") &&
+      item !== "test" &&
+      item !== "node_modules"
+    ) {
       files.push(...getAllTsFiles(fullPath));
-    } else if (item.endsWith('.ts') && !item.endsWith('.d.ts') && !item.endsWith('.test.ts')) {
+    } else if (
+      item.endsWith(".ts") &&
+      !item.endsWith(".d.ts") &&
+      !item.endsWith(".test.ts")
+    ) {
       files.push(fullPath);
     }
   }
@@ -56,14 +56,16 @@ function getAllTsFiles(dir) {
 }
 
 function isLegacyFile(filePath) {
-  const relativePath = relative(join(__dirname, '..'), filePath);
-  return LEGACY_FILES.some(legacy => relativePath.includes(legacy.replace(/\//g, '\\')));
+  const relativePath = relative(join(__dirname, ".."), filePath);
+  return LEGACY_FILES.some((legacy) =>
+    relativePath.includes(legacy.replace(/\//g, "\\")),
+  );
 }
 
 function countLines(content) {
-  return content.split('\n').filter(line => {
+  return content.split("\n").filter((line) => {
     const trimmed = line.trim();
-    return trimmed.length > 0 && !trimmed.startsWith('//');
+    return trimmed.length > 0 && !trimmed.startsWith("//");
   }).length;
 }
 
@@ -73,11 +75,11 @@ function checkFileSize(filePath, content) {
 
   if (lines > MAX_FILE_LINES) {
     const violation = {
-      type: 'file-size',
+      type: "file-size",
       file: relative(SRC_DIR, filePath),
       value: lines,
       limit: MAX_FILE_LINES,
-      message: `File exceeds ${MAX_FILE_LINES} lines (${lines} lines)`
+      message: `File exceeds ${MAX_FILE_LINES} lines (${lines} lines)`,
     };
 
     if (isLegacy) {
@@ -89,12 +91,12 @@ function checkFileSize(filePath, content) {
 }
 
 function checkFunctionSize(filePath, content) {
-  const lines = content.split('\n');
+  const lines = content.split("\n");
   const isLegacy = isLegacyFile(filePath);
 
   let inFunction = false;
   let functionStart = 0;
-  let functionName = '';
+  let functionName = "";
   let braceDepth = 0;
   let functionLines = [];
 
@@ -102,20 +104,25 @@ function checkFunctionSize(filePath, content) {
     const line = lines[i];
     const trimmed = line.trim();
 
-    // Skip comments
-    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) {
+    if (
+      trimmed.startsWith("//") ||
+      trimmed.startsWith("*") ||
+      trimmed.startsWith("/*")
+    ) {
       continue;
     }
 
-    // Detect function start
-    if (!inFunction && (
-      trimmed.includes('function ') ||
-      /^\s*(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(line) ||
-      /^\s*(public|private|protected)\s+(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(line)
-    )) {
+    if (
+      !inFunction &&
+      (trimmed.includes("function ") ||
+        /^\s*(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(line) ||
+        /^\s*(public|private|protected)\s+(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(
+          line,
+        ))
+    ) {
       inFunction = true;
       functionStart = i;
-      functionName = trimmed.match(/(\w+)\s*\(/)?.[1] || 'anonymous';
+      functionName = trimmed.match(/(\w+)\s*\(/)?.[1] || "anonymous";
       functionLines = [line];
       braceDepth = 0;
     }
@@ -125,26 +132,24 @@ function checkFunctionSize(filePath, content) {
         functionLines.push(line);
       }
 
-      // Count braces
       braceDepth += (line.match(/{/g) || []).length;
       braceDepth -= (line.match(/}/g) || []).length;
 
-      // Function ended
-      if (braceDepth === 0 && line.includes('}')) {
-        const nonEmptyLines = functionLines.filter(l => {
+      if (braceDepth === 0 && line.includes("}")) {
+        const nonEmptyLines = functionLines.filter((l) => {
           const t = l.trim();
-          return t.length > 0 && !t.startsWith('//');
+          return t.length > 0 && !t.startsWith("//");
         }).length;
 
         if (nonEmptyLines > MAX_FUNCTION_LINES) {
           const violation = {
-            type: 'function-size',
+            type: "function-size",
             file: relative(SRC_DIR, filePath),
             function: functionName,
             line: functionStart + 1,
             value: nonEmptyLines,
             limit: MAX_FUNCTION_LINES,
-            message: `Function '${functionName}' exceeds ${MAX_FUNCTION_LINES} lines (${nonEmptyLines} lines)`
+            message: `Function '${functionName}' exceeds ${MAX_FUNCTION_LINES} lines (${nonEmptyLines} lines)`,
           };
 
           if (isLegacy) {
@@ -170,46 +175,47 @@ function estimateComplexity(filePath, content) {
     /\bwhile\s*\(/g,
     /\bcase\s+/g,
     /\bcatch\s*\(/g,
-    /\?\s*[^:]+\s*:/g,  // ternary
+    /\?\s*[^:]+\s*:/g,
     /&&/g,
     /\|\|/g,
   ];
 
-  const lines = content.split('\n');
+  const lines = content.split("\n");
   let inFunction = false;
   let functionStart = 0;
-  let functionName = '';
-  let functionContent = '';
+  let functionName = "";
+  let functionContent = "";
   let braceDepth = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trim();
 
-    // Detect function start
-    if (!inFunction && (
-      trimmed.includes('function ') ||
-      /^\s*(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(line) ||
-      /^\s*(public|private|protected)\s+(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(line)
-    )) {
+    if (
+      !inFunction &&
+      (trimmed.includes("function ") ||
+        /^\s*(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(line) ||
+        /^\s*(public|private|protected)\s+(async\s+)?(\w+)\s*\([^)]*\)\s*{/.test(
+          line,
+        ))
+    ) {
       inFunction = true;
       functionStart = i;
-      functionName = trimmed.match(/(\w+)\s*\(/)?.[1] || 'anonymous';
+      functionName = trimmed.match(/(\w+)\s*\(/)?.[1] || "anonymous";
       functionContent = line;
       braceDepth = 0;
     }
 
     if (inFunction) {
       if (i > functionStart) {
-        functionContent += '\n' + line;
+        functionContent += "\n" + line;
       }
 
       braceDepth += (line.match(/{/g) || []).length;
       braceDepth -= (line.match(/}/g) || []).length;
 
-      if (braceDepth === 0 && line.includes('}')) {
-        // Calculate complexity
-        let complexity = 1; // Base complexity
+      if (braceDepth === 0 && line.includes("}")) {
+        let complexity = 1;
         for (const pattern of complexityPatterns) {
           const matches = functionContent.match(pattern);
           if (matches) {
@@ -219,13 +225,13 @@ function estimateComplexity(filePath, content) {
 
         if (complexity > COMPLEXITY_LIMIT) {
           const violation = {
-            type: 'complexity',
+            type: "complexity",
             file: relative(SRC_DIR, filePath),
             function: functionName,
             line: functionStart + 1,
             value: complexity,
             limit: COMPLEXITY_LIMIT,
-            message: `Function '${functionName}' has cyclomatic complexity ${complexity} (limit: ${COMPLEXITY_LIMIT})`
+            message: `Function '${functionName}' has cyclomatic complexity ${complexity} (limit: ${COMPLEXITY_LIMIT})`,
           };
 
           if (isLegacy) {
@@ -236,27 +242,28 @@ function estimateComplexity(filePath, content) {
         }
 
         inFunction = false;
-        functionContent = '';
+        functionContent = "";
       }
     }
   }
 }
 
-console.log('🔍 Analyzing code complexity...\n');
+console.log("Analyzing code complexity...\n");
 
 try {
   const files = getAllTsFiles(SRC_DIR);
 
   for (const file of files) {
-    const content = readFileSync(file, 'utf8');
+    const content = readFileSync(file, "utf8");
     checkFileSize(file, content);
     checkFunctionSize(file, content);
     estimateComplexity(file, content);
   }
 
-  // Report warnings
   if (warnings.length > 0) {
-    console.log('⚠️  Legacy file warnings (will become errors after refactoring):\n');
+    console.log(
+      "Legacy file warnings (will become errors after refactoring):\n",
+    );
     for (const w of warnings) {
       console.log(`  ${w.type}: ${w.file}`);
       if (w.function) {
@@ -266,9 +273,8 @@ try {
     }
   }
 
-  // Report violations
   if (violations.length > 0) {
-    console.log('❌ Complexity violations found:\n');
+    console.log("Complexity violations found:\n");
     for (const v of violations) {
       console.log(`  ${v.type}: ${v.file}`);
       if (v.function) {
@@ -281,11 +287,13 @@ try {
     process.exit(1);
   }
 
-  console.log('✅ All complexity checks passed!');
+  console.log("All complexity checks passed!");
   if (warnings.length > 0) {
-    console.log(`⚠️  ${warnings.length} warnings in legacy files (will be fixed in Week 3-4)`);
+    console.log(
+      `${warnings.length} warnings in legacy files (will be fixed in Week 3-4)`,
+    );
   }
 } catch (error) {
-  console.error('❌ Error running complexity analysis:', error.message);
+  console.error("Error running complexity analysis:", error.message);
   process.exit(1);
 }

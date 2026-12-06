@@ -4,7 +4,10 @@ import { after, describe, it } from "mocha";
 import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
 import { extractToolCall } from "../../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../../types/index.js";
 
 interface StreamingResult {
   buffer: string;
@@ -61,7 +64,7 @@ describe("Partial XML Detection Tests", function () {
     return { buffer, detected, extracted, error };
   }
 
-  it("should detect a partial tool call at the beginning", function () {
+  it("detect a partial tool call at the beginning", function () {
     totalTests++;
 
     const content = `<insert_edit_into_file>
@@ -72,7 +75,10 @@ describe("Partial XML Detection Tests", function () {
   }</code>
 </insert`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      content,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
@@ -88,7 +94,7 @@ describe("Partial XML Detection Tests", function () {
     passCount++;
   });
 
-  it("should detect a tool call that arrives in chunks", function () {
+  it("detect a tool call that arrives in chunks", function () {
     totalTests++;
 
     const chunks: string[] = [
@@ -108,15 +114,12 @@ describe("Partial XML Detection Tests", function () {
     expect(result.extracted).to.not.be.null;
     const ext = result.extracted as ExtractedToolCall;
     expect(ext.name).to.equal("insert_edit_into_file");
-    expect(ext.arguments).to.have.property(
-      "explanation",
-      "Update code",
-    );
+    expect(ext.arguments).to.have.property("explanation", "Update code");
 
     passCount++;
   });
 
-  it("should handle partial closing tags", function () {
+  it("handle partial closing tags", function () {
     totalTests++;
 
     const content = `<create_file>
@@ -124,7 +127,10 @@ describe("Partial XML Detection Tests", function () {
   <content>Hello world</content>
 </create_fi`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      content,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
@@ -133,13 +139,16 @@ describe("Partial XML Detection Tests", function () {
     passCount++;
   });
 
-  it("should not extract from partial XML", function () {
+  it("not extract from partial XML", function () {
     totalTests++;
 
     const content = `<search>
   <query>How to implement`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      content,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
@@ -151,7 +160,7 @@ describe("Partial XML Detection Tests", function () {
     passCount++;
   });
 
-  it("should handle nested tags in partial content", function () {
+  it("handle nested tags in partial content", function () {
     totalTests++;
 
     const content = `<insert_edit_into_file>
@@ -164,7 +173,10 @@ describe("Partial XML Detection Tests", function () {
     </div>
   </cod`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      content,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;

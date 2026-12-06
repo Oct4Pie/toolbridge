@@ -14,7 +14,9 @@ describe("Tool names with regex metacharacters", () => {
     const text = "some text <c++><q>1</q></c++> more";
     expect(() => extractToolCall(text, names)).to.not.throw();
     expect(() => extractToolCallUnified(text, names)).to.not.throw();
-    expect(() => attemptPartialToolCallExtraction(text, names, null)).to.not.throw();
+    expect(() =>
+      attemptPartialToolCallExtraction(text, names, null),
+    ).to.not.throw();
     expect(() => detectPotentialToolCall("<c++>hi</c++", names)).to.not.throw();
   });
 
@@ -32,7 +34,10 @@ describe("Tool names with regex metacharacters", () => {
     const text = "prefix <getXweather><city>x</city></getXweather>";
     expect(extractToolCall(text, ["get.weather"])).to.equal(null);
 
-    const ok = extractToolCall("prefix <get.weather><city>Paris</city></get.weather>", ["get.weather"]);
+    const ok = extractToolCall(
+      "prefix <get.weather><city>Paris</city></get.weather>",
+      ["get.weather"],
+    );
     expect(ok?.name).to.equal("get.weather");
     expect(ok?.arguments).to.deep.equal({ city: "Paris" });
   });

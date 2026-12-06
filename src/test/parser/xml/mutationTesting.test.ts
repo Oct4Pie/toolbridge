@@ -67,13 +67,16 @@ describe("Mutation Testing for XML Parser", function () {
 
       xml.replace(/</g, "&lt;").replace(/>/g, "&gt;"),
 
-      xml.replace(/<(\w+)>/g, (_match: string, p1: string) => `<${p1.toUpperCase()}>`),
+      xml.replace(
+        /<(\w+)>/g,
+        (_match: string, p1: string) => `<${p1.toUpperCase()}>`,
+      ),
 
       xml.replace(/>([^<]+)</g, `>$1${String.fromCodePoint(0x1f600)}<`),
     ];
   }
 
-  it("should handle various mutations of valid XML", function () {
+  it("handle various mutations of valid XML", function () {
     let totalTests = 0;
     let passedTests = 0;
 

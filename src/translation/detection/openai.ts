@@ -6,7 +6,11 @@ export function isOpenAIFormat(obj: unknown): obj is Record<string, unknown> {
       return true;
     }
 
-    if (typeof record["object"] === "string" && record["object"] === "chat.completion.chunk" && Array.isArray(record["choices"])) {
+    if (
+      typeof record["object"] === "string" &&
+      record["object"] === "chat.completion.chunk" &&
+      Array.isArray(record["choices"])
+    ) {
       return true;
     }
   }

@@ -5,10 +5,10 @@ import { OpenAISSEStreamProcessor } from "../../../handlers/stream/processors/Op
 import type { Response } from "express";
 
 interface Tool {
-  type: 'function';
+  type: "function";
   function: {
     name: string;
-    parameters: { type: 'object'; properties: Record<string, unknown> };
+    parameters: { type: "object"; properties: Record<string, unknown> };
   };
 }
 
@@ -23,11 +23,11 @@ class MockResponse extends EventEmitter {
   }
 
   end(): void {
-    this.emit('end');
+    this.emit("end");
     this.writableEnded = true;
   }
 
-  setHeader(_name: string, _value: string): void { }
+  setHeader(_name: string, _value: string): void {}
 
   getChunks(): string[] {
     return this.chunks;
@@ -38,7 +38,7 @@ describe("Stream Splitting LLM Pattern Tests", function () {
   this.timeout(5000);
 
   const hasToolCall = (chunks: string[], toolName?: string): boolean => {
-    return chunks.some(chunk => {
+    return chunks.some((chunk) => {
       if (!chunk.startsWith("data: ")) return false;
       const data = chunk.substring(6).trim();
       if (data === "[DONE]") return false;
@@ -60,14 +60,34 @@ describe("Stream Splitting LLM Pattern Tests", function () {
   };
 
   const tools = [
-    { type: 'function', function: { name: "search", parameters: { type: 'object', properties: {} } } } as Tool,
-    { type: 'function', function: { name: "run_code", parameters: { type: 'object', properties: {} } } } as Tool,
-    { type: 'function', function: { name: "analyze", parameters: { type: 'object', properties: {} } } } as Tool,
+    {
+      type: "function",
+      function: {
+        name: "search",
+        parameters: { type: "object", properties: {} },
+      },
+    } as Tool,
+    {
+      type: "function",
+      function: {
+        name: "run_code",
+        parameters: { type: "object", properties: {} },
+      },
+    } as Tool,
+    {
+      type: "function",
+      function: {
+        name: "analyze",
+        parameters: { type: "object", properties: {} },
+      },
+    } as Tool,
   ];
 
-  it("should handle split tool calls across chunks", function (done) {
+  it("handle split tool calls across chunks", function (done) {
     const mockRes = new MockResponse();
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
     processor.setTools(tools);
 
     const inputs = [
@@ -80,7 +100,9 @@ describe("Stream Splitting LLM Pattern Tests", function () {
       '{"id":"7","choices":[{"delta":{"content":"arch>"}}]}',
     ];
 
-    inputs.forEach((input) => processor.processChunk(Buffer.from(`data: ${input}\n\n`)));
+    inputs.forEach((input) =>
+      processor.processChunk(Buffer.from(`data: ${input}\n\n`)),
+    );
     processor.end();
 
     setTimeout(() => {
@@ -92,9 +114,11 @@ describe("Stream Splitting LLM Pattern Tests", function () {
     }, 100);
   });
 
-  it("should handle LLM thinking before providing valid XML", function (done) {
+  it("handle LLM thinking before providing valid XML", function (done) {
     const mockRes = new MockResponse();
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
     processor.setTools(tools);
 
     const inputs = [
@@ -106,7 +130,9 @@ describe("Stream Splitting LLM Pattern Tests", function () {
       '{"id":"6","choices":[{"delta":{"content":"</search>"}}]}',
     ];
 
-    inputs.forEach((input) => processor.processChunk(Buffer.from(`data: ${input}\n\n`)));
+    inputs.forEach((input) =>
+      processor.processChunk(Buffer.from(`data: ${input}\n\n`)),
+    );
     processor.end();
 
     setTimeout(() => {
@@ -118,9 +144,11 @@ describe("Stream Splitting LLM Pattern Tests", function () {
     }, 100);
   });
 
-  it("should handle code explanations mixed with XML tool calls", function (done) {
+  it("handle code explanations mixed with XML tool calls", function (done) {
     const mockRes = new MockResponse();
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
     processor.setTools(tools);
 
     const inputs = [
@@ -134,28 +162,36 @@ describe("Stream Splitting LLM Pattern Tests", function () {
       '{"id":"8","choices":[{"delta":{"content":"</run_code>"}}]}',
     ];
 
-    inputs.forEach((input) => processor.processChunk(Buffer.from(`data: ${input}\n\n`)));
+    inputs.forEach((input) =>
+      processor.processChunk(Buffer.from(`data: ${input}\n\n`)),
+    );
     processor.end();
 
     setTimeout(() => {
       if (hasToolCall(mockRes.getChunks(), "run_code")) {
         done();
       } else {
-        done(new Error("Tool call 'run_code' not detected in code explanation"));
+        done(
+          new Error("Tool call 'run_code' not detected in code explanation"),
+        );
       }
     }, 100);
   });
 
-  it("should handle extreme delays between XML parts", function (done) {
+  it("handle extreme delays between XML parts", function (done) {
     const mockRes = new MockResponse();
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
     processor.setTools(tools);
 
-    const chunk1 = '{"id":"1","choices":[{"delta":{"content":"<search><query>typescript generics"}}]}';
+    const chunk1 =
+      '{"id":"1","choices":[{"delta":{"content":"<search><query>typescript generics"}}]}';
     processor.processChunk(Buffer.from(`data: ${chunk1}\n\n`));
 
     setTimeout(() => {
-      const chunk2 = '{"id":"2","choices":[{"delta":{"content":" examples</query></search>"}}]}';
+      const chunk2 =
+        '{"id":"2","choices":[{"delta":{"content":" examples</query></search>"}}]}';
       processor.processChunk(Buffer.from(`data: ${chunk2}\n\n`));
       processor.end();
 

@@ -13,7 +13,11 @@ const tools = [
     function: {
       name: "run_bash",
       description: "Run a shell command",
-      parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] },
+      parameters: {
+        type: "object",
+        properties: { command: { type: "string" } },
+        required: ["command"],
+      },
     },
   },
   {
@@ -38,7 +42,6 @@ const ollamaHistory = {
         { function: { name: "get_time", arguments: {} } },
       ],
     },
-    // Results arrive out of order
     { role: "tool", tool_name: "get_time", content: "12:00" },
     { role: "tool", tool_name: "run_bash", content: "a.txt\nb.txt" },
   ],
@@ -46,12 +49,19 @@ const ollamaHistory = {
   stream: false,
 } as unknown as OllamaRequest;
 
-async function translateFromOllama(to: LLMProvider, passTools: boolean): Promise<unknown> {
+async function translateFromOllama(
+  to: LLMProvider,
+  passTools: boolean,
+): Promise<unknown> {
   const result = await translate({
     from: "ollama",
     to,
     request: ollamaHistory,
-    context: { knownToolNames: ["run_bash", "get_time"], enableXMLToolParsing: true, passTools },
+    context: {
+      knownToolNames: ["run_bash", "get_time"],
+      enableXMLToolParsing: true,
+      passTools,
+    },
   });
   expect(result.success, String(result.error)).to.be.true;
   return result.data;
@@ -63,7 +73,7 @@ describe("Ollama tool history", () => {
     const messages = out.messages ?? [];
     const serialized = JSON.stringify(messages);
 
-    expect(serialized).to.not.include("\"tool_calls\"");
+    expect(serialized).to.not.include('"tool_calls"');
     expect(messages.map((m) => m.role)).to.not.include("tool");
 
     const assistant = messages.find((m) => m.role === "assistant");
@@ -81,7 +91,7 @@ describe("Ollama tool history", () => {
     const assistant = out.messages.find((m) => m.role === "assistant");
     const calls = assistant?.tool_calls ?? [];
     expect(calls).to.have.length(2);
-    expect(calls[0]?.function.arguments).to.equal("{\"command\":\"ls\"}");
+    expect(calls[0]?.function.arguments).to.equal('{"command":"ls"}');
     expect(new Set(calls.map((c) => c.id)).size).to.equal(2);
 
     const results = out.messages.filter((m) => m.role === "tool");
@@ -93,7 +103,8 @@ describe("Ollama tool history", () => {
   it("synthesizes the same ids for the same history", async () => {
     const first = (await translateFromOllama("openai", true)) as OpenAIRequest;
     const second = (await translateFromOllama("openai", true)) as OpenAIRequest;
-    const ids = (r: OpenAIRequest): string[] => r.messages.flatMap((m) => m.tool_calls?.map((c) => c.id) ?? []);
+    const ids = (r: OpenAIRequest): string[] =>
+      r.messages.flatMap((m) => m.tool_calls?.map((c) => c.id) ?? []);
     expect(ids(first)).to.deep.equal(ids(second));
   });
 
@@ -101,10 +112,16 @@ describe("Ollama tool history", () => {
     const out = (await translateFromOllama("ollama", true)) as OllamaRequest;
     const messages = out.messages ?? [];
     const assistant = messages.find((m) => m.role === "assistant");
-    expect(assistant?.tool_calls?.[0]?.function).to.deep.include({ name: "run_bash", arguments: { command: "ls" } });
+    expect(assistant?.tool_calls?.[0]?.function).to.deep.include({
+      name: "run_bash",
+      arguments: { command: "ls" },
+    });
 
     const results = messages.filter((m) => m.role === "tool");
-    expect(results.map((m) => m.tool_name)).to.deep.equal(["get_time", "run_bash"]);
+    expect(results.map((m) => m.tool_name)).to.deep.equal([
+      "get_time",
+      "run_bash",
+    ]);
     expect(results[1]?.content).to.equal("a.txt\nb.txt");
   });
 });

@@ -45,6 +45,8 @@ export const buildOllamaBackendUrl = (path?: string): string => {
 
 /** Joins an OpenAI API path onto a base URL with or without a trailing /v1. */
 export const joinOpenAIApiPath = (base: string, path?: string): string => {
-  const root = normalizeBase(base).replace(/\/chat\/completions$/, "").replace(/\/v1$/, "");
+  const root = normalizeBase(base)
+    .replace(/\/chat\/completions$/, "")
+    .replace(/\/v1$/, "");
   return `${root}/v1${normalizePath(path)}`;
 };

@@ -1,43 +1,28 @@
-/**
- * Shared request handler utilities
- *
- * Centralizes common logic used across handlers:
- * - Auth header extraction
- * - Debug logging
- * - Success response sending
- */
+import { logger } from "../../logging/index.js";
+import { configService } from "../../services/index.js";
 
-import { logger } from '../../logging/index.js';
-import { configService } from '../../services/index.js';
-
-import type { Request, Response } from 'express';
+import type { Request, Response } from "express";
 
 /**
  * Extract authorization header from request
  * Returns string if present, undefined otherwise
  */
 export function extractAuthHeader(req: Request): string | undefined {
-  return typeof req.headers.authorization === 'string'
+  return typeof req.headers.authorization === "string"
     ? req.headers.authorization
     : undefined;
 }
 
-/**
- * Log response payload if debug mode is enabled
- */
 export function logDebugResponse(context: string, response: unknown): void {
   if (configService.isDebugMode()) {
     logger.debugJson(`[${context}] Response payload:`, response);
   }
 }
 
-/**
- * Send JSON success response with optional debug logging
- */
 export function sendSuccessJSON(
   res: Response,
   data: unknown,
-  debugContext?: string
+  debugContext?: string,
 ): void {
   if (debugContext) {
     logDebugResponse(debugContext, data);
@@ -45,11 +30,8 @@ export function sendSuccessJSON(
   res.status(200).json(data);
 }
 
-/**
- * Get backend mode and auth header - common pattern across handlers
- */
 export function getBackendContext(req: Request): {
-  backendMode: 'ollama' | 'openai';
+  backendMode: "ollama" | "openai";
   authHeader: string | undefined;
 } {
   return {

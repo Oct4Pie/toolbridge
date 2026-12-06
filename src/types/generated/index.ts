@@ -1,6 +1,2 @@
-// Auto-generated API types from live endpoints
-// OpenAI and Ollama API types
-// DO NOT EDIT - regenerate with: npm run generate:types
-
-export type * as OpenAI from './openai/index.js';
-export type * as Ollama from './ollama/index.js';
+export type * as OpenAI from "./openai/index.js";
+export type * as Ollama from "./ollama/index.js";

@@ -1,10 +1,6 @@
-/**
- * ToolBridge Core Types
- */
+import type { OpenAITool } from "./openai.js";
 
-import type { OpenAITool } from './openai.js';
-
-export type RequestFormat = 'openai' | 'ollama';
+export type RequestFormat = "openai" | "ollama";
 
 export interface ToolCallDetectionResult {
   isPotential: boolean;
@@ -25,7 +21,7 @@ export interface BackendPayload {
     role: string;
     content: string;
   }>;
-  prompt?: string; // For Ollama format
+  prompt?: string;
   temperature?: number;
   top_p?: number;
   max_tokens?: number;
@@ -34,13 +30,13 @@ export interface BackendPayload {
   tool_choice?: unknown;
   functions?: unknown;
   function_call?: unknown;
-  options?: Record<string, unknown>; // For Ollama options
-  template?: string; // For Ollama template
+  options?: Record<string, unknown>;
+  template?: string;
   [key: string]: unknown;
 }
 
 export interface StreamProcessor {
-  res?: import('express').Response | undefined;
+  res?: import("express").Response | undefined;
   processChunk(chunk: Buffer | string): void | Promise<void>;
   setTools?(tools: OpenAITool[]): void;
   setStreamOptions?(options?: { include_usage?: boolean }): void;
@@ -66,7 +62,7 @@ export interface ToolCallHandlerConfig {
   enableToolReinjection: boolean;
   toolReinjectionMessageCount: number;
   toolReinjectionTokenCount: number;
-  toolReinjectionType: 'system' | 'user';
+  toolReinjectionType: "system" | "user";
 }
 
 export interface ProxyConfig {
@@ -81,7 +77,6 @@ export interface ProxyConfig {
   ollamaDefaultContextLength: number;
 }
 
-// Error types
 export interface BackendError extends Error {
   status?: number;
   response?: {
@@ -91,7 +86,6 @@ export interface BackendError extends Error {
   request?: unknown;
 }
 
-// Request context
 export interface RequestContext {
   clientRequestFormat: RequestFormat;
   backendTargetFormat: RequestFormat;
@@ -101,7 +95,6 @@ export interface RequestContext {
   clientHeaders: Record<string, string>;
 }
 
-// XML parsing specific types
 export interface XMLParserStrategy {
   canHandle(text: string, toolName: string): boolean;
   extract(text: string, toolName: string): ExtractedToolCall | null;
@@ -114,9 +107,8 @@ export interface XMLParsingResult {
   error?: string;
 }
 
-// Stream chunk types for internal processing
 export interface InternalStreamChunk {
-  type: 'content' | 'tool_call' | 'done' | 'error';
+  type: "content" | "tool_call" | "done" | "error";
   content?: string;
   toolCall?: ExtractedToolCall;
   error?: string;
@@ -126,25 +118,20 @@ export interface InternalStreamChunk {
   };
 }
 
-// Partial tool call extraction types
 export interface PartialToolCallState {
   rootTag: string | null;
   isPotential: boolean;
   mightBeToolCall: boolean;
   buffer: string;
   identifiedToolName: string | null;
-  // Open think block from already-flushed text, prepended to the next buffer
   thinkCarry?: string;
 }
 
 export interface PartialExtractionResult {
   complete: boolean;
   toolCall?: ExtractedToolCall;
-  // Every call in the matched span (several for a wrapper)
   toolCalls?: ExtractedToolCall[];
-  // The matched XML span
   content?: string;
-  // Offset of `content` in the text passed in
   startIndex?: number;
   partialState?: PartialToolCallState;
 }

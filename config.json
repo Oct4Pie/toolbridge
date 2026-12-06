@@ -35,7 +35,6 @@
     "reinjectionMessageCount": 10,
     "reinjectionTokenCount": 3000,
     "reinjectionType": "system",
-    "maxIterations": 5,
     "passTools": false
   },
   "performance": {

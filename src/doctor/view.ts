@@ -3,36 +3,86 @@ import { protocols } from "./probes.js";
 import type { Result } from "./doctor.js";
 import type { PublicRun } from "./store.js";
 
-const esc = (value: string) => value.replace(/[&<>"']/g, char =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
-const passed = (results: Result[]) => results.filter(item => item.verdict === "pass").length;
-const names = { chat: "Chat Completions", responses: "Responses", messages: "Messages" };
+const esc = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        char
+      ] ?? char,
+  );
+const passed = (results: Result[]) =>
+  results.filter((item) => item.verdict === "pass").length;
+const names = {
+  chat: "Chat Completions",
+  responses: "Responses",
+  messages: "Messages",
+};
 const versionOrder = new Intl.Collator("en", { numeric: true });
 const newestFirst = (a: PublicRun, b: PublicRun) =>
-  versionOrder.compare(b.report.runtime.version, a.report.runtime.version)
-  || b.report.startedAt.localeCompare(a.report.startedAt) || a.id.localeCompare(b.id);
+  versionOrder.compare(b.report.runtime.version, a.report.runtime.version) ||
+  b.report.startedAt.localeCompare(a.report.startedAt) ||
+  a.id.localeCompare(b.id);
 
 function seriesKey(run: PublicRun) {
   const { model, runtime } = run.report;
-  return JSON.stringify([model, runtime.quant, runtime.server, runtime.weightsHash, runtime.profile, run.origin]);
+  return JSON.stringify([
+    model,
+    runtime.quant,
+    runtime.server,
+    runtime.weightsHash,
+    runtime.profile,
+    run.origin,
+  ]);
 }
 
 function compare(run: PublicRun, runs: PublicRun[]) {
-  const versions = runs.filter(other => seriesKey(other) === seriesKey(run)).sort(newestFirst);
-  const baseline = versions.find(other => versionOrder.compare(other.report.runtime.version, run.report.runtime.version) < 0);
-  const oldPasses = new Set(baseline?.report.results.filter(item => item.verdict === "pass").map(item => item.id));
-  const regressions = new Set(run.report.results.filter(item =>
-    item.verdict !== "pass" && item.verdict !== "inconclusive" && oldPasses.has(item.id)).map(item => item.id));
-  const oldFailures = new Set(baseline?.report.results.filter(item =>
-    item.verdict !== "pass" && item.verdict !== "inconclusive").map(item => item.id));
-  const gains = run.report.results.filter(item => item.verdict === "pass" && oldFailures.has(item.id)).length;
-  const lastGood = versions.find(other => passed(other.report.results) === other.report.results.length);
+  const versions = runs
+    .filter((other) => seriesKey(other) === seriesKey(run))
+    .sort(newestFirst);
+  const baseline = versions.find(
+    (other) =>
+      versionOrder.compare(
+        other.report.runtime.version,
+        run.report.runtime.version,
+      ) < 0,
+  );
+  const oldPasses = new Set(
+    baseline?.report.results
+      .filter((item) => item.verdict === "pass")
+      .map((item) => item.id),
+  );
+  const regressions = new Set(
+    run.report.results
+      .filter(
+        (item) =>
+          item.verdict !== "pass" &&
+          item.verdict !== "inconclusive" &&
+          oldPasses.has(item.id),
+      )
+      .map((item) => item.id),
+  );
+  const oldFailures = new Set(
+    baseline?.report.results
+      .filter(
+        (item) => item.verdict !== "pass" && item.verdict !== "inconclusive",
+      )
+      .map((item) => item.id),
+  );
+  const gains = run.report.results.filter(
+    (item) => item.verdict === "pass" && oldFailures.has(item.id),
+  ).length;
+  const lastGood = versions.find(
+    (other) => passed(other.report.results) === other.report.results.length,
+  );
   return { versions, baseline, regressions, gains, lastGood };
 }
 
 function changeLabel(gains: number, losses: number) {
   const up = gains ? `<span class="good">+${gains} passing</span>` : "";
-  const down = losses ? `<span class="regression">${losses} ${losses === 1 ? "regression" : "regressions"}</span>` : "";
+  const down = losses
+    ? `<span class="regression">${losses} ${losses === 1 ? "regression" : "regressions"}</span>`
+    : "";
   return [up, down].filter(Boolean).join(" · ");
 }
 
@@ -47,11 +97,17 @@ function layout(title: string, content: string) {
 
 function resultCell(items: Result[]) {
   const good = passed(items);
-  const unsupported = items.filter(item => item.verdict === "unsupported").length;
+  const unsupported = items.filter(
+    (item) => item.verdict === "unsupported",
+  ).length;
   return `<span class="count ${good === items.length ? "good" : unsupported === items.length ? "muted" : "mixed"}">${good}<span class="total"> / ${items.length}</span></span>`;
 }
 
-export function home(runs: PublicRun[], modelFilter: string | null, server: string | null) {
+export function home(
+  runs: PublicRun[],
+  modelFilter: string | null,
+  server: string | null,
+) {
   const groups = new Map<string, [PublicRun, ...PublicRun[]]>();
   for (const run of runs) {
     const key = seriesKey(run);
@@ -63,47 +119,82 @@ export function home(runs: PublicRun[], modelFilter: string | null, server: stri
     }
   }
   const distinct = (values: string[]) => [...new Set(values)];
-  const tables = [...groups.values()].sort((a, b) => a[0].report.model.localeCompare(b[0].report.model)
-    || a[0].report.runtime.server.localeCompare(b[0].report.runtime.server)).map(group => {
-    const rows = group.sort(newestFirst).map(run => {
-      const { runtime, results } = run.report;
-      const { lastGood, regressions, gains } = compare(run, group);
-      return `<tr><th scope="row"><a href="/runs/${run.id}">${esc(runtime.version)} <span class="arrow" aria-hidden="true">↗</span></a></th>
-      ${protocols.map(protocol => `<td>${resultCell(results.filter(item => item.id.startsWith(protocol + "/")))}</td>`).join("")}
+  const tables = [...groups.values()]
+    .sort(
+      (a, b) =>
+        a[0].report.model.localeCompare(b[0].report.model) ||
+        a[0].report.runtime.server.localeCompare(b[0].report.runtime.server),
+    )
+    .map((group) => {
+      const rows = group
+        .sort(newestFirst)
+        .map((run) => {
+          const { runtime, results } = run.report;
+          const { lastGood, regressions, gains } = compare(run, group);
+          return `<tr><th scope="row"><a href="/runs/${run.id}">${esc(runtime.version)} <span class="arrow" aria-hidden="true">↗</span></a></th>
+      ${protocols.map((protocol) => `<td>${resultCell(results.filter((item) => item.id.startsWith(protocol + "/")))}</td>`).join("")}
       <td>${changeLabel(gains, regressions.size) || "—"}</td>
       <td>${lastGood ? esc(lastGood.report.runtime.version) : "—"}</td></tr>`;
-    }).join("");
-    const run = group[0];
-    const { model, runtime } = run.report;
-    return `<section class="card"><header class="card-head"><h2>${esc(model)}</h2><p>${esc(runtime.server)} <span>·</span> ${esc(runtime.quant)} <span>·</span> ${esc(run.origin)}</p></header>
-      <div class="table-scroll"><table aria-label="${esc(model + " on " + runtime.server)}"><thead><tr><th scope="col">Version</th>${protocols.map(protocol => `<th scope="col">${names[protocol]}</th>`).join("")}<th scope="col">Change</th><th scope="col">Last good</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
-  }).join("");
-  return layout("Compatibility matrix", `
+        })
+        .join("");
+      const run = group[0];
+      const { model, runtime } = run.report;
+      return `<section class="card"><header class="card-head"><h2>${esc(model)}</h2><p>${esc(runtime.server)} <span>·</span> ${esc(runtime.quant)} <span>·</span> ${esc(run.origin)}</p></header>
+      <div class="table-scroll"><table aria-label="${esc(model + " on " + runtime.server)}"><thead><tr><th scope="col">Version</th>${protocols.map((protocol) => `<th scope="col">${names[protocol]}</th>`).join("")}<th scope="col">Change</th><th scope="col">Last good</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    })
+    .join("");
+  return layout(
+    "Compatibility matrix",
+    `
   <section class="hero"><h1>Tool calling<br>compatibility matrix</h1><p>Check what changed between local server releases. Pick a version to see results by API, transport and tool shape.</p>
-    <dl class="stats"><div><dt>Recorded runs</dt><dd>${runs.length}</dd></div><div><dt>Models</dt><dd>${distinct(runs.map(run => run.report.model)).length}</dd></div><div><dt>Servers</dt><dd>${distinct(runs.map(run => run.report.runtime.server)).length}</dd></div></dl></section>
+    <dl class="stats"><div><dt>Recorded runs</dt><dd>${runs.length}</dd></div><div><dt>Models</dt><dd>${distinct(runs.map((run) => run.report.model)).length}</dd></div><div><dt>Servers</dt><dd>${distinct(runs.map((run) => run.report.runtime.server)).length}</dd></div></dl></section>
   <form method="get" action="/" class="filters"><label>Model<input name="model" value="${esc(modelFilter ?? "")}" placeholder="All models" list="models"></label>
-    <datalist id="models">${distinct(runs.map(run => run.report.model)).map(value => `<option value="${esc(value)}">`).join("")}</datalist>
+    <datalist id="models">${distinct(runs.map((run) => run.report.model))
+      .map((value) => `<option value="${esc(value)}">`)
+      .join("")}</datalist>
     <label>Server<input name="server" value="${esc(server ?? "")}" placeholder="All servers" list="servers"></label>
-    <datalist id="servers">${distinct(runs.map(run => run.report.runtime.server)).map(value => `<option value="${esc(value)}">`).join("")}</datalist>
+    <datalist id="servers">${distinct(
+      runs.map((run) => run.report.runtime.server),
+    )
+      .map((value) => `<option value="${esc(value)}">`)
+      .join("")}</datalist>
     <button type="submit">Filter</button>${modelFilter || server ? '<a href="/">Clear filters</a>' : ""}</form>
   <p class="guide">Cells show checks passed. Changes compare with the preceding measured version. “Last good” requires all checks to pass.</p>
-  ${tables || '<section class="card empty">No approved runs match these filters.</section>'}`);
+  ${tables || '<section class="card empty">No approved runs match these filters.</section>'}`,
+  );
 }
 
-export function detail(run: PublicRun, comparison: PublicRun[], origin: string) {
+export function detail(
+  run: PublicRun,
+  comparison: PublicRun[],
+  origin: string,
+) {
   const { runtime, results, model, startedAt } = run.report;
   const { versions, baseline, regressions, gains } = compare(run, comparison);
   const changes = changeLabel(gains, regressions.size);
-  const history = results.map(item => {
-    const checked = versions.map(other => ({ other, result: other.report.results.find(result => result.id === item.id) }));
-    const lastGood = checked.find(entry => entry.result?.verdict === "pass");
-    return `<tr><th scope="row"><code>${esc(item.id)}</code></th><td><strong class="${item.verdict === "pass" ? "good" : regressions.has(item.id) ? "regression" : ""}">${esc(item.verdict)}</strong></td>
+  const history = results
+    .map((item) => {
+      const checked = versions.map((other) => ({
+        other,
+        result: other.report.results.find((result) => result.id === item.id),
+      }));
+      const lastGood = checked.find(
+        (entry) => entry.result?.verdict === "pass",
+      );
+      return `<tr><th scope="row"><code>${esc(item.id)}</code></th><td><strong class="${item.verdict === "pass" ? "good" : regressions.has(item.id) ? "regression" : ""}">${esc(item.verdict)}</strong></td>
       <td>${esc(item.detail)}${item.control !== "unneeded" ? `<br><small>Prompt control: ${esc(item.control)}</small>` : ""}</td>
       <td>${lastGood ? `<a href="/runs/${lastGood.other.id}">${esc(lastGood.other.report.runtime.version)}</a>` : "—"}</td>
-      <td><details><summary>${checked.length} runs</summary><ul>${checked.map(({ other, result }) =>
-        `<li><a href="/runs/${other.id}">${esc(other.report.runtime.version)}</a> · ${esc(other.report.startedAt.slice(0, 10))} · ${esc(result?.verdict ?? "missing")}</li>`).join("")}</ul></details></td></tr>`;
-  }).join("");
-  return layout(model + " · " + runtime.version, `
+      <td><details><summary>${checked.length} runs</summary><ul>${checked
+        .map(
+          ({ other, result }) =>
+            `<li><a href="/runs/${other.id}">${esc(other.report.runtime.version)}</a> · ${esc(other.report.startedAt.slice(0, 10))} · ${esc(result?.verdict ?? "missing")}</li>`,
+        )
+        .join("")}</ul></details></td></tr>`;
+    })
+    .join("");
+  return layout(
+    model + " · " + runtime.version,
+    `
   <section class="hero compact"><a href="/">← All versions</a><h1>${esc(model)}</h1>
     <p>${esc(runtime.server)} ${esc(runtime.version)} · ${esc(runtime.quant)} · ${esc(run.origin)} · ${esc(startedAt.slice(0, 10))}</p>
     <p>${resultCell(results)} checks passed ${changes ? `· ${changes}` : ""}</p>
@@ -114,7 +205,8 @@ export function detail(run: PublicRun, comparison: PublicRun[], origin: string) 
     <dt>Template SHA-256</dt><dd><code>${runtime.templateHash}</code></dd><dt>Weights SHA-256</dt><dd><code>${runtime.weightsHash}</code></dd></dl>
     <p><a href="/api/runs/${run.id}">Download JSON</a></p>
     <h3>README badge</h3><img width="204" height="24" src="/badge/${run.id}.svg" alt="ToolBridge Doctor checks passed">
-    <pre>${esc(`[![ToolBridge Doctor](${origin}/badge/${run.id}.svg)](${origin}/runs/${run.id})`)}</pre></section>`);
+    <pre>${esc(`[![ToolBridge Doctor](${origin}/badge/${run.id}.svg)](${origin}/runs/${run.id})`)}</pre></section>`,
+  );
 }
 
 export function badge(run: PublicRun) {

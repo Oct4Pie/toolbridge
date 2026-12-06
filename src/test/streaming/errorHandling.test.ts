@@ -25,9 +25,7 @@ describe("Stream Error Handling Tests", function () {
       this.emit("end");
     }
 
-    setHeader(_name: string, _value: string): void {
-      // no-op
-    }
+    setHeader(_name: string, _value: string): void {}
 
     getChunks(): string[] {
       return this.chunks;
@@ -64,12 +62,17 @@ describe("Stream Error Handling Tests", function () {
   testCases.forEach((testCase) => {
     it(`should ${testCase.name}`, function (done) {
       const mockRes = new MockResponse();
-      const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response); testCase.chunks.forEach((chunk) => {
+      const processor = new OpenAISSEStreamProcessor(
+        mockRes as unknown as Response,
+      );
+      testCase.chunks.forEach((chunk) => {
         try {
           processor.processChunk(chunk);
         } catch (e: unknown) {
           const error = e instanceof Error ? e : new Error(String(e));
-          expect.fail(`Processor threw an unhandled exception: ${error.message}`);
+          expect.fail(
+            `Processor threw an unhandled exception: ${error.message}`,
+          );
         }
       });
 

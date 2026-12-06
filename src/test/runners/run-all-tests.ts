@@ -68,7 +68,9 @@ function discoverTestFiles(directory: string): string[] {
 
   const files = fs.readdirSync(fullPath);
   return files
-    .filter((file: string) => file.endsWith(".test.js") || file.endsWith(".test.ts"))
+    .filter(
+      (file: string) => file.endsWith(".test.js") || file.endsWith(".test.ts"),
+    )
     .map((file: string) => path.join(directory, file));
 }
 
@@ -100,8 +102,8 @@ for (const [category, directory] of Object.entries(testCategories)) {
         `    Raw Mocha output: ${passingMatch ? passingMatch[0] : "no passing match"}, ${failingMatch ? failingMatch[0] : "no failing match"}`,
       );
 
-      const passed = passingMatch ? parseInt(passingMatch[1] || '0', 10) : 0;
-      const failed = failingMatch ? parseInt(failingMatch[1] || '0', 10) : 0;
+      const passed = passingMatch ? parseInt(passingMatch[1] || "0", 10) : 0;
+      const failed = failingMatch ? parseInt(failingMatch[1] || "0", 10) : 0;
       const total = passed + failed;
 
       if (total > 0) {
@@ -109,9 +111,13 @@ for (const [category, directory] of Object.entries(testCategories)) {
         testResults.passed += passed;
         testResults.failed += failed;
 
-        // Ensure category exists
         if (!testResults.categories[category]) {
-          testResults.categories[category] = { total: 0, passed: 0, failed: 0, tests: [] };
+          testResults.categories[category] = {
+            total: 0,
+            passed: 0,
+            failed: 0,
+            tests: [],
+          };
         }
         testResults.categories[category].total += total;
         testResults.categories[category].passed += passed;
@@ -132,13 +138,13 @@ for (const [category, directory] of Object.entries(testCategories)) {
 
         if (failed > 0) {
           console.log(
-            `    ❌ ${failed} failed, ${passed} passed (${total} total)`,
+            `    ${failed} failed, ${passed} passed (${total} total)`,
           );
         } else {
-          console.log(`    ✅ ${passed} passed (${total} total)`);
+          console.log(`    ${passed} passed (${total} total)`);
         }
       } else if (output.includes("0 passing")) {
-        console.log(`    ⚠️ Mocha ran, but no passing tests reported.`);
+        console.log(`    Mocha ran, but no passing tests reported.`);
         const testResult: TestResult = {
           file: displayPath,
           error: true,
@@ -150,7 +156,7 @@ for (const [category, directory] of Object.entries(testCategories)) {
         }
       } else {
         console.log(
-          `    ⚠️ Could not parse Mocha results from output for ${displayPath}`,
+          `    Could not parse Mocha results from output for ${displayPath}`,
         );
 
         const testResult: TestResult = {
@@ -165,34 +171,42 @@ for (const [category, directory] of Object.entries(testCategories)) {
       }
     } catch (error: unknown) {
       const err = error as { stdout?: string; message?: string };
-  const output = err.stdout ?? err.message ?? "";
+      const output = err.stdout ?? err.message ?? "";
       const failingMatch = output.match(/(\\d+)\\s+failing/);
-      const failed = failingMatch ? parseInt(failingMatch[1] || '0', 10) : 1;
+      const failed = failingMatch ? parseInt(failingMatch[1] || "0", 10) : 1;
 
       console.error(
-        `    ❌ Error running test file ${displayPath}: ${failed} failing`,
+        `    Error running test file ${displayPath}: ${failed} failing`,
       );
 
       const passingMatch = output.match(/(\\d+)\\s+passing/);
-      const passed = passingMatch ? parseInt(passingMatch[1] || '0', 10) : 0;
+      const passed = passingMatch ? parseInt(passingMatch[1] || "0", 10) : 0;
       const total = passed + failed;
 
       if (total > 0) {
         testResults.total += total;
         testResults.passed += passed;
         testResults.failed += failed;
-        // Ensure category exists
         if (!testResults.categories[category]) {
-          testResults.categories[category] = { total: 0, passed: 0, failed: 0, tests: [] };
+          testResults.categories[category] = {
+            total: 0,
+            passed: 0,
+            failed: 0,
+            tests: [],
+          };
         }
         testResults.categories[category].total += total;
         testResults.categories[category].passed += passed;
         testResults.categories[category].failed += failed;
       } else {
         testResults.failed += 1;
-        // Ensure category exists
         if (!testResults.categories[category]) {
-          testResults.categories[category] = { total: 0, passed: 0, failed: 0, tests: [] };
+          testResults.categories[category] = {
+            total: 0,
+            passed: 0,
+            failed: 0,
+            tests: [],
+          };
         }
         testResults.categories[category].failed += 1;
       }
@@ -204,7 +218,7 @@ for (const [category, directory] of Object.entries(testCategories)) {
         passed: passed,
         failed: failed,
       };
-      
+
       if (total > 0) {
         testResult.total = total;
       }
@@ -229,7 +243,7 @@ Object.values(testResults.categories).forEach((cat: CategoryResults) => {
 });
 
 const fileErrors = testResults.tests.filter(
-  (t: TestResult) => (t.error === true) && t.total === undefined,
+  (t: TestResult) => t.error === true && t.total === undefined,
 ).length;
 finalFailed += fileErrors;
 
@@ -246,33 +260,39 @@ console.log(`Overall passing rate: ${overallPercentage}%`);
 
 console.log("\\n=== Results by Category ===");
 for (const [category, results] of Object.entries(testResults.categories)) {
-  if (results.total === 0 && results.tests.every((t: TestResult) => t.total === undefined))
-    {continue;}
+  if (
+    results.total === 0 &&
+    results.tests.every((t: TestResult) => t.total === undefined)
+  ) {
+    continue;
+  }
 
   const categoryPercentage =
     results.total > 0 ? Math.round((results.passed / results.total) * 100) : 0;
   const icon =
-    results.failed === 0 && results.tests.every((t: TestResult) => t.error !== true)
+    results.failed === 0 &&
+    results.tests.every((t: TestResult) => t.error !== true)
       ? "✅"
-      : results.failed > 0 || results.tests.some((t: TestResult) => t.error === true)
+      : results.failed > 0 ||
+          results.tests.some((t: TestResult) => t.error === true)
         ? "❌"
         : "⚠️";
 
   console.log(
-  `${icon} ${category}: ${categoryPercentage}% passed (${results.passed}/${results.total}) - ${results.failed} failed`,
+    `${icon} ${category}: ${categoryPercentage}% passed (${results.passed}/${results.total}) - ${results.failed} failed`,
   );
 }
 
 console.log("\\n=== Failures and Errors ===");
 let failuresReported = false;
 for (const result of testResults.tests) {
-  if ((result.failed && result.failed > 0) || (result.error === true)) {
+  if ((result.failed && result.failed > 0) || result.error === true) {
     failuresReported = true;
     if (result.error === true) {
-      console.log(`❌ ${result.file}: ERROR - ${result.errorMessage}`);
+      console.log(`${result.file}: ERROR - ${result.errorMessage}`);
     } else {
       console.log(
-        `❌ ${result.file}: ${result.failed} failed, ${result.passed} passed (${result.total})`,
+        `${result.file}: ${result.failed} failed, ${result.passed} passed (${result.total})`,
       );
     }
   }

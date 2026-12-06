@@ -81,16 +81,18 @@ describe("Generated Challenge Test - ${new Date(timestamp).toISOString()}", func
 
     fs.writeFileSync(testFilePath, testFileContent);
     console.log(`Generated test file: ${testFilePath}`);
-    } catch (_err: unknown) {
-      const error = _err instanceof Error ? _err : new Error(String(_err));
-      console.error(`Failed to generate test from ${challengePath}:`, error);
+  } catch (_err: unknown) {
+    const error = _err instanceof Error ? _err : new Error(String(_err));
+    console.error(`Failed to generate test from ${challengePath}:`, error);
   }
 }
 
 function processAllChallenges(): void {
   const files: string[] = fs
     .readdirSync(challengesDir)
-    .filter((file: string) => file.startsWith("challenge-") && file.endsWith(".json"));
+    .filter(
+      (file: string) => file.startsWith("challenge-") && file.endsWith(".json"),
+    );
 
   if (files.length === 0) {
     console.log("No challenge files found");

@@ -34,7 +34,9 @@ let testFiles: string[] = [];
 try {
   testFiles = fs
     .readdirSync(llmPatternsDir)
-    .filter((file: string) => file.endsWith(".test.js") || file.endsWith(".test.ts"))
+    .filter(
+      (file: string) => file.endsWith(".test.js") || file.endsWith(".test.ts"),
+    )
     .map((file: string) => path.join("parser", "llm-patterns", file));
 } catch (err: unknown) {
   const error = err instanceof Error ? err : new Error(String(err));
@@ -62,8 +64,8 @@ for (const relativeFilePath of testFiles) {
     );
 
     if (resultMatch) {
-      const passed = parseInt(resultMatch[1] || '0', 10);
-      const total = parseInt(resultMatch[2] || '0', 10);
+      const passed = parseInt(resultMatch[1] || "0", 10);
+      const total = parseInt(resultMatch[2] || "0", 10);
       const failed = total - passed;
 
       testResults.total += total;
@@ -81,14 +83,11 @@ for (const relativeFilePath of testFiles) {
 
       console.log(`  ${passingPercentage}% passed (${passed}/${total})`);
     } else {
-      console.log(`  ⚠️ Could not parse test results from output`);
+      console.log(`  Could not parse test results from output`);
     }
   } catch (error: unknown) {
     const err = error instanceof Error ? error : new Error(String(error));
-    console.error(
-      `  ❌ Error running test file ${displayPath}:`,
-      err.message,
-    );
+    console.error(`  Error running test file ${displayPath}:`, err.message);
     testResults.tests.push({
       file: displayPath,
       error: true,
@@ -112,10 +111,14 @@ console.log(`Overall passing rate: ${overallPercentage}%`);
 console.log("\nDetailed Results:");
 for (const result of testResults.tests) {
   if (result.error === true) {
-    console.log(`❌ ${result.file}: ERROR - ${result.errorMessage}`);
+    console.log(`${result.file}: ERROR - ${result.errorMessage}`);
   } else {
     const icon =
-      (result.percentage ?? 0) === 100 ? "✅" : (result.percentage ?? 0) >= 80 ? "⚠️" : "❌";
+      (result.percentage ?? 0) === 100
+        ? "✅"
+        : (result.percentage ?? 0) >= 80
+          ? "⚠️"
+          : "❌";
     console.log(
       `${icon} ${result.file}: ${result.percentage}% (${result.passed}/${result.total})`,
     );

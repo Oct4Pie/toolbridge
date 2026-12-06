@@ -3,7 +3,11 @@ import { detail, home } from "../../../doctor/view.js";
 import type { Verdict } from "../../../doctor/doctor.js";
 import type { PublicRun } from "../../../doctor/store.js";
 
-function run(version: string, verdict: Verdict, profile = "Test macOS profile"): PublicRun {
+function run(
+  version: string,
+  verdict: Verdict,
+  profile = "Test macOS profile",
+): PublicRun {
   return {
     id: (version + verdict[0]).padEnd(64, "0"),
     origin: "reference",
@@ -11,8 +15,23 @@ function run(version: string, verdict: Verdict, profile = "Test macOS profile"):
       suite: "doctor/1",
       model: "test-model",
       startedAt: "2026-01-01T00:00:00.000Z",
-      runtime: { server: "llama.cpp", version, quant: "Q4_K_M", weightsHash: "a".repeat(64), templateHash: "b".repeat(64), profile },
-      results: [{ id: "chat/json/required", verdict, detail: "Fixture observation", control: "unneeded", ms: 5 }],
+      runtime: {
+        server: "llama.cpp",
+        version,
+        quant: "Q4_K_M",
+        weightsHash: "a".repeat(64),
+        templateHash: "b".repeat(64),
+        profile,
+      },
+      results: [
+        {
+          id: "chat/json/required",
+          verdict,
+          detail: "Fixture observation",
+          control: "unneeded",
+          ms: 5,
+        },
+      ],
     },
   };
 }
@@ -39,6 +58,9 @@ describe("Doctor matrix history", () => {
     const earlier = run("b99", "pass");
     const mixed = run("b101", "server/parser bug", "Different flags");
     const unclear = run("b100", "inconclusive");
-    assert.doesNotMatch(home([earlier, mixed, unclear], null, null), />1 regression</);
+    assert.doesNotMatch(
+      home([earlier, mixed, unclear], null, null),
+      />1 regression</,
+    );
   });
 });

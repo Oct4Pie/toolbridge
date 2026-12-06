@@ -14,7 +14,7 @@ if (args.length === 0) {
   process.exit(1);
 }
 
-const relativePath: string = args[0] || '';
+const relativePath: string = args[0] || "";
 const fullPath = path.join(testDir, relativePath);
 
 console.log(`=== Running specific test: ${relativePath} ===`);

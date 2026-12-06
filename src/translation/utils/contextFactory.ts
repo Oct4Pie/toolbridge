@@ -3,7 +3,7 @@ import type { ConversionContext, LLMProvider } from "../types/index.js";
 export function createConversionContext(
   from: LLMProvider,
   to: LLMProvider,
-  partial: Partial<ConversionContext> = {}
+  partial: Partial<ConversionContext> = {},
 ): ConversionContext {
   const knownToolNames = Array.isArray(partial.knownToolNames)
     ? partial.knownToolNames.filter((name): name is string => Boolean(name))
@@ -22,10 +22,12 @@ export function createConversionContext(
     strictMode: partial.strictMode ?? false,
     knownToolNames,
     enableXMLToolParsing: enableXML,
-    transformationLog: Array.isArray(partial.transformationLog) ? partial.transformationLog : [],
+    transformationLog: Array.isArray(partial.transformationLog)
+      ? partial.transformationLog
+      : [],
   };
 
-  if (typeof partial.passTools === 'boolean') {
+  if (typeof partial.passTools === "boolean") {
     context.passTools = partial.passTools;
   }
 

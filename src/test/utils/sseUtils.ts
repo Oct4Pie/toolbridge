@@ -1,7 +1,9 @@
 import type { OpenAIStreamChunk } from "../../types/openai.js";
 
 export async function readSSEBody(response: Response): Promise<string> {
-  const reader = (response.body as unknown as ReadableStream<Uint8Array> | null)?.getReader();
+  const reader = (
+    response.body as unknown as ReadableStream<Uint8Array> | null
+  )?.getReader();
   if (!reader) {
     return "";
   }
@@ -9,14 +11,18 @@ export async function readSSEBody(response: Response): Promise<string> {
   const chunks: string[] = [];
   for (;;) {
     const { value, done } = await reader.read();
-    if (done) { break; }
-    if (value) { chunks.push(decoder.decode(value, { stream: true })); }
+    if (done) {
+      break;
+    }
+    if (value) {
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
   }
   return chunks.join("");
 }
 
 export function getSSEDataLines(fullText: string): string[] {
-  return fullText.split("\n").filter(line => line.startsWith("data: "));
+  return fullText.split("\n").filter((line) => line.startsWith("data: "));
 }
 
 export function parseSSEChunks(fullText: string): OpenAIStreamChunk[] {
@@ -24,12 +30,13 @@ export function parseSSEChunks(fullText: string): OpenAIStreamChunk[] {
   const chunks: OpenAIStreamChunk[] = [];
   for (const line of dataLines) {
     const payload = line.substring(6);
-    if (payload === "[DONE]") { continue; }
+    if (payload === "[DONE]") {
+      continue;
+    }
     try {
       const parsed = JSON.parse(payload) as OpenAIStreamChunk;
       chunks.push(parsed);
-    } catch { /* ignore */ }
+    } catch {}
   }
   return chunks;
 }
-

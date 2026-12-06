@@ -1,6 +1,10 @@
 import { expect } from "chai";
 
-import { fetchWithRetry, isRateLimitError, retryWithBackoff } from "../../utils/retryHelpers.js";
+import {
+  fetchWithRetry,
+  isRateLimitError,
+  retryWithBackoff,
+} from "../../utils/retryHelpers.js";
 
 describe("retryHelpers", () => {
   describe("retryWithBackoff", () => {
@@ -19,7 +23,7 @@ describe("retryHelpers", () => {
           baseDelayMs: 0,
           maxDelayMs: 0,
           shouldRetry: () => true,
-        }
+        },
       );
 
       expect(result).to.equal("ok");
@@ -39,7 +43,7 @@ describe("retryHelpers", () => {
             baseDelayMs: 0,
             maxDelayMs: 0,
             shouldRetry: () => false,
-          }
+          },
         );
         expect.fail("retryWithBackoff should have thrown");
       } catch (error) {
@@ -61,7 +65,10 @@ describe("retryHelpers", () => {
       const fetchCalls: number[] = [];
       const responses = [
         new Response(null, { status: 429, headers: { "retry-after": "0" } }),
-        new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }),
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
       ];
 
       globalThis.fetch = async () => {
@@ -69,15 +76,19 @@ describe("retryHelpers", () => {
         return responses.shift() ?? new Response(null, { status: 500 });
       };
 
-      const response = await fetchWithRetry("http://example.test", {}, {
-        maxRetries: 3,
-        baseDelayMs: 0,
-        maxDelayMs: 0,
-      });
+      const response = await fetchWithRetry(
+        "http://example.test",
+        {},
+        {
+          maxRetries: 3,
+          baseDelayMs: 0,
+          maxDelayMs: 0,
+        },
+      );
 
       expect(fetchCalls).to.have.length(2);
       expect(response.status).to.equal(200);
-      const payload = await response.json() as { ok?: boolean };
+      const payload = (await response.json()) as { ok?: boolean };
       expect(payload.ok).to.be.true;
     });
   });

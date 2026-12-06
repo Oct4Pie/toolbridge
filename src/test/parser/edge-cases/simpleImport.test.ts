@@ -7,7 +7,7 @@ import { extractToolCall } from "../../../parsers/xml/index.js";
 import type { ToolCallDetectionResult } from "../../../types/index.js";
 
 describe("Import Verification Tests", function () {
-  it("should verify that core utility imports work correctly", function () {
+  it("verify that core utility imports work correctly", function () {
     expect(extractToolCall).to.be.a("function");
     expect(detectPotentialToolCall).to.be.a("function");
 

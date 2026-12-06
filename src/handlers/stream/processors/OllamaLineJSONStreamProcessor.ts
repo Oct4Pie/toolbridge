@@ -1,13 +1,8 @@
-/**
- * Ollama Line-JSON Stream Processor
- *
- * Ollama backend to Ollama client. Reads line-delimited JSON from Ollama and writes
- * NDJSON back: `message` for /api/chat, `response` for /api/generate.
- * XML tool calls in the text become `tool_calls`.
- */
-
 import { logger } from "../../../logging/index.js";
-import { BaseStreamProcessor, type ToolExtractionResult } from "../base/BaseStreamProcessor.js";
+import {
+  BaseStreamProcessor,
+  type ToolExtractionResult,
+} from "../base/BaseStreamProcessor.js";
 import {
   ollamaDoneChunk,
   ollamaTextChunk,
@@ -15,7 +10,10 @@ import {
   toOllamaShape,
 } from "../components/ollamaChunks.js";
 
-import type { OllamaEndpoint, OllamaStreamChunkFields } from "../../../types/ollama.js";
+import type {
+  OllamaEndpoint,
+  OllamaStreamChunkFields,
+} from "../../../types/ollama.js";
 import type { Response } from "express";
 
 export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
@@ -31,7 +29,9 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   }
 
   processChunk(chunk: Buffer | string): void {
-    if (this.isClosed()) { return; }
+    if (this.isClosed()) {
+      return;
+    }
 
     this.state.buffer += chunk.toString("utf-8");
     const lines = this.state.buffer.split("\n");
@@ -43,13 +43,18 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   }
 
   private processLine(line: string): void {
-    if (!line.trim()) { return; }
+    if (!line.trim()) {
+      return;
+    }
 
     try {
       const ollamaResponse: OllamaStreamChunkFields = JSON.parse(line);
       this.handleOllamaChunk(ollamaResponse);
     } catch (e) {
-      logger.warn(`[${this.processorName}] Failed to parse JSON line:`, (e as Error).message);
+      logger.warn(
+        `[${this.processorName}] Failed to parse JSON line:`,
+        (e as Error).message,
+      );
     }
   }
 
@@ -57,44 +62,84 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     try {
       this.res.write(`${JSON.stringify(chunk)}\n`);
     } catch (e) {
-      logger.debug(`[${this.processorName}] Response already closed:`, (e as Error).message);
+      logger.debug(
+        `[${this.processorName}] Response already closed:`,
+        (e as Error).message,
+      );
     }
   }
 
   private writeDetection(result: ToolExtractionResult): void {
     const model = this.state.model || "unknown-model";
     if (result.prefaceContent) {
-      this.writeLine(ollamaTextChunk(this.endpoint, model, result.prefaceContent));
+      this.writeLine(
+        ollamaTextChunk(this.endpoint, model, result.prefaceContent),
+      );
     }
     if (result.toolCalls && result.toolCalls.length > 0) {
-      this.writeLine(ollamaToolCallChunk(this.endpoint, model, result.toolCalls));
+      this.writeLine(
+        ollamaToolCallChunk(this.endpoint, model, result.toolCalls),
+      );
     }
   }
 
   private handleOllamaChunk(response: OllamaStreamChunkFields): void {
-    if (this.isClosed()) { return; }
+    if (this.isClosed()) {
+      return;
+    }
     if (response.model) {
       this.state.model = response.model;
     }
 
-    const content = typeof response.message?.content === "string"
-      ? response.message.content
-      : (typeof response.response === "string" ? response.response : "");
-    const nativeToolCalls = (response.message as { tool_calls?: unknown } | undefined)?.tool_calls;
-    const hasNativeToolCalls = Array.isArray(nativeToolCalls) && nativeToolCalls.length > 0;
+    const content =
+      typeof response.message?.content === "string"
+        ? response.message.content
+        : typeof response.response === "string"
+          ? response.response
+          : "";
+    const nativeToolCalls = (
+      response.message as { tool_calls?: unknown } | undefined
+    )?.tool_calls;
+    const hasNativeToolCalls =
+      Array.isArray(nativeToolCalls) && nativeToolCalls.length > 0;
 
     if (!this.state.toolCallAlreadySent) {
       if (this.state.knownToolNames.length === 0 || hasNativeToolCalls) {
-        this.writeDetection({ handled: false, prefaceContent: this.flushUnifiedBuffer() ?? undefined });
+        this.writeDetection({
+          handled: false,
+          prefaceContent: this.flushUnifiedBuffer() ?? undefined,
+        });
         if (!response.done) {
-          this.writeLine(toOllamaShape(this.endpoint, response as unknown as Record<string, unknown>));
+          this.writeLine(
+            toOllamaShape(
+              this.endpoint,
+              response as unknown as Record<string, unknown>,
+            ),
+          );
         } else if (content) {
-          this.writeLine(ollamaTextChunk(this.endpoint, this.state.model || "unknown-model", content));
+          this.writeLine(
+            ollamaTextChunk(
+              this.endpoint,
+              this.state.model || "unknown-model",
+              content,
+            ),
+          );
         }
       } else {
         const thinking = response.message?.thinking;
-        if (this.endpoint === "chat" && typeof thinking === "string" && thinking) {
-          this.writeLine({ ...ollamaTextChunk(this.endpoint, this.state.model || "unknown-model", ""), message: { role: "assistant", content: "", thinking } });
+        if (
+          this.endpoint === "chat" &&
+          typeof thinking === "string" &&
+          thinking
+        ) {
+          this.writeLine({
+            ...ollamaTextChunk(
+              this.endpoint,
+              this.state.model || "unknown-model",
+              "",
+            ),
+            message: { role: "assistant", content: "", thinking },
+          });
         }
         if (content) {
           this.writeDetection(this.processToolCallDetection(content));
@@ -108,7 +153,9 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   }
 
   private finish(last: OllamaStreamChunkFields | null): void {
-    if (this.isClosed()) { return; }
+    if (this.isClosed()) {
+      return;
+    }
 
     if (!this.state.toolCallAlreadySent) {
       this.writeDetection(this.finalizeToolCallDetection());
@@ -116,16 +163,29 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     this.markClosed();
 
     const model = this.state.model || "unknown-model";
-    this.writeLine(ollamaDoneChunk(this.endpoint, model, last ? this.stats(last) : {}));
+    this.writeLine(
+      ollamaDoneChunk(this.endpoint, model, last ? this.stats(last) : {}),
+    );
     try {
       this.res.end();
     } catch (e) {
-      logger.debug(`[${this.processorName}] Response already closed:`, (e as Error).message);
+      logger.debug(
+        `[${this.processorName}] Response already closed:`,
+        (e as Error).message,
+      );
     }
   }
 
   private stats(last: OllamaStreamChunkFields): Record<string, unknown> {
-    const keys = ["done_reason", "total_duration", "load_duration", "prompt_eval_count", "prompt_eval_duration", "eval_count", "eval_duration"] as const;
+    const keys = [
+      "done_reason",
+      "total_duration",
+      "load_duration",
+      "prompt_eval_count",
+      "prompt_eval_duration",
+      "eval_count",
+      "eval_duration",
+    ] as const;
     const out: Record<string, unknown> = {};
     for (const key of keys) {
       if (last[key] !== undefined) {

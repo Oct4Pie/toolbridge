@@ -1,43 +1,37 @@
-/**
- * Ollama /api/show Handler
- *
- * Supports bidirectional translation based on backend mode
- * - If backend=Ollama: Fetch from Ollama and add ToolBridge capabilities
- * - If backend=OpenAI: Synthesize Ollama format response from OpenAI model
- *
- * This ensures ALL endpoints translate based on the configured backend mode.
- *
- * Uses ModelConverter for capability determination and format translation
- */
+import axios from "axios";
 
-import axios from 'axios';
+import { OLLAMA_ENDPOINTS } from "../constants/endpoints.js";
+import { APACHE_LICENSE_TEXT } from "../constants/licenses.js";
+import { logger } from "../logging/index.js";
+import { configService } from "../services/configService.js";
+import { modelService } from "../services/index.js";
+import { modelConverter } from "../translation/converters/modelConverter.js";
+import {
+  sendHTTPError,
+  sendValidationError,
+} from "../utils/http/errorResponseHandler.js";
+import {
+  extractAuthHeader,
+  sendSuccessJSON,
+} from "../utils/http/handlerUtils.js";
+import { resolveOllamaAuthHeader } from "../utils/http/index.js";
 
-import { OLLAMA_ENDPOINTS } from '../constants/endpoints.js';
-import { APACHE_LICENSE_TEXT } from '../constants/licenses.js';
-import { logger } from '../logging/index.js';
-import { configService } from '../services/configService.js';
-import { modelService } from '../services/index.js';
-import { modelConverter } from '../translation/converters/modelConverter.js';
-import { sendHTTPError, sendValidationError } from '../utils/http/errorResponseHandler.js';
-import { extractAuthHeader, sendSuccessJSON } from '../utils/http/handlerUtils.js';
-import { resolveOllamaAuthHeader } from '../utils/http/index.js';
+import type { OllamaModel } from "../translation/types/models.js";
+import type { ShowResponse } from "../types/generated/ollama/show.js";
+import type { Request, Response } from "express";
 
-import type { OllamaModel } from '../translation/types/models.js';
-import type { ShowResponse } from '../types/generated/ollama/show.js';
-import type { Request, Response } from 'express';
-
-/**
- * Handler for /api/show endpoint
- * Returns detailed model info WITH capabilities array
- */
-export default async function ollamaShowHandler(req: Request, res: Response): Promise<void> {
+export default async function ollamaShowHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
   try {
     const backendMode = configService.getBackendMode();
     const authHeader = extractAuthHeader(req);
 
-    logger.debug(`[OLLAMA SHOW] Request body: ${JSON.stringify(req.body)} (backend mode: ${backendMode})`);
+    logger.debug(
+      `[OLLAMA SHOW] Request body: ${JSON.stringify(req.body)} (backend mode: ${backendMode})`,
+    );
 
-    // Extract model name from request body
     interface ShowRequest {
       name?: string;
       model?: string; // Official SDK might use 'model' instead of 'name'
@@ -48,8 +42,10 @@ export default async function ollamaShowHandler(req: Request, res: Response): Pr
     const modelName = showRequest.name ?? showRequest.model;
 
     if (!modelName) {
-      logger.error(`[OLLAMA SHOW] Missing model name in request body: ${JSON.stringify(req.body)}`);
-      sendValidationError(res, 'Model name is required', 'OLLAMA SHOW');
+      logger.error(
+        `[OLLAMA SHOW] Missing model name in request body: ${JSON.stringify(req.body)}`,
+      );
+      sendValidationError(res, "Model name is required", "OLLAMA SHOW");
       return;
     }
 
@@ -57,22 +53,22 @@ export default async function ollamaShowHandler(req: Request, res: Response): Pr
 
     let response: ShowResponse;
 
-    if (backendMode === 'openai') {
-      // Backend is OpenAI → Synthesize Ollama format response
-      logger.debug(`[OLLAMA SHOW] Synthesizing Ollama format response from OpenAI model`);
+    if (backendMode === "openai") {
+      logger.debug(
+        `[OLLAMA SHOW] Synthesizing Ollama format response from OpenAI model`,
+      );
 
-      // Fetch all models to find this one
       const universalModels = await modelService.getUniversalModels(authHeader);
-      const targetModel = universalModels.find(m => m.id === modelName || m.name === modelName);
+      const targetModel = universalModels.find(
+        (m) => m.id === modelName || m.name === modelName,
+      );
 
       if (!targetModel) {
         throw new Error(`Model not found: ${modelName}`);
       }
 
-      // Convert to Ollama format
       const ollamaModel = modelConverter.toOllama(targetModel);
 
-      // Synthesize detailed response using GENERATED TYPE
       response = {
         license: APACHE_LICENSE_TEXT,
         modelfile: `# Model: ${modelName}\n# ToolBridge: Tool calling enabled via XML translation layer\nFROM ${modelName}\nLICENSE """${APACHE_LICENSE_TEXT}"""`,
@@ -104,15 +100,21 @@ When calling tools, use this XML format:
           parameter_size: ollamaModel.details.parameter_size,
           quantization_level: ollamaModel.details.quantization_level,
         },
-        model_info: {} as ShowResponse['model_info'], // Empty for remote models (not available)
-        tensors: [], // Empty for remote models (not available)
-        capabilities: ollamaModel.capabilities ?? ['chat', 'completion', 'tools', 'function_calling'],
+        model_info: {} as ShowResponse["model_info"],
+        tensors: [],
+        capabilities: ollamaModel.capabilities ?? [
+          "chat",
+          "completion",
+          "tools",
+          "function_calling",
+        ],
         modified_at: ollamaModel.modified_at,
       };
 
-      logger.debug(`[OLLAMA SHOW] Synthesized Ollama format response for OpenAI model: ${modelName}`);
+      logger.debug(
+        `[OLLAMA SHOW] Synthesized Ollama format response for OpenAI model: ${modelName}`,
+      );
     } else {
-      // Backend is Ollama → Fetch from backend
       const backendUrl = configService.getOllamaBackendUrl();
 
       const backendAuth = resolveOllamaAuthHeader(authHeader);
@@ -120,44 +122,44 @@ When calling tools, use this XML format:
         `${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
         { name: modelName },
         {
-          headers: backendAuth ? { 'Authorization': backendAuth } : {},
+          headers: backendAuth ? { Authorization: backendAuth } : {},
           timeout: 30000,
-        }
+        },
       );
 
       response = backendResponse.data;
 
-      // Add capabilities array to response
-      // ToolBridge enables tool calling for ALL models via XML translation
-      // Use modelConverter to determine capabilities
       if (response.details) {
-        // Build a minimal OllamaModel from the response to pass through converter
         const ollamaModel: OllamaModel = {
           name: modelName,
           model: modelName,
           modified_at: response.modified_at ?? new Date().toISOString(),
-          size: 0, // Not used for capability detection
-          digest: '',
+          size: 0,
+          digest: "",
           details: response.details,
         };
 
-        // Convert through universal format to get capabilities
         const universalModel = modelConverter.fromOllama(ollamaModel);
         const withCapabilities = modelConverter.toOllama(universalModel);
 
-        // Add capabilities array to response (from modelConverter)
-        response.capabilities = withCapabilities.capabilities ?? ['completion', 'tools'];
+        response.capabilities = withCapabilities.capabilities ?? [
+          "completion",
+          "tools",
+        ];
 
-        logger.info(`[OLLAMA SHOW] Added capabilities for ${modelName}:`, response.capabilities);
+        logger.info(
+          `[OLLAMA SHOW] Added capabilities for ${modelName}:`,
+          response.capabilities,
+        );
       } else {
-        // Fallback: If no details, assume chat model with tool support
-        response.capabilities = ['completion', 'tools'];
-        logger.warn(`[OLLAMA SHOW] No details for ${modelName}, using default capabilities`);
+        response.capabilities = ["completion", "tools"];
+        logger.warn(
+          `[OLLAMA SHOW] No details for ${modelName}, using default capabilities`,
+        );
       }
 
-      // Ensure tool support is advertised in template (ToolBridge enables tools for all models)
-      if (typeof response.template === 'string') {
-        const hasToolsSupport = response.template.includes('{{- if .Tools }}');
+      if (typeof response.template === "string") {
+        const hasToolsSupport = response.template.includes("{{- if .Tools }}");
 
         if (!hasToolsSupport) {
           const toolSection = `{{- if .Tools }}
@@ -181,20 +183,21 @@ When calling tools, use this XML format:
         }
       }
 
-      // Add ToolBridge note to modelfile
-      if (typeof response.modelfile === 'string') {
-        const toolNote = '# ToolBridge: Tool calling enabled via XML translation layer\n';
-        if (!response.modelfile.includes('ToolBridge')) {
+      if (typeof response.modelfile === "string") {
+        const toolNote =
+          "# ToolBridge: Tool calling enabled via XML translation layer\n";
+        if (!response.modelfile.includes("ToolBridge")) {
           response.modelfile = toolNote + response.modelfile;
         }
       }
     }
 
-    logger.debug(`[OLLAMA SHOW] Returning detailed model info with capabilities`);
+    logger.debug(
+      `[OLLAMA SHOW] Returning detailed model info with capabilities`,
+    );
 
-    // Send response with capabilities
-    sendSuccessJSON(res, response, 'OLLAMA SHOW');
+    sendSuccessJSON(res, response, "OLLAMA SHOW");
   } catch (error) {
-    sendHTTPError(res, error, 'OLLAMA SHOW');
+    sendHTTPError(res, error, "OLLAMA SHOW");
   }
 }

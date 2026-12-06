@@ -12,7 +12,11 @@ const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk";
 const tools = [
   {
     type: "function" as const,
-    function: { name: "lookup", description: "Look up", parameters: { type: "object", properties: { q: { type: "string" } } } },
+    function: {
+      name: "lookup",
+      description: "Look up",
+      parameters: { type: "object", properties: { q: { type: "string" } } },
+    },
   },
 ];
 
@@ -20,7 +24,11 @@ const schemaFormat = {
   type: "json_schema",
   json_schema: {
     name: "answer",
-    schema: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] },
+    schema: {
+      type: "object",
+      properties: { answer: { type: "string" } },
+      required: ["answer"],
+    },
     strict: true,
   },
 };
@@ -33,8 +41,14 @@ const fullRequest = {
       role: "user",
       content: [
         { type: "text", text: "What is in this image?" },
-        { type: "image_url", image_url: { url: `data:image/png;base64,${PNG_B64}`, detail: "low" } },
-        { type: "image_url", image_url: { url: "https://example.com/cat.png" } },
+        {
+          type: "image_url",
+          image_url: { url: `data:image/png;base64,${PNG_B64}`, detail: "low" },
+        },
+        {
+          type: "image_url",
+          image_url: { url: "https://example.com/cat.png" },
+        },
       ],
     },
   ],
@@ -56,7 +70,10 @@ const fullRequest = {
   n: 2,
 } as unknown as OpenAIRequest;
 
-async function translateFromOpenAI(to: LLMProvider, passTools: boolean): Promise<Record<string, unknown>> {
+async function translateFromOpenAI(
+  to: LLMProvider,
+  passTools: boolean,
+): Promise<Record<string, unknown>> {
   const result = await translate({
     from: "openai",
     to,
@@ -91,13 +108,19 @@ describe("OpenAI request fields through translation", () => {
   });
 
   it("keeps image content parts on OpenAI -> OpenAI", async () => {
-    const out = (await translateFromOpenAI("openai", true)) as unknown as OpenAIRequest;
+    const out = (await translateFromOpenAI(
+      "openai",
+      true,
+    )) as unknown as OpenAIRequest;
     const user = out.messages.find((m) => m.role === "user");
     expect(user?.content).to.deep.equal(fullRequest.messages[1]?.content);
   });
 
   it("still applies tool transformations when passTools=false", async () => {
-    const out = (await translateFromOpenAI("openai", false)) as unknown as OpenAIRequest;
+    const out = (await translateFromOpenAI(
+      "openai",
+      false,
+    )) as unknown as OpenAIRequest;
     expect(out.tools).to.be.undefined;
     expect(out["parallel_tool_calls"]).to.be.undefined;
     expect(out["response_format"]).to.deep.equal(schemaFormat);
@@ -115,17 +138,34 @@ describe("OpenAI request fields through translation", () => {
     const result = await translate({
       from: "openai",
       to: "openai",
-      request: { model: "m", messages: [{ role: "user", content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] }] },
+      request: {
+        model: "m",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "a" },
+              { type: "text", text: "b" },
+            ],
+          },
+        ],
+      },
       context: { passTools: false },
     });
-    expect((result.data as OpenAIRequest).messages[0]?.content).to.equal("a\nb");
+    expect((result.data as OpenAIRequest).messages[0]?.content).to.equal(
+      "a\nb",
+    );
   });
 
   it("uses max_tokens when the client sent max_tokens", async () => {
     const result = await translate({
       from: "openai",
       to: "openai",
-      request: { model: "m", messages: [{ role: "user", content: "hi" }], max_tokens: 50 },
+      request: {
+        model: "m",
+        messages: [{ role: "user", content: "hi" }],
+        max_tokens: 50,
+      },
       context: { passTools: false },
     });
     const out = result.data as Record<string, unknown>;
@@ -134,7 +174,10 @@ describe("OpenAI request fields through translation", () => {
   });
 
   it("maps what Ollama supports on OpenAI -> Ollama", async () => {
-    const out = (await translateFromOpenAI("ollama", false)) as unknown as OllamaRequest & Record<string, unknown>;
+    const out = (await translateFromOpenAI(
+      "ollama",
+      false,
+    )) as unknown as OllamaRequest & Record<string, unknown>;
 
     const user = out.messages?.find((m) => m.role === "user");
     expect(user?.content).to.equal("What is in this image?");
@@ -144,9 +187,22 @@ describe("OpenAI request fields through translation", () => {
     expect(system?.content).to.include("Be terse.");
 
     expect(out.format).to.deep.equal(schemaFormat.json_schema.schema);
-    expect(out.options).to.deep.include({ seed: 7, top_p: 0.9, num_predict: 300, stop: ["END"] });
+    expect(out.options).to.deep.include({
+      seed: 7,
+      top_p: 0.9,
+      num_predict: 300,
+      stop: ["END"],
+    });
 
-    for (const key of ["response_format", "stream_options", "logit_bias", "user", "n", "logprobs", "parallel_tool_calls"]) {
+    for (const key of [
+      "response_format",
+      "stream_options",
+      "logit_bias",
+      "user",
+      "n",
+      "logprobs",
+      "parallel_tool_calls",
+    ]) {
       expect(out[key], key).to.be.undefined;
     }
   });
@@ -155,7 +211,11 @@ describe("OpenAI request fields through translation", () => {
     const result = await translate({
       from: "openai",
       to: "ollama",
-      request: { model: "m", messages: [{ role: "user", content: "hi" }], response_format: { type: "json_object" } },
+      request: {
+        model: "m",
+        messages: [{ role: "user", content: "hi" }],
+        response_format: { type: "json_object" },
+      },
       context: { passTools: false },
     });
     expect((result.data as OllamaRequest).format).to.equal("json");
@@ -166,7 +226,11 @@ describe("OpenAI request fields through translation", () => {
     const result = await translate({
       from: "ollama",
       to: "ollama",
-      request: { model: "m", messages: [{ role: "user", content: "hi" }], format: schema },
+      request: {
+        model: "m",
+        messages: [{ role: "user", content: "hi" }],
+        format: schema,
+      },
       context: { passTools: false },
     });
     expect((result.data as OllamaRequest).format).to.deep.equal(schema);
