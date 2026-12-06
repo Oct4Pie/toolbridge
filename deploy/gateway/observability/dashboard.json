@@ -79,7 +79,7 @@
     },
     {
       "id": 3,
-      "title": "Chat errors / second",
+      "title": "Chat error rate",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -93,14 +93,19 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "percentunit"
         }
       },
       "targets": [
         {
-          "expr": "sum by (status)(rate(toolbridge_gateway_requests_total{operation=\"chat\",status=~\"[45]..\"}[1m]))",
-          "legendFormat": "{{status}}",
+          "expr": "(sum(rate(toolbridge_gateway_requests_total{operation=\"chat\",status=~\"5..\"}[1m])) or vector(0)) / clamp_min(sum(rate(toolbridge_gateway_requests_total{operation=\"chat\"}[1m])), 1e-9)",
+          "legendFormat": "5xx",
           "refId": "A"
+        },
+        {
+          "expr": "(sum(rate(toolbridge_gateway_requests_total{operation=\"chat\",status=~\"4..\"}[1m])) or vector(0)) / clamp_min(sum(rate(toolbridge_gateway_requests_total{operation=\"chat\"}[1m])), 1e-9)",
+          "legendFormat": "4xx and disconnects",
+          "refId": "B"
         }
       ]
     },
@@ -156,7 +161,8 @@
           "legendFormat": "{{provider}}",
           "refId": "A"
         }
-      ]
+      ],
+      "description": "0 closed, 1 open, 2 half-open probe in progress"
     },
     {
       "id": 6,
