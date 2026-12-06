@@ -50,14 +50,26 @@ export function setup() {
   if (gateway && !__ENV.GATEWAY_KEY) { throw new Error("Set GATEWAY_KEY to a local benchmark key"); }
 }
 
+function validCompletion(response) {
+  if (response.status !== 200) { return false; }
+  try {
+    if (!gateway) {
+      return response.json("choices.0.message.content") ===
+        "<toolbridge_calls><weather><city>Paris</city></weather></toolbridge_calls>";
+    }
+    const call = response.json("choices.0.message.tool_calls.0.function");
+    return call.name === "weather" && JSON.parse(call.arguments).city === "Paris";
+  } catch {
+    return false;
+  }
+}
+
 export default function () {
   const response = http.post(url + "/v1/chat/completions", body, { headers, timeout: "4s" });
-  const ok = response.status === 200 && (gateway
-    ? response.body.includes('"tool_calls"')
-    : response.body.includes("<weather>"));
   const serverTiming = /^auth;dur=([\d.]+), translate;dur=([\d.]+), quota;dur=([\d.]+), upstream;dur=([\d.]+)$/
     .exec(response.headers["Server-Timing"] ?? "");
-  invalid.add(!ok || (gateway && !serverTiming));
+  const ok = validCompletion(response) && (!gateway || Boolean(serverTiming));
+  invalid.add(!ok);
   if (!ok) { return; }
   success.add(1);
   if (gateway && serverTiming) {

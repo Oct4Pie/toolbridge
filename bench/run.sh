@@ -20,13 +20,13 @@ scrape() {
   curl -fsS "$gateway_url/metrics" | rg '^(toolbridge_gateway_requests_total|toolbridge_gateway_usage_writes_total|toolbridge_gateway_breaker_state)' > "$1"
 }
 # Warm pools, HTTP keep-alives, JIT and translation code before recording.
-URL="$gateway_url" GATEWAY_KEY="$key" RATE=50 DURATION=6s REPORT="$results/warmup.json" k6 run --quiet bench/chat.k6.js
+URL="$gateway_url" GATEWAY_KEY="$key" RATE=50 DURATION=6s REPORT="$results/warmup.json" k6 run --quiet --log-output=none bench/chat.k6.js
 for rate in ${RATES:-25 75 150 300 500 1000}; do
   scrape "$results/gateway-$rate-before.prom"
-  URL="$gateway_url" GATEWAY_KEY="$key" RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/gateway-$rate.json" k6 run --quiet bench/chat.k6.js
+  URL="$gateway_url" GATEWAY_KEY="$key" RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/gateway-$rate.json" k6 run --quiet --log-output=none bench/chat.k6.js
   sleep 3
   scrape "$results/gateway-$rate-after.prom"
 done
 for rate in ${DIRECT_RATES-25 300 1000}; do
-  URL="$mock_url" TARGET=mock RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/mock-$rate.json" k6 run --quiet bench/chat.k6.js
+  URL="$mock_url" TARGET=mock RATE="$rate" DURATION="${DURATION:-15s}" REPORT="$results/mock-$rate.json" k6 run --quiet --log-output=none bench/chat.k6.js
 done
