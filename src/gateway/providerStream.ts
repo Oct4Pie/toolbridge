@@ -28,6 +28,7 @@ export function readUsage(body: unknown, format: ProviderFormat): TokenUsage {
 
 class StreamFrames {
   private readonly decoder = new TextDecoder();
+  private readonly encoder = new TextEncoder();
   private pending = "";
   private event: string[] = [];
   private eventSize = 0;
@@ -36,7 +37,7 @@ class StreamFrames {
 
   constructor(private readonly format: ProviderFormat, private readonly acceptUsage: (usage: TokenUsage) => void) {}
 
-  *inspect(bytes?: Uint8Array): Generator<string> {
+  *inspect(bytes: Uint8Array | undefined, finish: (status: number) => void): Generator<Uint8Array> {
     this.pending += this.decoder.decode(bytes, { stream: bytes !== undefined });
     let offset = 0;
     while (!this.completed) {
@@ -44,7 +45,7 @@ class StreamFrames {
       if (newline === -1) { break; }
       const frame = this.line(this.pending.slice(offset, newline).replace(/\r$/, ""));
       offset = newline + 1;
-      if (frame) { yield frame; }
+      if (frame) { yield this.encode(frame, finish); }
     }
     this.pending = this.pending.slice(offset);
     if (this.completed) { return; }
@@ -52,8 +53,13 @@ class StreamFrames {
     // NDJSON may end with a complete JSON value and no trailing newline.
     if (!bytes && this.format === "ollama" && this.pending) {
       const frame = this.line(this.pending);
-      if (frame) { yield frame; }
+      if (frame) { yield this.encode(frame, finish); }
     }
+  }
+
+  private encode(frame: string, finish: (status: number) => void): Uint8Array {
+    if (this.completed) { finish(200); }
+    return this.encoder.encode(frame);
   }
 
   private line(line: string): string | undefined {
@@ -63,6 +69,10 @@ class StreamFrames {
       this.payload(line);
       return line + "\n";
     }
+    return this.sseLine(line);
+  }
+
+  private sseLine(line: string): string | undefined {
     if (line.startsWith("data:")) {
       const data = line.slice(5).replace(/^ /, "");
       this.eventSize += data.length + 1;
@@ -127,31 +137,27 @@ export async function* trackedStream(
 ): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
   const frames = new StreamFrames(provider.format, call.receivedUsage);
-  const encoder = new TextEncoder();
   const maxLifetime = setTimeout(() => controller.abort(), 600_000);
   let totalBytes = 0;
   try {
     while (!frames.completed) {
       const next = await readChunk(reader, controller, provider.streamIdleMs);
-      totalBytes += next.value?.byteLength ?? 0;
-      if (totalBytes > 64 * 1024 * 1024) { throw new Error("Invalid provider stream"); }
-      for (const frame of frames.inspect(next.value)) {
-        if (frames.completed) { finish(200); }
-        yield encoder.encode(frame);
+      if (next.done) {
+        yield* frames.inspect(undefined, finish);
+        break;
       }
-      if (next.done) { break; }
+      totalBytes += next.value.byteLength;
+      if (totalBytes > 64 * 1024 * 1024) { throw new Error("Invalid provider stream"); }
+      yield* frames.inspect(next.value, finish);
     }
     if (!frames.completed) { throw new Error("Incomplete provider stream"); }
-    finish(200);
   } catch {
-    if (!call.signal.aborted) {
-      call.streamFailed();
-      finish(502);
-      throw new Error("Provider stream ended before completion");
-    }
+    if (call.signal.aborted) { return; }
+    call.streamFailed();
+    throw new Error("Provider stream ended before completion");
   } finally {
     clearTimeout(maxLifetime);
-    finish(frames.completed ? 200 : call.signal.aborted ? 499 : 502);
+    if (!frames.completed) { finish(call.signal.aborted ? 499 : 502); }
     controller.abort();
     await reader.cancel().catch(() => undefined);
   }

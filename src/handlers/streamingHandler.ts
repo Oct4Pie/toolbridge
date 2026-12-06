@@ -18,6 +18,52 @@ import type {
 import type { Response } from "express";
 import type { Readable } from "stream";
 
+async function pipeTranslated(
+  source: Readable,
+  res: Response,
+  processor: StreamProcessor,
+  onStreamError: (() => void) | undefined,
+): Promise<void> {
+  const clientClosed = new AbortController();
+  const disconnect = (): void => {
+    clientClosed.abort();
+    source.destroy();
+  };
+  res.once("close", disconnect);
+  if (!source.readableObjectMode) { source.setEncoding("utf8"); }
+
+  try {
+    for await (const chunk of source) {
+      if (res.writableEnded || res.destroyed) { break; }
+      await processor.processChunk(chunk);
+      if (processor instanceof FormatConvertingStreamProcessor) {
+        await processor.flushWrites();
+      }
+      if (res.writableNeedDrain && !res.writableEnded && !clientClosed.signal.aborted) {
+        const signal = AbortSignal.any([clientClosed.signal, AbortSignal.timeout(30_000)]);
+        try {
+          await once(res, "drain", { signal });
+        } catch (error) {
+          if (signal.aborted) { res.destroy(); }
+          throw error;
+        }
+      }
+    }
+    if (!res.writableEnded && !res.destroyed) { processor.end(); }
+  } catch (error: unknown) {
+    if (res.writableEnded || res.destroyed || clientClosed.signal.aborted) { return; }
+    if (onStreamError) {
+      onStreamError();
+    } else {
+      const message = describeError(error);
+      logger.error(`[STREAM] ${message}`);
+      processor.closeStreamWithError?.(`Stream error from backend: ${message}`);
+    }
+  } finally {
+    res.removeListener("close", disconnect);
+  }
+}
+
 export function setupStreamHandler(
   backendStream: Readable,
   res: Response,
@@ -78,50 +124,4 @@ export function setupStreamHandler(
   }
 
   void pipeTranslated(backendStream, res, processor, onStreamError);
-}
-
-async function pipeTranslated(
-  source: Readable,
-  res: Response,
-  processor: StreamProcessor,
-  onStreamError: (() => void) | undefined,
-): Promise<void> {
-  const clientClosed = new AbortController();
-  const disconnect = (): void => {
-    clientClosed.abort();
-    source.destroy();
-  };
-  res.once("close", disconnect);
-  if (!source.readableObjectMode) { source.setEncoding("utf8"); }
-
-  try {
-    for await (const chunk of source) {
-      if (res.writableEnded || res.destroyed) { break; }
-      await processor.processChunk(chunk);
-      if (processor instanceof FormatConvertingStreamProcessor) {
-        await processor.flushWrites();
-      }
-      if (res.writableNeedDrain && !res.writableEnded && !clientClosed.signal.aborted) {
-        const signal = AbortSignal.any([clientClosed.signal, AbortSignal.timeout(30_000)]);
-        try {
-          await once(res, "drain", { signal });
-        } catch (error) {
-          if (signal.aborted) { res.destroy(); }
-          throw error;
-        }
-      }
-    }
-    if (!res.writableEnded && !res.destroyed) { processor.end(); }
-  } catch (error: unknown) {
-    if (res.writableEnded || res.destroyed || clientClosed.signal.aborted) { return; }
-    if (onStreamError) {
-      onStreamError();
-    } else {
-      const message = describeError(error);
-      logger.error(`[STREAM] ${message}`);
-      processor.closeStreamWithError?.(`Stream error from backend: ${message}`);
-    }
-  } finally {
-    res.removeListener("close", disconnect);
-  }
 }
