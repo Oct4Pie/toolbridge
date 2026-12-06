@@ -17,6 +17,7 @@ export interface GatewaySettings {
   databaseUrl: string;
   redisUrl: string;
   dynamoEndpoint: string | undefined;
+  metricsToken: string | undefined;
   region: string;
   usageTable: string;
   retentionDays: number;
@@ -127,6 +128,7 @@ export function loadGatewaySettings(env: Env = process.env): GatewaySettings {
     databaseUrl: required(env, "GATEWAY_DATABASE_URL"),
     redisUrl: required(env, "GATEWAY_REDIS_URL"),
     dynamoEndpoint: env["GATEWAY_DYNAMODB_ENDPOINT"] ? httpUrl(env["GATEWAY_DYNAMODB_ENDPOINT"], "DynamoDB") : undefined,
+    metricsToken: env["GATEWAY_METRICS_TOKEN"]?.trim(),
     region: env["AWS_REGION"] ?? "us-east-1",
     usageTable: env["GATEWAY_USAGE_TABLE"] ?? "toolbridge-usage",
     retentionDays: integer(env["GATEWAY_USAGE_RETENTION_DAYS"], 30, [1, 365], "usage retention"),

@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler, type RequestHandler, type Response }
 import { Redis } from "ioredis";
 
 import chatCompletionsHandler from "../handlers/chatHandler.js";
-import { extractClientKey } from "../server/clientAuth.js";
+import { createClientAuth, extractClientKey } from "../server/clientAuth.js";
 
 import { admit, createManagedChat, type ChatAccounting, type ChatServices } from "./chat.js";
 import { IdentityStore, type GatewayKey } from "./identity.js";
@@ -21,7 +21,8 @@ function keyFrom(res: Response): GatewayKey {
 function errorResponse(res: Response, status: number, message: string): void {
   res.status(status).json({ error: {
     message,
-    type: status >= 500 ? "server_error" : "invalid_request_error",
+    type: status === 429 ? "rate_limit_exceeded" : status >= 500 ? "server_error" : "invalid_request_error",
+    ...(status === 429 ? { code: "rate_limit_exceeded" } : {}),
     ...(status === 401 ? { code: "invalid_api_key" } : {}),
   } });
 }
@@ -75,15 +76,6 @@ function chat(services: ChatServices): RequestHandler {
       req, key, targets, accounting, ctx: res.locals["gatewayContext"], signal: res.locals["gatewaySignal"],
     });
     await chatCompletionsHandler(req, res);
-  };
-}
-
-function models(services: ChatServices): RequestHandler {
-  return async (_req, res) => {
-    const key = keyFrom(res);
-    await admit(services.quota, key, 0);
-    res.json({ object: "list", data: key.models.filter((model) => services.settings.models.has(model))
-      .map((id) => ({ id, object: "model", created: 0, owned_by: "toolbridge" })) });
   };
 }
 
@@ -160,10 +152,17 @@ export function createGateway(settings: GatewaySettings): { app: express.Express
   app.enable("strict routing");
   app.get("/healthz", (_req, res) => { res.json({ status: "ok" }); });
   app.get("/readyz", readiness(identity, redis, usage));
-  app.get("/metrics", async (_req, res) => {
-    res.set("Content-Type", telemetry.registry.contentType).send(await telemetry.registry.metrics());
+  if (settings.metricsToken) {
+    app.get("/metrics", createClientAuth([settings.metricsToken]), async (_req, res) => {
+      res.set("Content-Type", telemetry.registry.contentType).send(await telemetry.registry.metrics());
+    });
+  }
+  app.get("/v1/models", tracker.middleware("models"), auth, (_req, res) => {
+    const key = keyFrom(res);
+    const data = key.models.filter((model) => settings.models.has(model))
+      .map((id) => ({ id, object: "model", created: 0, owned_by: "toolbridge" }));
+    res.json({ object: "list", data });
   });
-  app.get("/v1/models", tracker.middleware("models"), auth, models(services));
   app.get("/v1/usage", tracker.middleware("usage"), auth, dailyUsage(usage, quota));
   app.post(["/v1/chat/completions", "/api/chat"], tracker.middleware("chat"), auth, express.json({ limit: "2mb" }), chat(services));
   app.use((_req, res) => { errorResponse(res, 404, "Endpoint not found"); });

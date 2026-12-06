@@ -10,6 +10,7 @@ x-app: &app
     GATEWAY_DYNAMODB_ENDPOINT: http://dynamodb:8000
     GATEWAY_ROUTES_JSON: >-
       {"providers":{"primary":{"url":"http://primary:3400/v1/chat/completions","timeoutMs":300,"streamUsage":true},"backup":{"url":"http://backup:3400/v1/chat/completions","timeoutMs":1000,"streamUsage":true}},"models":{"demo":["primary","backup"]}}
+    GATEWAY_METRICS_TOKEN: toolbridge-local-metrics
     GATEWAY_CACHE_TTL_SECONDS: "${GATEWAY_CACHE_TTL_SECONDS:-0}"
     GATEWAY_BREAKER_THRESHOLD: "2"
     GATEWAY_BREAKER_COOLDOWN_MS: "2000"

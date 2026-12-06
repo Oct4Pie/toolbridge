@@ -19,7 +19,7 @@ key_id=$(node -pe 'JSON.parse(fs.readFileSync(0)).id' <<< "$issued")
 trap '"${admin[@]}" revoke-key "$key_id" >/dev/null 2>&1 || true' EXIT
 
 scrape() {
-  curl -fsS "$gateway_url/metrics" | rg '^(toolbridge_gateway_requests_total|toolbridge_gateway_usage_writes_total|toolbridge_gateway_breaker_state)' > "$1"
+  curl -fsS -H 'Authorization: Bearer toolbridge-local-metrics' "$gateway_url/metrics" | rg '^(toolbridge_gateway_requests_total|toolbridge_gateway_usage_writes_total|toolbridge_gateway_breaker_state)' > "$1"
 }
 # Warm pools, HTTP keep-alives, JIT and translation code before recording.
 URL="$gateway_url" GATEWAY_KEY="$key" RATE=50 DURATION=6s REPORT="$results/warmup.json" k6 run --quiet --log-output=none bench/chat.k6.js

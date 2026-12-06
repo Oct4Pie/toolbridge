@@ -21,6 +21,8 @@ import { usageDays, UsageStore } from "../../gateway/usage.js";
 
 import { call, eventually, launch, listen, local, mock, original, responseText, stop } from "./fixtures.js";
 
+const metricsHeaders = { authorization: "Bearer fixture-metrics-token" };
+
 describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
   this.timeout(15000);
   const primary = mock("primary");
@@ -38,7 +40,6 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
   let primaryPort: number;
 
   before(async () => {
-    // Exercise first boot against a fresh database/table with independent clients.
     const secondIdentity = new IdentityStore(local.databaseUrl);
     const secondUsage = new UsageStore(table, 30, local.dynamoEndpoint, "us-east-1");
     try {
@@ -57,6 +58,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       GATEWAY_REDIS_URL: local.redisUrl,
       GATEWAY_DYNAMODB_ENDPOINT: local.dynamoEndpoint,
       GATEWAY_USAGE_TABLE: table,
+      GATEWAY_METRICS_TOKEN: "fixture-metrics-token",
       GATEWAY_CACHE_TTL_SECONDS: "30",
       GATEWAY_BREAKER_THRESHOLD: "1",
       GATEWAY_BREAKER_COOLDOWN_MS: "325",
@@ -241,7 +243,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     const foreign = await eventually(() => fetchUsage(otherKey, tenantId), (data) => data.data[0].requests === 1);
     assert.equal(foreign.tenant_id, other);
     assert.equal(foreign.data[0].completion_tokens, 5);
-    const metrics = await (await fetch(b.base + "/metrics")).text();
+    const metrics = await (await fetch(b.base + "/metrics", { headers: metricsHeaders })).text();
     assert.match(metrics, /toolbridge_gateway_cache_total\{outcome="hit"\} 1/);
   });
 
@@ -253,7 +255,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     const elapsed = performance.now() - start;
     assert.ok(elapsed >= 150 && elapsed < 900, `failover took ${elapsed}ms`);
     assert.equal(primary.state.calls, calls + 1);
-    const metrics = async () => (await fetch(a.base + "/metrics")).text();
+    const metrics = async () => (await fetch(a.base + "/metrics", { headers: metricsHeaders })).text();
     assert.match(await metrics(), /toolbridge_gateway_breaker_state\{provider="primary"\} 1/);
     await stop(primary.server);
     await delay(360);
@@ -364,9 +366,44 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(primary.state.lastBody["n"], 8);
   });
 
-  it("charges catalog, usage and cache hits against the same key across replicas", async () => {
+  it("requires the metrics token", async () => {
+    const url = a.base + "/metrics";
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { authorization: `Bearer ${key}` } })).status, 401);
+    assert.equal((await fetch(url, { headers: metricsHeaders })).status, 200);
+
+    const disabled = await launch({ ...settings, metricsToken: undefined });
+    try {
+      assert.equal((await fetch(disabled.base + "/metrics", { headers: metricsHeaders })).status, 404);
+    } finally {
+      await disabled.close();
+    }
+  });
+
+  it("lists models before and after quota exhaustion", async () => {
+    const issued = await identity.issueKey(tenant, ["demo"], 1, 100_000);
+    const list = () => fetch(a.base + "/v1/models", { headers: { "x-api-key": issued.secret } });
+    assert.equal((await list()).status, 200);
+    assert.equal((await call(b.base, issued.secret)).status, 200);
+    assert.equal((await list()).status, 200);
+  });
+
+  it("returns an OpenAI rate limit error", async () => {
+    const issued = await identity.issueKey(tenant, ["demo"], 1, 100_000);
+    assert.equal((await call(a.base, issued.secret)).status, 200);
+    const rejected = await call(b.base, issued.secret);
+    assert.equal(rejected.status, 429);
+    assert.ok(Number(rejected.headers.get("retry-after")) > 0);
+    assert.deepEqual((await rejected.json()).error, {
+      message: "Rate limit exceeded",
+      type: "rate_limit_exceeded",
+      code: "rate_limit_exceeded",
+    });
+  });
+
+  it("charges usage and cache hits across replicas", async () => {
     const tenantId = await identity.createTenant(randomUUID());
-    const single = (await identity.issueKey(tenantId, ["demo"], 3, 100_000)).secret;
+    const single = (await identity.issueKey(tenantId, ["demo"], 2, 100_000)).secret;
     const sibling = (await identity.issueKey(tenantId, ["demo"], 1, 100_000)).secret;
     const get = (base: string, path: string) => fetch(base + path, { headers: { "x-api-key": single } });
     assert.equal((await fetch(a.base + "/v1/usage?tenant_id=" + tenantId)).status, 401);
@@ -426,7 +463,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       }
       assert.equal(await responseText(await call(a.base, token, body)), "primary");
       assert.equal(primary.state.calls - calls, 2);
-      assert.match(await (await fetch(b.base + "/metrics")).text(), /toolbridge_gateway_cache_total\{outcome="error"\} 2/);
+      assert.match(await (await fetch(b.base + "/metrics", { headers: metricsHeaders })).text(), /toolbridge_gateway_cache_total\{outcome="error"\} 2/);
     } finally {
       redis.disconnect();
     }
@@ -536,7 +573,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       await assert.rejects(reader.read(), { name: "AbortError" });
       await eventually(async () => primary.state.closedStreams, (count) => count === closes + 1);
       assert.equal(backup.state.calls, fallbacks);
-      const metrics = await (await fetch(a.base + "/metrics")).text();
+      const metrics = await (await fetch(a.base + "/metrics", { headers: metricsHeaders })).text();
       assert.match(metrics, /toolbridge_gateway_requests_total\{operation="chat",status="499"\} 1/);
       assert.match(metrics, /toolbridge_gateway_breaker_state\{provider="primary"\} 0/);
       const rows = await eventually(() => usageStore.daily(tenantId, usageDays(undefined, undefined)),
@@ -563,7 +600,6 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk);
       const input = JSON.parse(Buffer.concat(chunks).toString());
-      // Ask the emulator to cut small pages so the fixture uses normal event sizes.
       const result = await client.send(new QueryCommand({ ...input, Limit: 1 }));
       pages.push(result.Count ?? 0);
       res.writeHead(200, { "content-type": "application/x-amz-json-1.0" });
@@ -639,7 +675,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       const calls = backup.state.calls;
       assert.equal(await responseText(await call(isolated.base, key)), "backup");
       assert.equal(backup.state.calls - calls, 1);
-      const metrics = await (await fetch(isolated.base + "/metrics")).text();
+      const metrics = await (await fetch(isolated.base + "/metrics", { headers: metricsHeaders })).text();
       assert.match(metrics, /toolbridge_gateway_provider_attempts_total\{provider="primary",outcome="502"\} 2/);
     } finally {
       await isolated.close();
@@ -690,7 +726,6 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       assert.equal(results.filter((result) => result === 0).length, 5);
       const [seconds, micros] = await redis.time();
       const past = Number(seconds) * 1000 + Math.floor(Number(micros) / 1000) - 180_000;
-      // Advance the persisted timestamp's distance from Redis TIME without a three-minute sleep.
       await redis.hset(`tb:quota:${id}`, "ms", past);
       assert.equal(await quota.admit(id, 100, 5000, 5000), 0);
       assert.ok(await quota.admit(id, 100, 5000, 1000) > 0);
@@ -712,7 +747,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
         assert.match(text, /upstream_error/);
         assert.doesNotMatch(text, /\[DONE\]|backup/);
         assert.equal(backup.state.calls, fallbackAttempts);
-        assert.match(await (await fetch(a.base + "/metrics")).text(), /toolbridge_gateway_requests_total\{operation="chat",status="502"\}/);
+        assert.match(await (await fetch(a.base + "/metrics", { headers: metricsHeaders })).text(), /toolbridge_gateway_requests_total\{operation="chat",status="502"\}/);
       } finally {
         primary.state.mode = "healthy";
         await delay(360);
