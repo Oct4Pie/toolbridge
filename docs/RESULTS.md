@@ -64,11 +64,30 @@ usage writes with zero write errors or overload drops. The capacity sweep record
 
 ## Local checks
 
-- `npm run test:all` passed **435** tests. It reported **59** pending cases in the legacy,
-  opt-in real-backend suites. The standalone live-LLM harness also remains pending.
-- Gateway tests exercised shared request and token limits, digest replay rejection,
-  revocation, model filtering, fail-closed Redis, cache and usage isolation, DynamoDB expiry,
-  translated tools, breaker recovery, and broken streams with no provider replay.
+The baseline ran the original `npm run test:all` with the three Docker datastores and Node
+22.18.0. The second pass ran `./scripts/test.sh` with Node 24.23.0 and Docker Engine 29.5.2
+on the same Apple M5 Max (18 cores, 128 GiB RAM, macOS 27.0.1). Both runs used the local
+Mocha workload. The gateway tests exercised real Postgres 17, Redis 8, and DynamoDB Local
+3.3.0 with loopback HTTP provider fixtures.
+
+| Mocha results | Before | After |
+| --- | ---: | ---: |
+| Passing | 435 | 457 |
+| Gateway tests passing | 13 | 35 |
+| Pending live-provider cases | 59 | 59 |
+
+V8/c8 measured **94.85%** line coverage and **88.75%** branch coverage across `src/gateway`
+in the updated suite, including the compiled operator CLI. Coverage here describes the
+gateway source files.
+
+The added cases verified simultaneous key revocation and metering retries, cross-tenant
+usage isolation with real tenant IDs, shared quota debt, provider failure classification,
+stream cancellation and error framing, and pagination through real DynamoDB cursors.
+The regression tests caught explicit null limits reaching the provider and a JSON 502
+carrying the stream media type before the first client byte.
+
+### First-pass smoke and infrastructure checks
+
 - Type checking, ESLint with zero errors, production dependency audit, GitHub Actions
   validation with actionlint, and shell syntax checks passed.
 - The Compose demo returned a translated weather call and a tenant usage rollup. Stopping the
@@ -78,7 +97,17 @@ usage writes with zero write errors or overload drops. The capacity sweep record
 - Terraform formatting, validation and tflint passed offline. The rendered AWS Compose,
   bootstrap shell syntax, and Caddy configuration passed local checks.
 
-## Reproduce
+### Reproduce test coverage
+
+```bash
+mkdir -p .cache
+v8_dir=$(mktemp -d "$PWD/.cache/gateway-v8.XXXXXX")
+NODE_V8_COVERAGE="$v8_dir" ./scripts/test.sh
+./node_modules/.bin/c8 report --temp-directory "$v8_dir" --all --src dist/src/gateway \
+  --include 'dist/src/gateway/**/*.js' --reporter text-summary --no-check-coverage
+```
+
+## Reproduce load sweeps
 
 ```bash
 docker compose -f deploy/gateway.compose.yml up --build -d --wait

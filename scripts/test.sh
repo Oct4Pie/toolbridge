@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-npm ci --cache .cache/npm
+npm ci --cache .cache/npm --include=dev --no-audit
 
 project="toolbridge-test-$$-${RANDOM}"
 compose() {

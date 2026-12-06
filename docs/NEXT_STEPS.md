@@ -102,9 +102,8 @@ metering and faster daily rollups for hot tenant partitions.
 # Longer loopback soak against the local mock and datastores
 RESULT_DIR=.cache/soak DURATION=5m RATES="25 75 150" DIRECT_RATES="150" ./bench/run.sh
 
-# Exercise gateway admission, failover, stream termination, and expiration against local services
-docker compose -f deploy/gateway.compose.yml up -d --wait postgres redis dynamodb
-npm run test:gateway
+# Exercise admission, failover, stream termination, and expiration against isolated local services
+./scripts/test.sh --grep 'gateway|provider stream observation'
 
 # Local Postgres backup and verification of the archive contents
 docker compose -f deploy/gateway.compose.yml exec -T postgres \

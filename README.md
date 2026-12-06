@@ -108,12 +108,11 @@ are documented in [DESIGN.md](docs/DESIGN.md). Enable caching by setting a posit
 `GATEWAY_CACHE_TTL_SECONDS`. Use `node dist/src/gateway/admin.js migrate` to initialize Postgres.
 When a local DynamoDB endpoint is set, the same command creates the usage table and enables TTL.
 
+Run the full local test suite with Node, npm, and Docker Compose available. The script starts
+and removes its own test services.
+
 ```bash
-npm ci
-docker compose -f deploy/gateway.compose.yml up -d --wait postgres redis dynamodb
-npm run type-check
-npm run lint
-npm run test:all
+./scripts/test.sh
 ```
 
 The gateway upgrade was built with AI coding agents. We verified it with the existing Mocha suites,
