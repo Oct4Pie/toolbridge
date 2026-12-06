@@ -212,6 +212,24 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     }
   });
 
+  it("rejects explicit null completion limits and choice counts before admission", async () => {
+    const token = (await identity.issueKey(tenant, ["demo"], 1, 100_000)).secret;
+    const calls = primary.state.calls;
+    const invalid = [
+      { max_tokens: null },
+      { max_completion_tokens: null },
+      { options: { num_predict: null } },
+      { n: null },
+    ];
+    for (const fields of invalid) {
+      const response = await call(a.base, token, { ...original, ...fields });
+      assert.equal(response.status, 400, JSON.stringify(fields));
+      assert.match((await response.json()).error.message, /must be an integer/);
+    }
+    assert.equal(primary.state.calls, calls);
+    assert.equal(await responseText(await call(b.base, token)), "primary");
+  });
+
   it("enforces one request bucket across independent gateways under concurrent load", async () => {
     const shared = (await identity.issueKey(tenant, ["demo"], 5, 1_000_000)).secret;
     const calls = primary.state.calls;

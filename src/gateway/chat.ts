@@ -47,8 +47,8 @@ function completionOptions(body: Record<string, unknown>, settings: GatewaySetti
   const ollama = object(body["options"])["num_predict"];
   const specified = [legacy, modern, ollama].filter((value) => value !== undefined);
   if (specified.length > 1) { throw new GatewayError(400, "Specify one completion token limit"); }
-  const max = limit(specified[0] ?? settings.defaultCompletionTokens, settings.maxCompletionTokens);
-  const n = limit(body["n"] ?? 1, 8);
+  const max = limit(specified.length ? specified[0] : settings.defaultCompletionTokens, settings.maxCompletionTokens);
+  const n = limit(body["n"] === undefined ? 1 : body["n"], 8);
   return { max, n, modern: modern !== undefined };
 }
 
