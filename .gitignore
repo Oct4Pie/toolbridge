@@ -131,3 +131,6 @@ reports/
 pnpm-lock.yaml
 test-endpoints.sh
 test-streaming-raw.sh
+
+.doctor/
+.wrangler/

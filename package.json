@@ -1,7 +1,7 @@
 {
   "name": "toolbridge",
   "version": "1.0.0",
-  "description": "OpenAI- and Ollama-compatible proxy that adds tool/function calling to any LLM",
+  "description": "Tool-calling diagnostics for local inference servers and an OpenAI/Ollama tool proxy",
   "license": "MIT",
   "author": "oct4pie",
   "repository": {
@@ -58,7 +58,11 @@
     "scripts:check-models": "node scripts/check-models.js",
     "scripts:test-ollama-proxy": "node scripts/manual/test-ollama-proxy.mjs",
     "scripts:test-all-features": "ts-node --esm scripts/manual/test-all-features.ts",
-    "scripts:test-comprehensive-tools": "ts-node --esm scripts/manual/test-comprehensive-tool-calling.ts"
+    "scripts:test-comprehensive-tools": "ts-node --esm scripts/manual/test-comprehensive-tool-calling.ts",
+    "doctor:matrix": "node scripts/doctor-matrix.mjs",
+    "doctor:site": "bash scripts/doctor-local.sh site",
+    "verify": "bash scripts/doctor-local.sh test",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "axios": "^1.11.0",
@@ -66,11 +70,12 @@
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
     "fast-xml-parser": "^5.2.0",
-    "http-proxy-middleware": "^3.0.5",
+    "http-proxy-middleware": "^3.0.11",
     "node-fetch": "^3.3.2",
     "oboe": "^2.1.7",
     "ollama": "^0.6.2",
     "openai": "^4.104.0",
+    "pg": "^8.23.1",
     "string-width": "^7.2.0"
   },
   "devDependencies": {
@@ -80,6 +85,7 @@
     "@types/express": "^5.0.3",
     "@types/mocha": "^10.0.10",
     "@types/node": "^24.3.0",
+    "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.41.0",
     "@typescript-eslint/parser": "^8.41.0",
     "c8": "^9.1.0",
@@ -91,6 +97,7 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^61.0.2",
     "eslint-plugin-unused-imports": "^4.3.0",
+    "fast-check": "^4.11.0",
     "globals": "^16.0.0",
     "jscpd": "^4.0.5",
     "madge": "^8.0.0",
@@ -99,6 +106,16 @@
     "ts-node": "^10.9.2",
     "ts-unused-exports": "^9.0.5",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.2"
-  }
+    "typescript": "^5.9.2",
+    "wrangler": "^4.171.0"
+  },
+  "bin": {
+    "toolbridge": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "!dist/src/test",
+    "dist/index.js",
+    "config.json"
+  ]
 }

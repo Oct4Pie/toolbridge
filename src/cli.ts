@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+
+import { runDoctor, type Result } from "./doctor/doctor.js";
+import { parseReport } from "./doctor/report.js";
+
+const usage = `ToolBridge Doctor
+
+  toolbridge doctor --url URL [--model ID] [--json] [--out FILE] [--timeout SECONDS]
+  toolbridge doctor --url URL --out FILE --server NAME --version VERSION --quant QUANT
+                    --template-hash SHA256 --weights-hash SHA256 --profile DESCRIPTION
+  toolbridge doctor keygen --key FILE
+  toolbridge doctor upload --url SITE_URL --key FILE --report FILE
+
+Set TOOLBRIDGE_DOCTOR_API_KEY for an authenticated inference endpoint.
+Exit codes: 0 all passed, 1 checks failed, 2 command or setup error.`;
+
+const flags = {
+  url: { type: "string" }, model: { type: "string" }, json: { type: "boolean" },
+  out: { type: "string" }, timeout: { type: "string" }, key: { type: "string" },
+  report: { type: "string" }, server: { type: "string" }, version: { type: "string" },
+  quant: { type: "string" }, "template-hash": { type: "string" }, "weights-hash": { type: "string" },
+  profile: { type: "string" }, help: { type: "boolean", short: "h" },
+} as const;
+
+function printResult(result: Result) {
+  console.log(`${result.id.padEnd(25)} ${result.verdict.padEnd(17)} ${result.detail} (${result.ms} ms)`);
+}
+
+function readArguments(args: string[]) {
+  return parseArgs({ args, options: flags, allowPositionals: true });
+}
+type Values = ReturnType<typeof readArguments>["values"];
+
+function required(values: Values, field: keyof typeof flags): string {
+  const value = values[field];
+  if (typeof value !== "string" || !value) {
+    throw new Error(`Provide --${field}.`);
+  }
+  return value;
+}
+
+async function keygen(values: Values) {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  await writeFile(required(values, "key"), privateKey.export({ format: "pem", type: "pkcs8" }), { mode: 0o600, flag: "wx" });
+  console.log(publicKey.export({ format: "der", type: "spki" }).toString("base64url"));
+}
+async function upload(values: Values) {
+  const url = new URL("/api/submissions", required(values, "url"));
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname))) {
+    throw new Error("Uploads require HTTPS or a loopback URL.");
+  }
+  const body = await readFile(required(values, "report"));
+  parseReport(JSON.parse(body.toString("utf8")));
+  const privateKey = createPrivateKey(await readFile(required(values, "key")));
+  if (privateKey.asymmetricKeyType !== "ed25519") {throw new Error("Use an Ed25519 key from doctor keygen.");}
+  const publicKey = createPublicKey(privateKey).export({ type: "spki", format: "der" });
+  const response = await fetch(url, {
+    method: "POST", body: new Uint8Array(body), redirect: "error", signal: AbortSignal.timeout(20_000),
+    headers: {
+      "content-type": "application/json",
+      "x-doctor-key": publicKey.toString("base64url"),
+      "x-doctor-signature": sign(null, body, privateKey).toString("base64url"),
+    },
+  });
+  if (!response.ok) {throw new Error(`Upload rejected with HTTP ${response.status}.`);}
+  console.log(JSON.stringify(await response.json()));
+}
+
+function runtimeMetadata(values: Values) {
+  const fields = ["server", "version", "quant", "template-hash", "weights-hash", "profile"] as const;
+  if (!fields.some(field => values[field] !== undefined)) {
+    return undefined;
+  }
+  return {
+    server: required(values, "server"), version: required(values, "version"), quant: required(values, "quant"),
+    templateHash: required(values, "template-hash"), weightsHash: required(values, "weights-hash"), profile: required(values, "profile"),
+  };
+}
+
+function timeoutMs(value: string | undefined): number {
+  const timeout = Number(value ?? "45") * 1000;
+  if (!Number.isSafeInteger(timeout) || timeout < 1000 || timeout > 300_000) {
+    throw new Error("Timeout must be 1–300 seconds.");
+  }
+  return timeout;
+}
+
+async function diagnose(values: Values) {
+  const key = process.env["TOOLBRIDGE_DOCTOR_API_KEY"];
+  const runtime = runtimeMetadata(values);
+  const run = await runDoctor({ url: required(values, "url"), timeout: timeoutMs(values.timeout), ...(values.model ? { model: values.model } : {}),
+    ...(key ? { key } : {}), ...(values.json ? {} : { onResult: printResult }) });
+  const report = runtime ? parseReport({ ...run, runtime }) : run;
+  const serialized = JSON.stringify(report, null, 2) + "\n";
+  if (values.out) {await writeFile(values.out, serialized);}
+  const count = run.results.filter(result => result.verdict === "pass").length;
+  if (values.json) {
+    process.stdout.write(serialized);
+  } else {
+    console.log(`\n${count}/${run.results.length} passed · ${JSON.stringify(run.model)}`);
+  }
+  if (count !== run.results.length) {
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+  if ([undefined, "--help", "-h"].includes(command)) {
+    console.log(usage);
+    return;
+  }
+  if (command !== "doctor") {throw new Error("Unknown command. Run toolbridge --help.");}
+  const { values, positionals } = readArguments(args);
+  if (values.help || !args.length) {
+    console.log(usage);
+    return;
+  }
+  if (positionals.length > 1) {
+    throw new Error("Unexpected positional argument.");
+  }
+  switch (positionals[0]) {
+    case "keygen": return keygen(values);
+    case "upload": return upload(values);
+    case undefined: return diagnose(values);
+    default: throw new Error("Unknown doctor subcommand.");
+  }
+}
+
+main().catch(error => {
+  console.error(error instanceof Error ? error.message : "Doctor failed");
+  process.exitCode = 2;
+});
