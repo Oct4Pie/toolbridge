@@ -94,6 +94,11 @@ export default [
     },
   },
 
+  {
+    files: ["bench/*.k6.js"],
+    languageOptions: { globals: { __ENV: "readonly" } },
+    rules: { "import/no-unresolved": ["error", { ignore: ["^k6/"] }] },
+  },
   // TypeScript files configuration - ULTRA STRICT
   {
     files: ["**/*.{ts,tsx}"],
@@ -344,7 +349,7 @@ export default [
       // Config (central configuration - data file)
       "src/config.ts",
       // Main entry point
-      "src/index.ts",
+      "src/legacy.ts",
       // HTTP utilities
       "src/utils/http/*.ts",
     ],

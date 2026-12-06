@@ -29,7 +29,7 @@
     "start:ts": "ts-node --esm src/index.ts",
     "start:translation-demo": "ts-node --esm src/server/translationDemoServer.ts",
     "test": "npm run build && mocha \"dist/src/test/{unit,parser,streaming}/**/*.test.js\"",
-    "test:all": "npm run build && node dist/src/test/runners/run-all-tests.js",
+    "test:all": "npm run build && mocha \"dist/src/test/**/*.test.js\"",
     "test:sequential": "npm run build && node dist/src/test/runners/run-integration-sequential.js",
     "test:integration": "npm run build && mocha \"dist/src/test/integration/*.test.js\"",
     "test:xml": "npm run build && mocha \"dist/src/test/parser/xml/*.test.js\"",
@@ -58,7 +58,8 @@
     "scripts:check-models": "node scripts/check-models.js",
     "scripts:test-ollama-proxy": "node scripts/manual/test-ollama-proxy.mjs",
     "scripts:test-all-features": "ts-node --esm scripts/manual/test-all-features.ts",
-    "scripts:test-comprehensive-tools": "ts-node --esm scripts/manual/test-comprehensive-tool-calling.ts"
+    "scripts:test-comprehensive-tools": "ts-node --esm scripts/manual/test-comprehensive-tool-calling.ts",
+    "test:gateway": "npm run build && mocha \"dist/src/test/gateway/**/*.test.js\""
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1185.0",
