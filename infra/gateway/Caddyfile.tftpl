@@ -1,7 +1,7 @@
 ${domain} {
-  @private path /metrics /readyz
-  respond @private 404
-  reverse_proxy gateway:3100 {
-    flush_interval -1
-  }
+	@private path /metrics /readyz
+	respond @private 404
+	reverse_proxy gateway:3100 {
+		flush_interval -1
+	}
 }

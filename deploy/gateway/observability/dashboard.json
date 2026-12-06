@@ -6,7 +6,7 @@
     "toolbridge"
   ],
   "schemaVersion": 40,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
