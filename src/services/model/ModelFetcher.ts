@@ -1,26 +1,19 @@
-/**
- * Model Fetcher
- *
- * Handles HTTP operations for fetching models from OpenAI and Ollama backends.
- * Delegates format conversion to modelConverter.
- */
+import axios from "axios";
 
-import axios from 'axios';
-
-import { OLLAMA_ENDPOINTS } from '../../constants/endpoints.js';
-import { logger } from '../../logging/index.js';
-import { modelConverter } from '../../translation/converters/modelConverter.js';
-import { describeError } from '../../utils/http/errorResponseHandler.js';
-import { resolveOllamaAuthHeader } from '../../utils/http/index.js';
-import { joinOpenAIApiPath } from '../../utils/url/index.js';
-import { configService } from '../configService.js';
+import { OLLAMA_ENDPOINTS } from "../../constants/endpoints.js";
+import { logger } from "../../logging/index.js";
+import { modelConverter } from "../../translation/converters/modelConverter.js";
+import { describeError } from "../../utils/http/errorResponseHandler.js";
+import { resolveOllamaAuthHeader } from "../../utils/http/index.js";
+import { joinOpenAIApiPath } from "../../utils/url/index.js";
+import { configService } from "../configService.js";
 
 import type {
   OpenAIModelsResponse,
   OllamaModelsResponse,
   OllamaModelInfo,
   UniversalModel,
-} from '../../translation/types/models.js';
+} from "../../translation/types/models.js";
 
 function ollamaAuthHeaders(clientHeader?: string): Record<string, string> {
   const auth = resolveOllamaAuthHeader(clientHeader);
@@ -28,9 +21,6 @@ function ollamaAuthHeaders(clientHeader?: string): Record<string, string> {
 }
 
 export class ModelFetcher {
-  /**
-   * Fetch models from OpenAI backend and convert to universal format
-   */
   async fetchOpenAIModels(authHeader?: string): Promise<UniversalModel[]> {
     const backendUrl = configService.getBackendUrl();
     const apiKey = authHeader ?? `Bearer ${configService.getBackendApiKey()}`;
@@ -39,45 +29,56 @@ export class ModelFetcher {
     logger.debug(`[ModelFetcher] Fetching OpenAI models from ${modelsUrl}`);
 
     try {
-      const response = await axios.get<OpenAIModelsResponse>(
-        modelsUrl,
-        {
-          headers: {
-            'Authorization': apiKey,
-            'Content-Type': 'application/json',
-          },
-          timeout: 30000,
-        }
-      );
+      const response = await axios.get<OpenAIModelsResponse>(modelsUrl, {
+        headers: {
+          Authorization: apiKey,
+          "Content-Type": "application/json",
+        },
+        timeout: 30000,
+      });
 
-      // Validate response structure before accessing
       const responseData = response.data;
       if (!responseData || !Array.isArray(responseData.data)) {
-        logger.error('[ModelFetcher] Invalid response structure: missing or non-array data field');
-        throw new Error('Invalid response from OpenAI backend: expected data array');
+        logger.error(
+          "[ModelFetcher] Invalid response structure: missing or non-array data field",
+        );
+        throw new Error(
+          "Invalid response from OpenAI backend: expected data array",
+        );
       }
 
-      logger.debug(`[ModelFetcher] Fetched ${responseData.data.length} models from OpenAI backend`);
+      logger.debug(
+        `[ModelFetcher] Fetched ${responseData.data.length} models from OpenAI backend`,
+      );
 
-      // Convert all OpenAI models to universal format
-      return responseData.data.map(model => modelConverter.fromOpenAI(model));
+      return responseData.data.map((model) => modelConverter.fromOpenAI(model));
     } catch (error) {
-      const axiosError = error as {response?: {status?: number; data?: unknown; headers?: unknown}; message?: string};
-      logger.error(`[ModelFetcher] Failed to fetch OpenAI models from ${modelsUrl}`);
-      logger.error(`[ModelFetcher] Status: ${axiosError.response?.status ?? 'N/A'}`);
-      logger.error(`[ModelFetcher] Error: ${axiosError.message ?? 'Unknown'}`);
-      logger.debug(`[ModelFetcher] Response data: ${JSON.stringify(axiosError.response?.data ?? {})}`);
-      throw new Error(`Failed to fetch models from OpenAI backend: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const axiosError = error as {
+        response?: { status?: number; data?: unknown; headers?: unknown };
+        message?: string;
+      };
+      logger.error(
+        `[ModelFetcher] Failed to fetch OpenAI models from ${modelsUrl}`,
+      );
+      logger.error(
+        `[ModelFetcher] Status: ${axiosError.response?.status ?? "N/A"}`,
+      );
+      logger.error(`[ModelFetcher] Error: ${axiosError.message ?? "Unknown"}`);
+      logger.debug(
+        `[ModelFetcher] Response data: ${JSON.stringify(axiosError.response?.data ?? {})}`,
+      );
+      throw new Error(
+        `Failed to fetch models from OpenAI backend: ${error instanceof Error ? error.message : "Unknown error"}`,
+      );
     }
   }
 
-  /**
-   * Fetch models from Ollama backend and convert to universal format
-   */
   async fetchOllamaModels(authHeader?: string): Promise<UniversalModel[]> {
     const backendUrl = configService.getOllamaBackendUrl();
 
-    logger.debug(`[ModelFetcher] Fetching Ollama models from ${backendUrl}${OLLAMA_ENDPOINTS.TAGS}`);
+    logger.debug(
+      `[ModelFetcher] Fetching Ollama models from ${backendUrl}${OLLAMA_ENDPOINTS.TAGS}`,
+    );
 
     try {
       const response = await axios.get<OllamaModelsResponse>(
@@ -85,33 +86,45 @@ export class ModelFetcher {
         {
           headers: ollamaAuthHeaders(authHeader),
           timeout: 30000,
-        }
+        },
       );
 
-      // Validate response structure before accessing
       const responseData = response.data;
       if (!responseData || !Array.isArray(responseData.models)) {
-        logger.error('[ModelFetcher] Invalid response structure: missing or non-array models field');
-        throw new Error('Invalid response from Ollama backend: expected models array');
+        logger.error(
+          "[ModelFetcher] Invalid response structure: missing or non-array models field",
+        );
+        throw new Error(
+          "Invalid response from Ollama backend: expected models array",
+        );
       }
 
-      logger.debug(`[ModelFetcher] Fetched ${responseData.models.length} models from Ollama backend`);
+      logger.debug(
+        `[ModelFetcher] Fetched ${responseData.models.length} models from Ollama backend`,
+      );
 
-      // Convert all Ollama models to universal format
-      return responseData.models.map(model => modelConverter.fromOllama(model));
+      return responseData.models.map((model) =>
+        modelConverter.fromOllama(model),
+      );
     } catch (error) {
-      logger.error(`[ModelFetcher] Failed to fetch Ollama models: ${describeError(error)}`);
-      throw new Error(`Failed to fetch models from Ollama backend: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      logger.error(
+        `[ModelFetcher] Failed to fetch Ollama models: ${describeError(error)}`,
+      );
+      throw new Error(
+        `Failed to fetch models from Ollama backend: ${error instanceof Error ? error.message : "Unknown error"}`,
+      );
     }
   }
 
-  /**
-   * Fetch model info from Ollama backend
-   */
-  async fetchOllamaModelInfo(modelName: string, authHeader?: string): Promise<OllamaModelInfo> {
+  async fetchOllamaModelInfo(
+    modelName: string,
+    authHeader?: string,
+  ): Promise<OllamaModelInfo> {
     const backendUrl = configService.getOllamaBackendUrl();
 
-    logger.debug(`[ModelFetcher] Fetching Ollama model info from ${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`);
+    logger.debug(
+      `[ModelFetcher] Fetching Ollama model info from ${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
+    );
 
     try {
       const response = await axios.post<OllamaModelInfo>(
@@ -120,14 +133,18 @@ export class ModelFetcher {
         {
           headers: ollamaAuthHeaders(authHeader),
           timeout: 30000,
-        }
+        },
       );
 
       logger.debug(`[ModelFetcher] Fetched info for model: ${modelName}`);
       return response.data;
     } catch (error) {
-      logger.error(`[ModelFetcher] Failed to fetch Ollama model info: ${describeError(error)}`);
-      throw new Error(`Failed to fetch model info from Ollama backend: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      logger.error(
+        `[ModelFetcher] Failed to fetch Ollama model info: ${describeError(error)}`,
+      );
+      throw new Error(
+        `Failed to fetch model info from Ollama backend: ${error instanceof Error ? error.message : "Unknown error"}`,
+      );
     }
   }
 }

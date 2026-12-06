@@ -12,10 +12,10 @@ import type { RequestFormat } from "../../types/index.js";
 
 interface BackendHeaders {
   "Content-Type": string;
-  "Authorization"?: string;
-  "HTTP-Referer": string; // mandatory
-  "Referer": string; // mandatory
-  "X-Title": string; // mandatory
+  Authorization?: string;
+  "HTTP-Referer": string;
+  Referer: string;
+  "X-Title": string;
   [key: string]: string | undefined;
 }
 
@@ -23,20 +23,14 @@ interface ClientHeaders {
   [key: string]: string | string[] | undefined;
 }
 
-/**
- * Headers to preserve from client request, organized by provider.
- */
 const PASSTHROUGH_HEADERS = {
   openai: [
-    'openai-organization',
-    'openai-project',
-    'user-agent',
-    'x-custom-header',
+    "openai-organization",
+    "openai-project",
+    "user-agent",
+    "x-custom-header",
   ],
-  ollama: [
-    'user-agent',
-    'x-custom-header',
-  ],
+  ollama: ["user-agent", "x-custom-header"],
 };
 
 export function buildBackendHeaders(
@@ -44,17 +38,17 @@ export function buildBackendHeaders(
   clientHeaders?: ClientHeaders,
   _context: string = "unknown",
   clientFormat: RequestFormat = FORMAT_OPENAI,
-  targetProvider: string = 'openai',
+  targetProvider: string = "openai",
 ): BackendHeaders {
   const headers: BackendHeaders = {
     "Content-Type": "application/json",
     "HTTP-Referer": HTTP_REFERER,
-    "Referer": HTTP_REFERER,
+    Referer: HTTP_REFERER,
     "X-Title": X_TITLE,
   };
 
-  const useOllamaAuth = clientFormat === FORMAT_OLLAMA || targetProvider === 'ollama';
-  // Each destination gets its own key
+  const useOllamaAuth =
+    clientFormat === FORMAT_OLLAMA || targetProvider === "ollama";
   const serverKey = useOllamaAuth ? OLLAMA_API_KEY : OPENAI_BACKEND_API_KEY;
 
   if (serverKey && serverKey !== PLACEHOLDER_API_KEY) {
@@ -77,13 +71,16 @@ export function buildBackendHeaders(
     );
   }
 
-  // Passthrough provider-specific headers
-  const passthroughList = PASSTHROUGH_HEADERS[targetProvider as keyof typeof PASSTHROUGH_HEADERS] || [];
+  const passthroughList =
+    PASSTHROUGH_HEADERS[targetProvider as keyof typeof PASSTHROUGH_HEADERS] ||
+    [];
   if (clientHeaders) {
     for (const headerName of passthroughList) {
       const clientValue = clientHeaders[headerName];
       if (clientValue !== undefined) {
-        const headerValue = Array.isArray(clientValue) ? clientValue.join(',') : clientValue;
+        const headerValue = Array.isArray(clientValue)
+          ? clientValue.join(",")
+          : clientValue;
         headers[headerName] = headerValue;
         logger.debug(`[HEADERS] Passed through ${headerName} from client`);
       }
@@ -102,7 +99,6 @@ const SENSITIVE_HEADERS = new Set([
   "set-cookie",
 ]);
 
-/** Copy of `headers` with credentials replaced, keeping the auth scheme. */
 export function redactHeaders(
   headers: Record<string, string | string[] | number | undefined> | undefined,
 ): Record<string, unknown> {
@@ -112,14 +108,16 @@ export function redactHeaders(
       redacted[name] = value;
       continue;
     }
-    const scheme = typeof value === "string" ? /^(\w+)\s+\S/.exec(value)?.[1] : undefined;
+    const scheme =
+      typeof value === "string" ? /^(\w+)\s+\S/.exec(value)?.[1] : undefined;
     redacted[name] = scheme ? `${scheme} [REDACTED]` : "[REDACTED]";
   }
   return redacted;
 }
 
-/** Client Authorization header, falling back to OLLAMA_API_KEY. */
-export function resolveOllamaAuthHeader(clientHeader: string | undefined): string | undefined {
+export function resolveOllamaAuthHeader(
+  clientHeader: string | undefined,
+): string | undefined {
   if (clientHeader) {
     return clientHeader;
   }

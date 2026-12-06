@@ -1,24 +1,33 @@
-import { isRecord, type UnknownRecord } from "../translation/utils/typeGuards.js";
+import {
+  isRecord,
+  type UnknownRecord,
+} from "../translation/utils/typeGuards.js";
 
 import type { Response } from "express";
 
-/**
- * Rewrites the deprecated `functions` / `function_call` request fields as `tools` / `tool_choice`.
- * Returns true when the request used them, so the response can be mapped back.
- */
 export function normalizeLegacyFunctions(body: UnknownRecord): boolean {
   const functions = body["functions"];
-  if (!Array.isArray(functions) || functions.length === 0 || body["tools"] !== undefined) {
+  if (
+    !Array.isArray(functions) ||
+    functions.length === 0 ||
+    body["tools"] !== undefined
+  ) {
     return false;
   }
 
-  body["tools"] = functions.map((fn: unknown) => ({ type: "function", function: fn }));
+  body["tools"] = functions.map((fn: unknown) => ({
+    type: "function",
+    function: fn,
+  }));
   const call = body["function_call"];
   if (body["tool_choice"] === undefined) {
     if (call === "none" || call === "auto") {
       body["tool_choice"] = call;
     } else if (isRecord(call) && typeof call["name"] === "string") {
-      body["tool_choice"] = { type: "function", function: { name: call["name"] } };
+      body["tool_choice"] = {
+        type: "function",
+        function: { name: call["name"] },
+      };
     }
   }
   delete body["functions"];
@@ -26,13 +35,16 @@ export function normalizeLegacyFunctions(body: UnknownRecord): boolean {
   return true;
 }
 
-// Legacy responses carry at most one call
 function toFunctionCall(toolCalls: unknown): UnknownRecord | undefined {
   if (!Array.isArray(toolCalls)) {
     return undefined;
   }
-  const first: unknown = toolCalls.find((call) => isRecord(call) && (call["index"] ?? 0) === 0);
-  return isRecord(first) && isRecord(first["function"]) ? first["function"] : undefined;
+  const first: unknown = toolCalls.find(
+    (call) => isRecord(call) && (call["index"] ?? 0) === 0,
+  );
+  return isRecord(first) && isRecord(first["function"])
+    ? first["function"]
+    : undefined;
 }
 
 function rewriteChoice(choice: unknown, key: "message" | "delta"): void {
@@ -87,15 +99,24 @@ export function useLegacyFunctionStream(res: Response): void {
   let pending = "";
 
   res.write = ((chunk: unknown, ...rest: unknown[]): boolean => {
-    pending += typeof chunk === "string" ? chunk : Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+    pending +=
+      typeof chunk === "string"
+        ? chunk
+        : Buffer.isBuffer(chunk)
+          ? chunk.toString("utf8")
+          : String(chunk);
     const events = pending.split("\n\n");
     pending = events.pop() ?? "";
-    const callback = rest.find((arg) => typeof arg === "function") as (() => void) | undefined;
+    const callback = rest.find((arg) => typeof arg === "function") as
+      | (() => void)
+      | undefined;
     if (events.length === 0) {
       callback?.();
       return true;
     }
-    const ok = write(events.map((event) => `${rewriteEvent(event)}\n\n`).join(""));
+    const ok = write(
+      events.map((event) => `${rewriteEvent(event)}\n\n`).join(""),
+    );
     callback?.();
     return ok;
   }) as Response["write"];

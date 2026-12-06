@@ -10,43 +10,35 @@ export interface Logger {
 export function debug(debugMode: boolean, ...args: unknown[]): void {
   if (debugMode) {
     try {
-      process.stdout.write(args.map(a => String(a)).join(' ') + '\n');
-    } catch {
-      // fallback to noop
-    }
+      process.stdout.write(args.map((a) => String(a)).join(" ") + "\n");
+    } catch {}
   }
 }
 
 export function error(...args: unknown[]): void {
   try {
-    process.stderr.write(args.map(a => String(a)).join(' ') + '\n');
-  } catch {
-    // fallback to noop
-  }
+    process.stderr.write(args.map((a) => String(a)).join(" ") + "\n");
+  } catch {}
 }
 
 export function warn(...args: unknown[]): void {
   try {
-    process.stderr.write(args.map(a => String(a)).join(' ') + '\n');
-  } catch {
-    // fallback to noop
-  }
+    process.stderr.write(args.map((a) => String(a)).join(" ") + "\n");
+  } catch {}
 }
 
 export function info(...args: unknown[]): void {
   try {
-    process.stdout.write(args.map(a => String(a)).join(' ') + '\n');
-  } catch {
-    // fallback to noop
-  }
+    process.stdout.write(args.map((a) => String(a)).join(" ") + "\n");
+  } catch {}
 }
 
 export function createLogger(debugMode: boolean | string = false): Logger {
-  const isDebugEnabled = typeof debugMode === 'string' ? debugMode === 'true' : Boolean(debugMode);
-  
+  const isDebugEnabled =
+    typeof debugMode === "string" ? debugMode === "true" : Boolean(debugMode);
+
   return {
     debug: (...args: unknown[]) => debug(isDebugEnabled, ...args),
-    // Serializes only when debug is on
     debugJson: (label: string, value: unknown) => {
       if (isDebugEnabled) {
         debug(true, label, JSON.stringify(value, null, 2));

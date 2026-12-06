@@ -1,11 +1,5 @@
-/**
- * Type definitions index - exports all types used throughout ToolBridge
- */
+export type * from "./toolbridge.js";
 
-// ToolBridge core types
-export type * from './toolbridge.js';
-
-// OpenAI types (aliased to avoid conflicts with Ollama)
 export type {
   OpenAIRequest,
   OpenAIResponse,
@@ -13,13 +7,11 @@ export type {
   OpenAITool,
   OpenAIFunction,
   OpenAIMessage,
-  StreamingDelta
-} from './openai.js';
+  StreamingDelta,
+} from "./openai.js";
 
-// Re-export OpenAI Model type from generated sources
-export type { Datum as OpenAIModel } from './generated/openai/models-list.js';
+export type { Datum as OpenAIModel } from "./generated/openai/models-list.js";
 
-// Ollama types (aliased to avoid conflicts with OpenAI)
 export type {
   OllamaRequest,
   OllamaResponse,
@@ -28,13 +20,9 @@ export type {
   OllamaModelInfo,
   OllamaResponseFields,
   OllamaStreamChunkFields,
-  OllamaEndpoint
-} from './ollama.js';
+  OllamaEndpoint,
+} from "./ollama.js";
 
-// Express extensions - REMOVED: Not used in codebase
-// Node.js stream extensions - REMOVED: Not used in codebase
-
-// Environment variables
 declare global {
   namespace NodeJS {
     interface ProcessEnv {
@@ -51,9 +39,8 @@ declare global {
       TOOL_REINJECTION_TYPE: string;
       MAX_STREAM_BUFFER_SIZE: string;
       STREAM_CONNECTION_TIMEOUT: string;
-  // Headers are hardcoded; env overrides are not used
-  HTTP_REFERER?: string;
-  X_TITLE?: string;
+      HTTP_REFERER?: string;
+      X_TITLE?: string;
     }
   }
 }

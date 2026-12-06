@@ -1,8 +1,20 @@
-import { context, propagation, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace, type Context, type Span } from "@opentelemetry/api";
+import {
+  context,
+  propagation,
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+  type Context,
+  type Span,
+} from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import { BatchSpanProcessor, NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
+import {
+  BatchSpanProcessor,
+  NodeTracerProvider,
+} from "@opentelemetry/sdk-trace-node";
 import { Counter, Gauge, Histogram, Registry } from "prom-client";
 
 import type { BreakerState } from "./breaker.js";
@@ -19,7 +31,10 @@ export class Telemetry {
     name: "toolbridge_gateway_request_duration_seconds",
     help: "Gateway request duration including upstream",
     labelNames: ["operation"] as const,
-    buckets: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15, 60],
+    buckets: [
+      0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15,
+      60,
+    ],
     registers: [this.registry],
   });
   readonly providerCalls = new Counter({
@@ -54,12 +69,20 @@ export class Telemetry {
   });
 
   breaker(provider: string, state: BreakerState): void {
-    this.breakers.set({ provider }, { closed: 0, open: 1, half_open: 2 }[state]);
+    this.breakers.set(
+      { provider },
+      { closed: 0, open: 1, half_open: 2 }[state],
+    );
   }
 }
 
-export function structuredLog(event: string, fields: Record<string, unknown>): void {
-  process.stdout.write(JSON.stringify({ time: new Date().toISOString(), event, ...fields }) + "\n");
+export function structuredLog(
+  event: string,
+  fields: Record<string, unknown>,
+): void {
+  process.stdout.write(
+    JSON.stringify({ time: new Date().toISOString(), event, ...fields }) + "\n",
+  );
 }
 
 export function startTracing(): NodeTracerProvider {
@@ -67,27 +90,46 @@ export function startTracing(): NodeTracerProvider {
   const provider = new NodeTracerProvider({
     resource: resourceFromAttributes({ "service.name": "toolbridge-gateway" }),
     spanProcessors: endpoint
-      ? [new BatchSpanProcessor(new OTLPTraceExporter({ url: endpoint, timeoutMillis: 2000 }))]
+      ? [
+          new BatchSpanProcessor(
+            new OTLPTraceExporter({ url: endpoint, timeoutMillis: 2000 }),
+          ),
+        ]
       : [],
   });
   provider.register({ contextManager: new AsyncLocalStorageContextManager() });
   return provider;
 }
 
-export function requestTrace(operation: string, requestId: string, headers: Record<string, unknown>): { span: Span; ctx: Context } {
+export function requestTrace(
+  operation: string,
+  requestId: string,
+  headers: Record<string, unknown>,
+): { span: Span; ctx: Context } {
   const incoming = propagation.extract(ROOT_CONTEXT, headers);
-  const span = trace.getTracer("toolbridge").startSpan(operation, {
-    kind: SpanKind.SERVER,
-    attributes: { "toolbridge.request_id": requestId },
-  }, incoming);
+  const span = trace.getTracer("toolbridge").startSpan(
+    operation,
+    {
+      kind: SpanKind.SERVER,
+      attributes: { "toolbridge.request_id": requestId },
+    },
+    incoming,
+  );
   return { span, ctx: trace.setSpan(incoming, span) };
 }
 
-export function providerTrace(provider: string, requestContext: Context): { span: Span; headers: Record<string, string> } {
-  const span = trace.getTracer("toolbridge").startSpan("provider.chat", {
-    kind: SpanKind.CLIENT,
-    attributes: { "toolbridge.provider": provider },
-  }, requestContext);
+export function providerTrace(
+  provider: string,
+  requestContext: Context,
+): { span: Span; headers: Record<string, string> } {
+  const span = trace.getTracer("toolbridge").startSpan(
+    "provider.chat",
+    {
+      kind: SpanKind.CLIENT,
+      attributes: { "toolbridge.provider": provider },
+    },
+    requestContext,
+  );
   const headers: Record<string, string> = {};
   propagation.inject(trace.setSpan(context.active(), span), headers);
   return { span, headers };
@@ -95,6 +137,8 @@ export function providerTrace(provider: string, requestContext: Context): { span
 
 export function endSpan(span: Span, status: number): void {
   span.setAttribute("http.response.status_code", status);
-  if (status >= 400) { span.setStatus({ code: SpanStatusCode.ERROR }); }
+  if (status >= 400) {
+    span.setStatus({ code: SpanStatusCode.ERROR });
+  }
   span.end();
 }

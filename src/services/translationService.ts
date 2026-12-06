@@ -1,15 +1,17 @@
-/** Format conversions between providers. Handlers use this instead of converters directly. */
+import { setupStreamHandler } from "../handlers/streamingHandler.js";
+import { translate, translateResponse } from "../translation/index.js";
 
-import { setupStreamHandler } from '../handlers/streamingHandler.js';
-import { translate, translateResponse } from '../translation/index.js';
+import { configService } from "./configService.js";
 
-import { configService } from './configService.js';
-
-import type { TranslationService } from './contracts.js';
-import type { LLMProvider } from '../translation/types/index.js';
-import type { OllamaEndpoint, OpenAITool, RequestFormat } from '../types/index.js';
-import type { Response } from 'express';
-import type { Readable } from 'stream';
+import type { TranslationService } from "./contracts.js";
+import type { LLMProvider } from "../translation/types/index.js";
+import type {
+  OllamaEndpoint,
+  OpenAITool,
+  RequestFormat,
+} from "../types/index.js";
+import type { Response } from "express";
+import type { Readable } from "stream";
 
 class TranslationServiceImpl implements TranslationService {
   async translateRequest(
@@ -32,7 +34,7 @@ class TranslationServiceImpl implements TranslationService {
     });
 
     if (!result.success) {
-      throw result.error ?? new Error('Translation failed');
+      throw result.error ?? new Error("Translation failed");
     }
 
     return result.data;
@@ -42,20 +44,15 @@ class TranslationServiceImpl implements TranslationService {
     response: unknown,
     from: LLMProvider,
     to: LLMProvider,
-    toolNames: string[]
+    toolNames: string[],
   ): Promise<unknown> {
-    const result = await translateResponse(
-      response,
-      from,
-      to,
-      {
-        knownToolNames: toolNames,
-        enableXMLToolParsing: toolNames.length > 0,
-      }
-    );
+    const result = await translateResponse(response, from, to, {
+      knownToolNames: toolNames,
+      enableXMLToolParsing: toolNames.length > 0,
+    });
 
     if (!result.success) {
-      throw result.error ?? new Error('Response translation failed');
+      throw result.error ?? new Error("Response translation failed");
     }
 
     return result.data;
@@ -66,16 +63,13 @@ class TranslationServiceImpl implements TranslationService {
     _from: LLMProvider,
     _to: LLMProvider,
     _tools: OpenAITool[],
-    _streamOptions?: { include_usage?: boolean }
+    _streamOptions?: { include_usage?: boolean },
   ): Readable {
-    // This is a simplified adapter - in practice we'd return a PassThrough stream
-    // For now, we keep the existing setupStreamHandler pattern but will refactor
-    throw new Error('Stream translation requires Response object - use setupStreamHandler directly for now');
+    throw new Error(
+      "Stream translation requires Response object - use setupStreamHandler directly for now",
+    );
   }
 
-  /**
-   * Temporary bridge method until we refactor streaming to not require Response
-   */
   setupStreamTranslation(
     backendStream: Readable,
     res: Response,
@@ -87,7 +81,7 @@ class TranslationServiceImpl implements TranslationService {
       clientRequestBody?: unknown;
       ollamaEndpoint?: OllamaEndpoint;
       onStreamError?: () => void;
-    }
+    },
   ): void {
     setupStreamHandler(
       backendStream,
@@ -98,7 +92,7 @@ class TranslationServiceImpl implements TranslationService {
       options?.streamOptions,
       options?.clientRequestBody,
       options?.ollamaEndpoint,
-      options?.onStreamError
+      options?.onStreamError,
     );
   }
 }

@@ -27,7 +27,9 @@ export class IdentityStore {
       statement_timeout: 1500,
       query_timeout: 2000,
     });
-    this.pool.on("error", () => process.stderr.write('{"event":"postgres_idle_error"}\n'));
+    this.pool.on("error", () =>
+      process.stderr.write('{"event":"postgres_idle_error"}\n'),
+    );
   }
 
   async migrate(): Promise<void> {
@@ -62,14 +64,27 @@ export class IdentityStore {
   }
 
   async createTenant(name: string): Promise<string> {
-    if (!name.trim() || name.length > 120) { throw new Error("Invalid tenant name"); }
+    if (!name.trim() || name.length > 120) {
+      throw new Error("Invalid tenant name");
+    }
     const id = randomUUID();
-    await this.pool.query("INSERT INTO tenants (id, name) VALUES ($1, $2)", [id, name]);
+    await this.pool.query("INSERT INTO tenants (id, name) VALUES ($1, $2)", [
+      id,
+      name,
+    ]);
     return id;
   }
 
-  async issueKey(tenantId: string, models: string[], rpm: number, tpm: number): Promise<{ id: string; secret: string }> {
-    if (!models.length || models.some((model) => !model.trim() || model.length > 200)) {
+  async issueKey(
+    tenantId: string,
+    models: string[],
+    rpm: number,
+    tpm: number,
+  ): Promise<{ id: string; secret: string }> {
+    if (
+      !models.length ||
+      models.some((model) => !model.trim() || model.length > 200)
+    ) {
       throw new Error("Provide at least one valid model ID");
     }
     for (const limit of [rpm, tpm]) {
@@ -94,8 +109,12 @@ export class IdentityStore {
     return result.rowCount === 1;
   }
 
-  async authenticate(secret: string | undefined): Promise<GatewayKey | undefined> {
-    if (!secret || !keyPattern.test(secret)) { return undefined; }
+  async authenticate(
+    secret: string | undefined,
+  ): Promise<GatewayKey | undefined> {
+    if (!secret || !keyPattern.test(secret)) {
+      return undefined;
+    }
     const result = await this.pool.query<GatewayKey>(
       'SELECT id, tenant_id AS "tenantId", models, rpm, tpm FROM api_keys WHERE digest = $1 AND revoked_at IS NULL',
       [digest(secret)],

@@ -1,53 +1,52 @@
-/**
- * Transformation Utilities
- *
- * Helper functions for applying transformations to generic requests
- * when target providers don't support certain features.
- */
-
 import {
   buildXMLToolInstructionsFromGeneric,
   createToolReminderMessage,
   needsToolReinjection,
   normalizeGenericTools,
-} from '../tools/index.js';
+} from "../tools/index.js";
 
-import { contentToText, flattenToolHistory } from './toolHistory.js';
+import { contentToText, flattenToolHistory } from "./toolHistory.js";
 
-import type { OpenAIMessage } from '../../types/openai.js';
+import type { OpenAIMessage } from "../../types/openai.js";
 import type {
   GenericLLMRequest,
   CompatibilityResult,
   ConversionContext,
   GenericMessage,
   GenericToolChoice,
-} from '../types/index.js';
+} from "../types/index.js";
 
 function stripNativeToolFields(
   request: GenericLLMRequest,
   toolChoice: GenericToolChoice | undefined,
   context: ConversionContext,
-  logStep: (context: ConversionContext, step: string, description: string) => void
+  logStep: (
+    context: ConversionContext,
+    step: string,
+    description: string,
+  ) => void,
 ): GenericLLMRequest {
   const sanitized: GenericLLMRequest = { ...request };
 
   if (sanitized.tools) {
-    delete (sanitized as unknown as Record<string, unknown>)['tools'];
+    delete (sanitized as unknown as Record<string, unknown>)["tools"];
   }
 
   if (sanitized.toolChoice !== undefined) {
-    delete (sanitized as unknown as Record<string, unknown>)['toolChoice'];
+    delete (sanitized as unknown as Record<string, unknown>)["toolChoice"];
   }
 
   if (sanitized.parallelToolCalls !== undefined) {
-    delete (sanitized as unknown as Record<string, unknown>)['parallelToolCalls'];
+    delete (sanitized as unknown as Record<string, unknown>)[
+      "parallelToolCalls"
+    ];
   }
 
   const openaiExtensions = sanitized.extensions?.openai;
-  if (openaiExtensions && typeof openaiExtensions === 'object') {
+  if (openaiExtensions && typeof openaiExtensions === "object") {
     const clone = { ...openaiExtensions } as Record<string, unknown>;
-    if ('functionCall' in clone) {
-      delete clone['functionCall'];
+    if ("functionCall" in clone) {
+      delete clone["functionCall"];
     }
 
     sanitized.extensions = {
@@ -58,90 +57,133 @@ function stripNativeToolFields(
 
   logStep(
     context,
-    'strip_native_tools',
-    toolChoice === 'none'
-      ? 'Removed native tool metadata (toolChoice=none) to honor passTools=false'
-      : 'Removed native tool metadata due to passTools=false configuration',
+    "strip_native_tools",
+    toolChoice === "none"
+      ? "Removed native tool metadata (toolChoice=none) to honor passTools=false"
+      : "Removed native tool metadata due to passTools=false configuration",
   );
 
   return sanitized;
 }
 
-/**
- * In long conversations, repeat the tool list just before the latest message.
- */
 function insertToolReminder(
   messages: GenericMessage[],
-  tools: NonNullable<GenericLLMRequest['tools']>,
+  tools: NonNullable<GenericLLMRequest["tools"]>,
   context: ConversionContext,
-  logStep: (context: ConversionContext, step: string, description: string) => void,
+  logStep: (
+    context: ConversionContext,
+    step: string,
+    description: string,
+  ) => void,
 ): void {
   const reinjection = context.toolReinjection;
   if (reinjection?.enabled !== true || messages.length < 2) {
     return;
   }
-  const textMessages = messages.map((message) => ({ role: message.role, content: contentToText(message.content) }));
-  if (!needsToolReinjection(textMessages as OpenAIMessage[], reinjection.tokenCount, reinjection.messageCount)) {
+  const textMessages = messages.map((message) => ({
+    role: message.role,
+    content: contentToText(message.content),
+  }));
+  if (
+    !needsToolReinjection(
+      textMessages as OpenAIMessage[],
+      reinjection.tokenCount,
+      reinjection.messageCount,
+    )
+  ) {
     return;
   }
   const reminder = createToolReminderMessage(normalizeGenericTools(tools));
-  if (reminder === '') {
+  if (reminder === "") {
     return;
   }
-  messages.splice(messages.length - 1, 0, { role: reinjection.type, content: reminder });
-  logStep(context, 'tool_reinjection', `Inserted tool reminder as ${reinjection.type} message`);
+  messages.splice(messages.length - 1, 0, {
+    role: reinjection.type,
+    content: reminder,
+  });
+  logStep(
+    context,
+    "tool_reinjection",
+    `Inserted tool reminder as ${reinjection.type} message`,
+  );
 }
 
-function buildToolChoiceDirective(toolChoice: GenericToolChoice | undefined): string {
-  if (!toolChoice || toolChoice === 'auto') {
-    return '';
+function buildToolChoiceDirective(
+  toolChoice: GenericToolChoice | undefined,
+): string {
+  if (!toolChoice || toolChoice === "auto") {
+    return "";
   }
 
-  if (toolChoice === 'required') {
-    return '\nYou MUST decide on the most appropriate tool from the list above and emit a valid XML tool call before providing any final answer.';
+  if (toolChoice === "required") {
+    return "\nYou MUST decide on the most appropriate tool from the list above and emit a valid XML tool call before providing any final answer.";
   }
 
-  if (typeof toolChoice === 'object' && toolChoice.type === 'function' && toolChoice.function?.name) {
+  if (
+    typeof toolChoice === "object" &&
+    toolChoice.type === "function" &&
+    toolChoice.function?.name
+  ) {
     return `\nYou MUST call the tool named "${toolChoice.function.name}" using the XML format described above before finalizing your response.`;
   }
 
-  return '';
+  return "";
 }
 
-/**
- * Convert tools to instruction text for providers that don't support native tool calling
- */
 function convertToolsToInstructions(tools: unknown[]): string {
-  type ToolType = { function: { name: string; description?: string; parameters?: unknown } };
-  const instructions = tools.map(tool => {
-    const func = (tool as ToolType).function;
-    return `Function: ${func.name}\nDescription: ${func.description ?? 'No description'}\nParameters: ${JSON.stringify(func.parameters ?? {})}`;
-  }).join('\n\n');
+  type ToolType = {
+    function: { name: string; description?: string; parameters?: unknown };
+  };
+  const instructions = tools
+    .map((tool) => {
+      const func = (tool as ToolType).function;
+      return `Function: ${func.name}\nDescription: ${func.description ?? "No description"}\nParameters: ${JSON.stringify(func.parameters ?? {})}`;
+    })
+    .join("\n\n");
 
   return `You have access to the following functions. When you need to use a function, respond with a JSON object containing the function name and parameters:\n\n${instructions}\n\nTo use a function, respond with: {"function": "function_name", "parameters": {...}}`;
 }
 
-type LogStep = (context: ConversionContext, step: string, description: string) => void;
+type LogStep = (
+  context: ConversionContext,
+  step: string,
+  description: string,
+) => void;
 
-/** Appends `text` to the system message, or adds one. Skips if `marker` is already there. */
-function addToSystemMessage(messages: GenericMessage[], text: string, fallbackPrefix: string, marker: string): 'appended' | 'inserted' | 'present' {
-  const systemIndex = messages.findIndex((message) => message.role === 'system');
+function addToSystemMessage(
+  messages: GenericMessage[],
+  text: string,
+  fallbackPrefix: string,
+  marker: string,
+): "appended" | "inserted" | "present" {
+  const systemIndex = messages.findIndex(
+    (message) => message.role === "system",
+  );
   const system = messages[systemIndex];
   if (!system) {
-    messages.unshift({ role: 'system', content: `${fallbackPrefix}${text}` });
-    return 'inserted';
+    messages.unshift({ role: "system", content: `${fallbackPrefix}${text}` });
+    return "inserted";
   }
   const baseContent = contentToText(system.content);
   if (baseContent.includes(marker)) {
-    return 'present';
+    return "present";
   }
-  messages[systemIndex] = { ...system, content: baseContent ? `${baseContent}\n\n---\n\n${text}` : text };
-  return 'appended';
+  messages[systemIndex] = {
+    ...system,
+    content: baseContent ? `${baseContent}\n\n---\n\n${text}` : text,
+  };
+  return "appended";
 }
 
 function injectToolInstructions(
   messages: GenericMessage[],
-  { tools, toolChoice }: { tools: NonNullable<GenericLLMRequest['tools']>; toolChoice: GenericToolChoice | undefined },
+  {
+    tools,
+    toolChoice,
+  }: {
+    tools: NonNullable<GenericLLMRequest["tools"]>;
+    toolChoice: GenericToolChoice | undefined;
+  },
   context: ConversionContext,
   logStep: LogStep,
 ): void {
@@ -149,50 +191,85 @@ function injectToolInstructions(
   if (primaryInstructions.trim().length === 0) {
     return;
   }
-  const exclusiveNotice = '\nIMPORTANT: The tools listed above are the ONLY tools you may use. Only return XML tool calls when you genuinely need tool assistance.';
+  const exclusiveNotice =
+    "\nIMPORTANT: The tools listed above are the ONLY tools you may use. Only return XML tool calls when you genuinely need tool assistance.";
   const instructionsBlock = `${primaryInstructions}${exclusiveNotice}${buildToolChoiceDirective(toolChoice)}`;
   const outcome = addToSystemMessage(
     messages,
     instructionsBlock,
-    'You are a helpful AI assistant. When a tool is needed, emit only the XML described above. When no tool is required, respond normally.\n\n',
-    '# TOOL USAGE INSTRUCTIONS',
+    "You are a helpful AI assistant. When a tool is needed, emit only the XML described above. When no tool is required, respond normally.\n\n",
+    "# TOOL USAGE INSTRUCTIONS",
   );
-  if (outcome !== 'present') {
-    logStep(context, 'inject_tool_instructions', 'Injected XML tool instructions into request messages');
+  if (outcome !== "present") {
+    logStep(
+      context,
+      "inject_tool_instructions",
+      "Injected XML tool instructions into request messages",
+    );
   }
   insertToolReminder(messages, tools, context, logStep);
 }
 
-function injectToolsDisabled(messages: GenericMessage[], context: ConversionContext, logStep: LogStep): void {
-  const directive = 'Tool usage is disabled for this request. Provide your answer directly without calling any tools or emitting tool XML.';
-  const outcome = addToSystemMessage(messages, directive, 'You are a helpful AI assistant. ', 'Tool usage is disabled for this request');
-  if (outcome === 'appended') {
-    logStep(context, 'tool_usage_disabled', 'Added directive to avoid tool calls');
-  } else if (outcome === 'inserted') {
-    logStep(context, 'tool_usage_disabled', 'Inserted system directive to avoid tool calls');
+function injectToolsDisabled(
+  messages: GenericMessage[],
+  context: ConversionContext,
+  logStep: LogStep,
+): void {
+  const directive =
+    "Tool usage is disabled for this request. Provide your answer directly without calling any tools or emitting tool XML.";
+  const outcome = addToSystemMessage(
+    messages,
+    directive,
+    "You are a helpful AI assistant. ",
+    "Tool usage is disabled for this request",
+  );
+  if (outcome === "appended") {
+    logStep(
+      context,
+      "tool_usage_disabled",
+      "Added directive to avoid tool calls",
+    );
+  } else if (outcome === "inserted") {
+    logStep(
+      context,
+      "tool_usage_disabled",
+      "Inserted system directive to avoid tool calls",
+    );
   }
 }
 
-/** passTools=false: describe tools as XML in the prompt and strip native tool fields. */
-function applyXmlToolMode(request: GenericLLMRequest, context: ConversionContext, logStep: LogStep): GenericLLMRequest {
+function applyXmlToolMode(
+  request: GenericLLMRequest,
+  context: ConversionContext,
+  logStep: LogStep,
+): GenericLLMRequest {
   let transformed = request;
   const tools = Array.isArray(request.tools) ? request.tools : [];
   const toolChoice = request.toolChoice;
 
-  if (tools.length > 0 || toolChoice === 'none') {
+  if (tools.length > 0 || toolChoice === "none") {
     const messages = [...request.messages];
-    if (toolChoice === 'none') {
+    if (toolChoice === "none") {
       injectToolsDisabled(messages, context, logStep);
     } else {
       injectToolInstructions(messages, { tools, toolChoice }, context, logStep);
     }
-    transformed = stripNativeToolFields({ ...transformed, messages }, toolChoice, context, logStep);
+    transformed = stripNativeToolFields(
+      { ...transformed, messages },
+      toolChoice,
+      context,
+      logStep,
+    );
   }
 
   const flattened = flattenToolHistory(transformed.messages);
   if (flattened.changed) {
     transformed = { ...transformed, messages: flattened.messages };
-    logStep(context, 'flatten_tool_history', 'Rewrote native tool call history as text for passTools=false');
+    logStep(
+      context,
+      "flatten_tool_history",
+      "Rewrote native tool call history as text for passTools=false",
+    );
   }
   return transformed;
 }
@@ -203,36 +280,57 @@ function applyCompatibilityTransformation(
   context: ConversionContext,
   logStep: LogStep,
 ): void {
-  if (from === 'tool_calls' && transformed.tools) {
-    transformed.messages.unshift({ role: 'system', content: convertToolsToInstructions(transformed.tools) });
-    delete (transformed as unknown as Record<string, unknown>)['tools'];
-    logStep(context, 'transform_tools', 'Converted tool calls to system instructions');
-  } else if (from === 'n > 1') {
-    transformed.n = 1;
-    logStep(context, 'transform_choices', 'Limited to single choice response');
-  } else if (from === 'structured_outputs' && typeof transformed.responseFormat === 'object') {
-    const responseFormat = transformed.responseFormat as { json_schema?: { schema?: unknown } };
-    transformed.responseFormat = 'json_object';
+  if (from === "tool_calls" && transformed.tools) {
     transformed.messages.unshift({
-      role: 'system',
+      role: "system",
+      content: convertToolsToInstructions(transformed.tools),
+    });
+    delete (transformed as unknown as Record<string, unknown>)["tools"];
+    logStep(
+      context,
+      "transform_tools",
+      "Converted tool calls to system instructions",
+    );
+  } else if (from === "n > 1") {
+    transformed.n = 1;
+    logStep(context, "transform_choices", "Limited to single choice response");
+  } else if (
+    from === "structured_outputs" &&
+    typeof transformed.responseFormat === "object"
+  ) {
+    const responseFormat = transformed.responseFormat as {
+      json_schema?: { schema?: unknown };
+    };
+    transformed.responseFormat = "json_object";
+    transformed.messages.unshift({
+      role: "system",
       content: `Return response as JSON matching this schema: ${JSON.stringify(responseFormat.json_schema?.schema ?? {})}`,
     });
-    logStep(context, 'transform_structured_output', 'Converted structured output to JSON mode with instructions');
+    logStep(
+      context,
+      "transform_structured_output",
+      "Converted structured output to JSON mode with instructions",
+    );
   }
 }
 
-/**
- * Apply transformations for unsupported features
- */
 export function applyTransformations(
   request: GenericLLMRequest,
   compatibility: CompatibilityResult,
   context: ConversionContext,
   logStep: LogStep,
 ): GenericLLMRequest {
-  const transformed = context.passTools === true ? { ...request } : applyXmlToolMode({ ...request }, context, logStep);
+  const transformed =
+    context.passTools === true
+      ? { ...request }
+      : applyXmlToolMode({ ...request }, context, logStep);
   for (const transformation of compatibility.transformations) {
-    applyCompatibilityTransformation(transformed, transformation.from, context, logStep);
+    applyCompatibilityTransformation(
+      transformed,
+      transformation.from,
+      context,
+      logStep,
+    );
   }
   return transformed;
 }

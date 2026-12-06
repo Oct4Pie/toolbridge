@@ -16,10 +16,10 @@ echo ""
 echo "Test 1: API Version Check"
 RESULT=$(curl -s "$BASE_URL/api/version")
 if echo "$RESULT" | grep -q "version"; then
-    echo "  ✅ PASS: Server responding with version"
+    echo "  PASS: Server responding with version"
     ((PASS++))
 else
-    echo "  ❌ FAIL: No version response"
+    echo "  FAIL: No version response"
     ((FAIL++))
 fi
 echo "  Response: $RESULT"
@@ -29,10 +29,10 @@ echo ""
 echo "Test 2: OpenAI Models Endpoint"
 RESULT=$(curl -s "$BASE_URL/v1/models" | head -c 500)
 if echo "$RESULT" | grep -q "data"; then
-    echo "  ✅ PASS: Models endpoint returns data array"
+    echo "  PASS: Models endpoint returns data array"
     ((PASS++))
 else
-    echo "  ❌ FAIL: Invalid models response"
+    echo "  FAIL: Invalid models response"
     ((FAIL++))
 fi
 echo "  Response (first 200 chars): $(echo "$RESULT" | head -c 200)"
@@ -42,10 +42,10 @@ echo ""
 echo "Test 3: Ollama Tags Endpoint (translated from OpenAI)"
 RESULT=$(curl -s "$BASE_URL/api/tags")
 if echo "$RESULT" | grep -q "models"; then
-    echo "  ✅ PASS: Tags endpoint returns Ollama format"
+    echo "  PASS: Tags endpoint returns Ollama format"
     ((PASS++))
 else
-    echo "  ❌ FAIL: Invalid tags response"
+    echo "  FAIL: Invalid tags response"
     ((FAIL++))
 fi
 echo "  Response (first 200 chars): $(echo "$RESULT" | head -c 200)"
@@ -80,15 +80,15 @@ RESULT=$(curl -s -X POST "$BASE_URL/api/chat" \
     }' 2>&1)
 
 if echo "$RESULT" | grep -q "message"; then
-    echo "  ✅ PASS: Non-streaming chat returns message"
+    echo "  PASS: Non-streaming chat returns message"
     ((PASS++))
     
     # Check for tool calls
     if echo "$RESULT" | grep -q "tool_calls"; then
-        echo "  ✅ BONUS: Tool call detected in response!"
+        echo "  BONUS: Tool call detected in response!"
     fi
 else
-    echo "  ❌ FAIL: Invalid chat response"
+    echo "  FAIL: Invalid chat response"
     echo "  Response: $RESULT"
     ((FAIL++))
 fi
@@ -107,10 +107,10 @@ STREAM_OUTPUT=$(curl -s -X POST "$BASE_URL/api/chat" \
     }' 2>&1 | head -c 2000)
 
 if echo "$STREAM_OUTPUT" | grep -q "response"; then
-    echo "  ✅ PASS: Streaming returns NDJSON chunks"
+    echo "  PASS: Streaming returns NDJSON chunks"
     ((PASS++))
 else
-    echo "  ❌ FAIL: Invalid streaming response"
+    echo "  FAIL: Invalid streaming response"
     ((FAIL++))
 fi
 echo "  First chunks: $(echo "$STREAM_OUTPUT" | head -c 300)"
@@ -129,10 +129,10 @@ RESULT=$(curl -s -X POST "$BASE_URL/v1/chat/completions" \
     }' 2>&1)
 
 if echo "$RESULT" | grep -q "choices"; then
-    echo "  ✅ PASS: OpenAI chat completion returns choices"
+    echo "  PASS: OpenAI chat completion returns choices"
     ((PASS++))
 else
-    echo "  ❌ FAIL: Invalid OpenAI response"
+    echo "  FAIL: Invalid OpenAI response"
     ((FAIL++))
 fi
 echo "  Response (first 300 chars): $(echo "$RESULT" | head -c 300)"
@@ -151,10 +151,10 @@ STREAM_OUTPUT=$(curl -s -X POST "$BASE_URL/v1/chat/completions" \
     }' 2>&1 | head -c 2000)
 
 if echo "$STREAM_OUTPUT" | grep -q "data:"; then
-    echo "  ✅ PASS: OpenAI streaming returns SSE format"
+    echo "  PASS: OpenAI streaming returns SSE format"
     ((PASS++))
 else
-    echo "  ❌ FAIL: Invalid SSE response"
+    echo "  FAIL: Invalid SSE response"
     ((FAIL++))
 fi
 echo "  First chunks: $(echo "$STREAM_OUTPUT" | head -c 400)"
@@ -170,9 +170,9 @@ echo "  Total:  $((PASS + FAIL))"
 echo ""
 
 if [ $FAIL -eq 0 ]; then
-    echo "🎉 ALL TESTS PASSED!"
+    echo "ALL TESTS PASSED!"
     exit 0
 else
-    echo "⚠️  Some tests failed. Check output above."
+    echo "Some tests failed. Check output above."
     exit 1
 fi

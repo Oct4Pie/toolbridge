@@ -1,6 +1,5 @@
 import { once } from "node:events";
 
-
 import { logger } from "../logging/index.js";
 import { describeError } from "../utils/http/errorResponseHandler.js";
 
@@ -30,28 +29,45 @@ async function pipeTranslated(
     source.destroy();
   };
   res.once("close", disconnect);
-  if (!source.readableObjectMode) { source.setEncoding("utf8"); }
+  if (!source.readableObjectMode) {
+    source.setEncoding("utf8");
+  }
 
   try {
     for await (const chunk of source) {
-      if (res.writableEnded || res.destroyed) { break; }
+      if (res.writableEnded || res.destroyed) {
+        break;
+      }
       await processor.processChunk(chunk);
       if (processor instanceof FormatConvertingStreamProcessor) {
         await processor.flushWrites();
       }
-      if (res.writableNeedDrain && !res.writableEnded && !clientClosed.signal.aborted) {
-        const signal = AbortSignal.any([clientClosed.signal, AbortSignal.timeout(30_000)]);
+      if (
+        res.writableNeedDrain &&
+        !res.writableEnded &&
+        !clientClosed.signal.aborted
+      ) {
+        const signal = AbortSignal.any([
+          clientClosed.signal,
+          AbortSignal.timeout(30_000),
+        ]);
         try {
           await once(res, "drain", { signal });
         } catch (error) {
-          if (signal.aborted) { res.destroy(); }
+          if (signal.aborted) {
+            res.destroy();
+          }
           throw error;
         }
       }
     }
-    if (!res.writableEnded && !res.destroyed) { processor.end(); }
+    if (!res.writableEnded && !res.destroyed) {
+      processor.end();
+    }
   } catch (error: unknown) {
-    if (res.writableEnded || res.destroyed || clientClosed.signal.aborted) { return; }
+    if (res.writableEnded || res.destroyed || clientClosed.signal.aborted) {
+      return;
+    }
     if (onStreamError) {
       onStreamError();
     } else {
@@ -81,7 +97,9 @@ export function setupStreamHandler(
   logger.debug(`[STREAM] Tools received:`, tools.length, tools);
   logger.debug(`[STREAM] Stream options:`, streamOptions);
 
-  logger.debug(`[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`);
+  logger.debug(
+    `[STREAM DEBUG] clientFormat=${clientRequestFormat}, backendFormat=${backendFormat}`,
+  );
 
   let processor: StreamProcessor;
 
@@ -101,9 +119,15 @@ export function setupStreamHandler(
     clientRequestFormat === FORMAT_OLLAMA &&
     backendFormat === FORMAT_OLLAMA
   ) {
-    logger.debug("[STREAM] Using Ollama Line-JSON processor (Ollama native backend).");
-    logger.debug("[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)");
-    processor = new OllamaLineJSONStreamProcessor(res, { endpoint: ollamaEndpoint });
+    logger.debug(
+      "[STREAM] Using Ollama Line-JSON processor (Ollama native backend).",
+    );
+    logger.debug(
+      "[STREAM DEBUG] Using Ollama Line-JSON processor (Ollama → Ollama)",
+    );
+    processor = new OllamaLineJSONStreamProcessor(res, {
+      endpoint: ollamaEndpoint,
+    });
     if (processor.setTools) {
       processor.setTools(tools);
     }
@@ -111,12 +135,14 @@ export function setupStreamHandler(
     logger.debug(
       `[STREAM] Using format converting processor (${backendFormat} -> ${clientRequestFormat}).`,
     );
-    logger.debug(`[STREAM DEBUG] Using FormatConvertingStreamProcessor (${backendFormat} → ${clientRequestFormat})`);
+    logger.debug(
+      `[STREAM DEBUG] Using FormatConvertingStreamProcessor (${backendFormat} → ${clientRequestFormat})`,
+    );
     processor = new FormatConvertingStreamProcessor(
       res,
       backendFormat,
       clientRequestFormat,
-      { ollamaEndpoint }
+      { ollamaEndpoint },
     );
     if (processor.setTools) {
       processor.setTools(tools);

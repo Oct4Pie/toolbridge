@@ -17,20 +17,29 @@ export class CircuitBreaker {
   }
 
   acquire(): ((outcome: Outcome) => void) | undefined {
-    if (this.state === "half_open") { return undefined; }
+    if (this.state === "half_open") {
+      return undefined;
+    }
     if (this.state === "open") {
-      if (this.now() - this.openedAt < this.cooldownMs) { return undefined; }
+      if (this.now() - this.openedAt < this.cooldownMs) {
+        return undefined;
+      }
       this.transition("half_open");
     }
     const epoch = this.epoch;
     let completed = false;
     return (outcome) => {
-      if (completed || epoch !== this.epoch) { return; }
+      if (completed || epoch !== this.epoch) {
+        return;
+      }
       completed = true;
       if (outcome === "success") {
         this.failures = 0;
         this.transition("closed");
-      } else if (this.state === "half_open" || (outcome === "failure" && ++this.failures >= this.threshold)) {
+      } else if (
+        this.state === "half_open" ||
+        (outcome === "failure" && ++this.failures >= this.threshold)
+      ) {
         this.openedAt = this.now();
         this.transition("open");
       }
@@ -38,7 +47,9 @@ export class CircuitBreaker {
   }
 
   private transition(state: BreakerState): void {
-    if (this.state === state) { return; }
+    if (this.state === state) {
+      return;
+    }
     this.epoch++;
     this.state = state;
     this.onState(state);

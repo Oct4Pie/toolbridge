@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { newChatAccounting, type ChatAccounting } from "./chat.js";
-import { endSpan, requestTrace, structuredLog, type Telemetry } from "./telemetry.js";
+import {
+  endSpan,
+  requestTrace,
+  structuredLog,
+  type Telemetry,
+} from "./telemetry.js";
 
 import type { GatewayKey } from "./identity.js";
 import type { Quota } from "./quota.js";
@@ -9,7 +14,9 @@ import type { UsageEvent, UsageStore } from "./usage.js";
 import type { RequestHandler, Response } from "express";
 
 function finalStatus(res: Response, accounting: ChatAccounting): number {
-  if (!res.writableFinished) { return 499; }
+  if (!res.writableFinished) {
+    return 499;
+  }
   return accounting.streamFailed ? 502 : res.statusCode;
 }
 
@@ -38,7 +45,9 @@ export class RequestTracker {
       const finalize = (): void => {
         res.removeListener("finish", finalize);
         res.removeListener("close", finalize);
-        if (!res.writableFinished) { controller.abort(); }
+        if (!res.writableFinished) {
+          controller.abort();
+        }
         const status = finalStatus(res, accounting);
         const latencyMs = performance.now() - start;
         const key = res.locals["gatewayKey"] as GatewayKey | undefined;
@@ -46,11 +55,21 @@ export class RequestTracker {
         this.telemetry.requests.inc({ operation, status: String(status) });
         this.telemetry.latency.observe({ operation }, latencyMs / 1000);
         structuredLog("gateway_request", {
-          request_id: requestId, trace_id: span.spanContext().traceId, operation,
-          tenant_id: key?.tenantId, provider: accounting.provider, status, latency_ms: latencyMs,
+          request_id: requestId,
+          trace_id: span.spanContext().traceId,
+          operation,
+          tenant_id: key?.tenantId,
+          provider: accounting.provider,
+          status,
+          latency_ms: latencyMs,
         });
         if (key && operation === "chat") {
-          this.account(key, accounting, { requestId, startedAt, status, latencyMs });
+          this.account(key, accounting, {
+            requestId,
+            startedAt,
+            status,
+            latencyMs,
+          });
         }
       };
       res.once("finish", finalize);
@@ -65,10 +84,16 @@ export class RequestTracker {
     event: Pick<UsageEvent, "requestId" | "startedAt" | "status" | "latencyMs">,
   ): void {
     const { promptTokens, completionTokens } = accounting.usage;
-    const extra = (promptTokens ?? 0) + (completionTokens ?? 0) - accounting.reservation;
+    const extra =
+      (promptTokens ?? 0) + (completionTokens ?? 0) - accounting.reservation;
     if (extra > 0 && accounting.reservation > 0) {
       const debit = this.quota.accountOverage(key.id, key.rpm, key.tpm, extra);
-      this.track(debit, this.telemetry.quotaOverages, "quota_overage_failed", event.requestId);
+      this.track(
+        debit,
+        this.telemetry.quotaOverages,
+        "quota_overage_failed",
+        event.requestId,
+      );
     }
     if (this.pending.size >= 256) {
       this.telemetry.usageWrites.inc({ outcome: "overloaded" });
@@ -76,9 +101,18 @@ export class RequestTracker {
       return;
     }
     const write = this.usage.record({
-      ...event, promptTokens, completionTokens, tenantId: key.tenantId, provider: accounting.provider,
+      ...event,
+      promptTokens,
+      completionTokens,
+      tenantId: key.tenantId,
+      provider: accounting.provider,
     });
-    this.track(write, this.telemetry.usageWrites, "usage_write_failed", event.requestId);
+    this.track(
+      write,
+      this.telemetry.usageWrites,
+      "usage_write_failed",
+      event.requestId,
+    );
   }
 
   private track(
@@ -87,13 +121,17 @@ export class RequestTracker {
     logEvent: string,
     requestId: string,
   ): void {
-    const tracked = task.then(
-      () => metric.inc({ outcome: "ok" }),
-      () => {
-        metric.inc({ outcome: "error" });
-        return structuredLog(logEvent, { request_id: requestId });
-      },
-    ).finally(() => { this.pending.delete(tracked); });
+    const tracked = task
+      .then(
+        () => metric.inc({ outcome: "ok" }),
+        () => {
+          metric.inc({ outcome: "error" });
+          return structuredLog(logEvent, { request_id: requestId });
+        },
+      )
+      .finally(() => {
+        this.pending.delete(tracked);
+      });
     this.pending.add(tracked);
   }
 
@@ -101,4 +139,3 @@ export class RequestTracker {
     await Promise.allSettled(this.pending);
   }
 }
-

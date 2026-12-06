@@ -1,16 +1,10 @@
-/**
- * OpenAI SSE Stream Processor
- *
- * Handles streaming responses from OpenAI in SSE (Server-Sent Events) format.
- * - Parses `data: {...JSON...}` lines
- * - Handles `[DONE]` terminator
- * - Forwards delta.content, delta.tool_calls, finish_reason
- * - Emits final usage chunk when stream_options.include_usage was requested
- */
-
 import { logger } from "../../../logging/index.js";
 import { parseSSEDataLine } from "../../../utils/http/index.js";
-import { BaseStreamProcessor, type ToolDetectionState, type ToolExtractionResult } from "../base/BaseStreamProcessor.js";
+import {
+  BaseStreamProcessor,
+  type ToolDetectionState,
+  type ToolExtractionResult,
+} from "../base/BaseStreamProcessor.js";
 
 import type { OpenAIStreamChunk } from "../../../types/openai.js";
 import type { Response } from "express";
@@ -29,12 +23,13 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   }
 
   processChunk(chunk: Buffer | string): void {
-    if (this.isClosed()) { return; }
+    if (this.isClosed()) {
+      return;
+    }
 
     const chunkStr = chunk.toString("utf-8");
     this.state.buffer += chunkStr;
 
-    // Process complete lines
     const lines = this.state.buffer.split("\n");
     this.state.buffer = lines[lines.length - 1] ?? "";
 
@@ -45,12 +40,16 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   }
 
   private processLine(line: string): void {
-    if (!line.trim()) { return; }
+    if (!line.trim()) {
+      return;
+    }
 
     const data = parseSSEDataLine(line);
     if (data === null) {
-      // Comment or non-data field
-      logger.debug(`[${this.processorName}] Ignoring non-data SSE line:`, line.substring(0, 50));
+      logger.debug(
+        `[${this.processorName}] Ignoring non-data SSE line:`,
+        line.substring(0, 50),
+      );
       return;
     }
 
@@ -66,22 +65,22 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       return;
     }
 
-    // Parse JSON chunk
     try {
       const parsed: OpenAIStreamChunk = JSON.parse(data);
       this.handleStreamChunk(parsed);
     } catch (e) {
-      logger.warn(`[${this.processorName}] Failed to parse JSON:`, (e as Error).message);
+      logger.warn(
+        `[${this.processorName}] Failed to parse JSON:`,
+        (e as Error).message,
+      );
     }
   }
 
   private handleStreamChunk(chunk: OpenAIStreamChunk): void {
-    // Store model for final chunk
     if (chunk.model) {
       this.state.model = chunk.model;
     }
 
-    // Store usage if present (for final emission)
     if (chunk.usage) {
       this.totalPromptTokens = chunk.usage.prompt_tokens ?? 0;
       this.totalCompletionTokens = chunk.usage.completion_tokens ?? 0;
@@ -104,8 +103,14 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
   private stateFor(index: number): ToolDetectionState {
     const existing = this.toolStates.get(index);
-    if (existing) { return existing; }
-    const state = { unifiedBuffer: "", partialToolCallState: null, toolCallAlreadySent: false };
+    if (existing) {
+      return existing;
+    }
+    const state = {
+      unifiedBuffer: "",
+      partialToolCallState: null,
+      toolCallAlreadySent: false,
+    };
     this.toolStates.set(index, state);
     return state;
   }
@@ -124,29 +129,35 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       this.sendSSE(chunk);
       return;
     }
-    this.sendSSE({ ...chunk, choices: chunk.choices.map((choice) => ({
-      ...choice,
-      index,
-      delta: {
-        ...choice.delta,
-        ...(choice.delta.tool_calls && {
-          tool_calls: choice.delta.tool_calls.map((call) => ({
-            ...call,
-            ...(call.id && { id: `${call.id}_choice${index}` }),
-          })),
-        }),
-      },
-    })) });
+    this.sendSSE({
+      ...chunk,
+      choices: chunk.choices.map((choice) => ({
+        ...choice,
+        index,
+        delta: {
+          ...choice.delta,
+          ...(choice.delta.tool_calls && {
+            tool_calls: choice.delta.tool_calls.map((call) => ({
+              ...call,
+              ...(call.id && { id: `${call.id}_choice${index}` }),
+            })),
+          }),
+        },
+      })),
+    });
   }
 
   private handleChoice(chunk: OpenAIStreamChunk, choice: Choice): void {
     const index = choice.index ?? 0;
     const state = this.stateFor(index);
-    if (state.toolCallAlreadySent) { return; }
+    if (state.toolCallAlreadySent) {
+      return;
+    }
     const content = choice.delta?.content;
-    const result = typeof content === "string" && content
-      ? this.processToolCallDetection(content, state)
-      : { handled: false };
+    const result =
+      typeof content === "string" && content
+        ? this.processToolCallDetection(content, state)
+        : { handled: false };
     if (result.handled) {
       this.emitExtraction(result, index);
       return;
@@ -163,7 +174,9 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
   private emitFinalChunk(): void {
     if (!this.state.includeUsage) {
-      logger.debug(`[${this.processorName}] include_usage not requested, skipping final usage chunk`);
+      logger.debug(
+        `[${this.processorName}] include_usage not requested, skipping final usage chunk`,
+      );
       return;
     }
 
@@ -185,7 +198,9 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   }
 
   end(): void {
-    if (this.isClosed()) { return; }
+    if (this.isClosed()) {
+      return;
+    }
 
     this.markClosed();
     logger.debug(`[${this.processorName}] Stream ended`);
@@ -194,7 +209,10 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       this.res.write("data: [DONE]\n\n");
       this.res.end();
     } catch (e) {
-      logger.debug(`[${this.processorName}] Response already closed:`, (e as Error).message);
+      logger.debug(
+        `[${this.processorName}] Response already closed:`,
+        (e as Error).message,
+      );
     }
   }
 

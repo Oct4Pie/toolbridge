@@ -4,7 +4,10 @@ import { describe, it } from "mocha";
 import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
 import { extractToolCall } from "../../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../../types/index.js";
 
 describe("Extreme Edge Case Tests", function () {
   const knownToolNames: string[] = [
@@ -17,14 +20,17 @@ describe("Extreme Edge Case Tests", function () {
     "get_errors",
   ];
 
-  it("should handle extremely long tool call content", function () {
+  it("handle extremely long tool call content", function () {
     let longToolContent = "<analyze>\n";
     for (let i = 0; i < 1000; i++) {
       longToolContent += `  Line ${i}: This is a very long tool call that tests buffer handling\n`;
     }
     longToolContent += "</analyze>";
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(longToolContent, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      longToolContent,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.rootTagName).to.equal("analyze");
     expect(result.isPotential).to.be.true;
@@ -38,7 +44,7 @@ describe("Extreme Edge Case Tests", function () {
     expect((parsedResult as ExtractedToolCall).name).to.equal("analyze");
   });
 
-  it("should detect the outermost tool call in nested structure", function () {
+  it("detect the outermost tool call in nested structure", function () {
     const nestedToolCall = `<analyze>
       Here's what I think about the code:
       
@@ -49,7 +55,10 @@ describe("Extreme Edge Case Tests", function () {
       That's my analysis.
     </analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(nestedToolCall, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      nestedToolCall,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.rootTagName).to.equal("analyze");
     expect(result.isPotential).to.be.true;
@@ -63,8 +72,11 @@ describe("Extreme Edge Case Tests", function () {
     expect(parsedResult).to.not.be.null;
     expect((parsedResult as ExtractedToolCall).name).to.equal("analyze");
 
-    const args = (parsedResult as ExtractedToolCall).arguments as Record<string, unknown>;
-    const hasRunCodeAsParam = !!args['run_code'];
+    const args = (parsedResult as ExtractedToolCall).arguments as Record<
+      string,
+      unknown
+    >;
+    const hasRunCodeAsParam = !!args["run_code"];
     const hasRunCodeInText = Object.values(args).some(
       (val) => typeof val === "string" && val.includes("run_code"),
     );
@@ -72,7 +84,7 @@ describe("Extreme Edge Case Tests", function () {
     expect(hasRunCodeAsParam || hasRunCodeInText).to.be.true;
   });
 
-  it("should handle special characters in tool calls", function () {
+  it("handle special characters in tool calls", function () {
     const specialCharsContent = `<analyze>
       Special characters: &amp; &lt; &gt; &quot; &apos; 
       HTML entities: &amp;amp; &amp;lt; &amp;gt; &amp;quot; &amp;apos;
@@ -81,7 +93,10 @@ describe("Extreme Edge Case Tests", function () {
       Emojis: 😀🔥💻🌍🎉
     </analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(specialCharsContent, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      specialCharsContent,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.rootTagName).to.equal("analyze");
     expect(result.isPotential).to.be.true;
@@ -95,7 +110,7 @@ describe("Extreme Edge Case Tests", function () {
     expect((parsedResult as ExtractedToolCall).name).to.equal("analyze");
   });
 
-  it("should handle extremely malformed XML", function () {
+  it("handle extremely malformed XML", function () {
     const malformedXml = `<analyze>
       This tag is <broken
       And this one is also broken>
@@ -104,19 +119,25 @@ describe("Extreme Edge Case Tests", function () {
       XML-reserved chars: & < > " '
     </analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(malformedXml, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      malformedXml,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.rootTagName).to.equal("analyze");
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
 
-    const parsedResult: ExtractedToolCall | null = extractToolCall(malformedXml, knownToolNames);
+    const parsedResult: ExtractedToolCall | null = extractToolCall(
+      malformedXml,
+      knownToolNames,
+    );
     expect(parsedResult).to.not.be.null;
     expect((parsedResult as ExtractedToolCall).name).to.equal("analyze");
     expect((parsedResult as ExtractedToolCall).arguments).to.be.a("object");
   });
 
-  it("should handle unusual whitespace in tool calls", function () {
+  it("handle unusual whitespace in tool calls", function () {
     const whitespaceFormatting = `
     
 <analyze   >
@@ -145,14 +166,17 @@ describe("Extreme Edge Case Tests", function () {
     expect((parsedResult as ExtractedToolCall).name).to.equal("analyze");
   });
 
-  it("should detect the first tool call when multiple are present", function () {
+  it("detect the first tool call when multiple are present", function () {
     const multipleToolCalls = `<analyze>First thought</analyze>
     
     <run_code>console.log("Hello")</run_code>
     
     <get_errors>file.js</get_errors>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(multipleToolCalls, knownToolNames);
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      multipleToolCalls,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.rootTagName).to.equal("analyze");
     expect(result.isPotential).to.be.true;

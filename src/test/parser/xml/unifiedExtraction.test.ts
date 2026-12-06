@@ -1,14 +1,3 @@
-/**
- * Tests for Unified Tool Extraction
- *
- * Verifies that tool calls are correctly extracted both:
- * 1. With the <toolbridge_calls> wrapper (model followed instructions)
- * 2. Without the wrapper (model didn't follow instructions)
- *
- * This ensures compatibility with all models regardless of their
- * instruction-following capabilities.
- */
-
 import { expect } from "chai";
 
 import {
@@ -20,7 +9,7 @@ describe("Unified Tool Extraction", function () {
   const knownToolNames = ["create_file", "read_file", "search", "run_code"];
 
   describe("extractToolCallUnified - Single Tool Call", function () {
-    it("should extract tool call WITH wrapper (model followed instructions)", function () {
+    it("extract tool call WITH wrapper (model followed instructions)", function () {
       const content = `<toolbridge_calls>
   <create_file>
     <filePath>hi</filePath>
@@ -38,8 +27,7 @@ describe("Unified Tool Extraction", function () {
       });
     });
 
-    it("should extract tool call WITHOUT wrapper (model didn't follow instructions)", function () {
-      // This is the exact case from the user's bug report
+    it("extract tool call WITHOUT wrapper (model didn't follow instructions)", function () {
       const content = `<create_file>
   <filePath>hi</filePath>
   <content>Hello, world!</content>
@@ -55,8 +43,7 @@ describe("Unified Tool Extraction", function () {
       });
     });
 
-    it("should prefer wrapper-based extraction when wrapper is present", function () {
-      // This test ensures that if both forms exist, wrapper is preferred
+    it("prefer wrapper-based extraction when wrapper is present", function () {
       const content = `<toolbridge_calls>
   <create_file>
     <filePath>correct</filePath>
@@ -72,7 +59,7 @@ describe("Unified Tool Extraction", function () {
       expect(args["filePath"]).to.equal("correct");
     });
 
-    it("should extract tool call with preface text (no wrapper)", function () {
+    it("extract tool call with preface text (no wrapper)", function () {
       const content = `Here's the file I'll create for you:
 <create_file>
   <filePath>test.txt</filePath>
@@ -85,7 +72,7 @@ describe("Unified Tool Extraction", function () {
       expect(result?.name).to.equal("create_file");
     });
 
-    it("should extract tool call with trailing text (no wrapper)", function () {
+    it("extract tool call with trailing text (no wrapper)", function () {
       const content = `<search>
   <query>find something</query>
 </search>
@@ -99,7 +86,7 @@ That's my search query!`;
       expect(args["query"]).to.equal("find something");
     });
 
-    it("should return null for non-tool content", function () {
+    it("return null for non-tool content", function () {
       const content = "This is just plain text without any tool calls.";
 
       const result = extractToolCallUnified(content, knownToolNames);
@@ -107,13 +94,13 @@ That's my search query!`;
       expect(result).to.be.null;
     });
 
-    it("should return null for empty content", function () {
+    it("return null for empty content", function () {
       expect(extractToolCallUnified("", knownToolNames)).to.be.null;
       expect(extractToolCallUnified(null, knownToolNames)).to.be.null;
       expect(extractToolCallUnified(undefined, knownToolNames)).to.be.null;
     });
 
-    it("should return null for unknown tool names", function () {
+    it("return null for unknown tool names", function () {
       const content = `<unknown_tool>
   <param>value</param>
 </unknown_tool>`;
@@ -125,7 +112,7 @@ That's my search query!`;
   });
 
   describe("extractToolCallsUnified - Multiple Tool Calls", function () {
-    it("should extract multiple tool calls WITH wrapper", function () {
+    it("extract multiple tool calls WITH wrapper", function () {
       const content = `<toolbridge_calls>
   <create_file>
     <filePath>file1.txt</filePath>
@@ -143,7 +130,7 @@ That's my search query!`;
       expect(results[1]?.name).to.equal("read_file");
     });
 
-    it("should extract multiple tool calls WITHOUT wrapper", function () {
+    it("extract multiple tool calls WITHOUT wrapper", function () {
       const content = `<create_file>
   <filePath>file1.txt</filePath>
   <content>Content 1</content>
@@ -159,7 +146,7 @@ That's my search query!`;
       expect(results[1]?.name).to.equal("read_file");
     });
 
-    it("should return empty array for non-tool content", function () {
+    it("return empty array for non-tool content", function () {
       const content = "This is just plain text.";
 
       const results = extractToolCallsUnified(content, knownToolNames);
@@ -167,15 +154,19 @@ That's my search query!`;
       expect(results).to.be.an("array").that.is.empty;
     });
 
-    it("should return empty array for null/empty content", function () {
-      expect(extractToolCallsUnified("", knownToolNames)).to.be.an("array").that.is.empty;
-      expect(extractToolCallsUnified(null, knownToolNames)).to.be.an("array").that.is.empty;
-      expect(extractToolCallsUnified(undefined, knownToolNames)).to.be.an("array").that.is.empty;
+    it("return empty array for null/empty content", function () {
+      expect(extractToolCallsUnified("", knownToolNames)).to.be.an("array").that
+        .is.empty;
+      expect(extractToolCallsUnified(null, knownToolNames)).to.be.an("array")
+        .that.is.empty;
+      expect(extractToolCallsUnified(undefined, knownToolNames)).to.be.an(
+        "array",
+      ).that.is.empty;
     });
   });
 
   describe("Edge Cases", function () {
-    it("should handle JSON parameters in tool calls", function () {
+    it("handle JSON parameters in tool calls", function () {
       const content = `<run_code>{"language":"python","code":"print('hello')"}</run_code>`;
 
       const result = extractToolCallUnified(content, knownToolNames);
@@ -184,7 +175,7 @@ That's my search query!`;
       expect(result?.name).to.equal("run_code");
     });
 
-    it("should handle nested XML in parameters", function () {
+    it("handle nested XML in parameters", function () {
       const content = `<create_file>
   <filePath>index.html</filePath>
   <content><html><body><h1>Hello</h1></body></html></content>
@@ -196,7 +187,7 @@ That's my search query!`;
       expect(result?.name).to.equal("create_file");
     });
 
-    it("should handle thinking tags around tool calls", function () {
+    it("handle thinking tags around tool calls", function () {
       const content = `<thinking>I need to create a file</thinking>
 <toolbridge_calls>
   <create_file>

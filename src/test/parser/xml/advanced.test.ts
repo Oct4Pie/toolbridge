@@ -18,9 +18,17 @@ describe("Advanced XML Tests", function () {
   let passCount = 0;
   let totalTests = 0;
 
-  function testParser(name: string, content: string, shouldParse: boolean, _expectedToolName: string | null = null): void {
-    it(`should ${shouldParse ? "parse" : "reject"} ${name}`, function () {
-      const parsed: ExtractedToolCall | null = extractToolCall(content, _knownToolNames);
+  function testParser(
+    name: string,
+    content: string,
+    shouldParse: boolean,
+    _expectedToolName: string | null = null,
+  ): void {
+    it(`${shouldParse ? "parse" : "reject"} ${name}`, function () {
+      const parsed: ExtractedToolCall | null = extractToolCall(
+        content,
+        _knownToolNames,
+      );
 
       if (shouldParse) {
         assert.ok(parsed, `Expected ${name} to parse successfully`);

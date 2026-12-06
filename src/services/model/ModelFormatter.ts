@@ -1,23 +1,15 @@
-/**
- * Model Formatter
- *
- * Formats universal models into OpenAI and Ollama response formats.
- * Handles creation of Ollama model info with templates and parameters.
- */
+import { modelConverter } from "../../translation/converters/modelConverter.js";
+import { configService } from "../configService.js";
 
-import { modelConverter } from '../../translation/converters/modelConverter.js';
-import { configService } from '../configService.js';
-
-import { licenseProvider } from './LicenseProvider.js';
+import { licenseProvider } from "./LicenseProvider.js";
 
 import type {
   OpenAIModelsResponse,
   OllamaModelsResponse,
   OllamaModelInfo,
   UniversalModel,
-} from '../../translation/types/models.js';
+} from "../../translation/types/models.js";
 
-// Tool-aware Ollama template for XML-based tool calling
 const TOOL_AWARE_TEMPLATE = `{{- $lastUserIdx := -1 -}}
 {{- range $idx, $msg := .Messages -}}
 {{- if eq $msg.Role "user" }}{{ $lastUserIdx = $idx }}{{ end -}}
@@ -83,128 +75,145 @@ For each function call, return a json object with function name and arguments wi
 {{- end }}`;
 
 export class ModelFormatter {
-  /**
-   * Format universal models as OpenAI response
-   */
   formatAsOpenAIResponse(models: UniversalModel[]): OpenAIModelsResponse {
     return {
-      object: 'list',
-      data: models.map(model => modelConverter.toOpenAI(model)),
+      object: "list",
+      data: models.map((model) => modelConverter.toOpenAI(model)),
     };
   }
 
-  /**
-   * Format universal models as Ollama response
-   */
   formatAsOllamaResponse(models: UniversalModel[]): OllamaModelsResponse {
     return {
-      models: models.map(model => modelConverter.toOllama(model)),
+      models: models.map((model) => modelConverter.toOllama(model)),
     };
   }
 
-  /**
-   * Create Ollama model info from universal model
-   * Includes tool-aware template and full metadata
-   */
   createOllamaModelInfo(model: UniversalModel): OllamaModelInfo {
     const ollamaModel = modelConverter.toOllama(model);
     const metadata = model.metadata ?? {};
 
-    // Ensure families is an array
-    const families = Array.isArray(ollamaModel.details.families) && ollamaModel.details.families.length > 0
-      ? ollamaModel.details.families
-      : [ollamaModel.details.family];
+    const families =
+      Array.isArray(ollamaModel.details.families) &&
+      ollamaModel.details.families.length > 0
+        ? ollamaModel.details.families
+        : [ollamaModel.details.family];
 
-    // Get license text
     const licenseText = licenseProvider.getLicense(metadata);
 
-    // Build parameters
     const parameterEntries: Array<[string, string]> = [
-      ['temperature', this.formatParameterValue((metadata['temperature'] as number | undefined) ?? 0.7)],
-      ['top_p', this.formatParameterValue((metadata['top_p'] as number | undefined) ?? 0.9)],
-      ['top_k', this.formatParameterValue((metadata['top_k'] as number | undefined) ?? 40)],
-      ['repeat_penalty', this.formatParameterValue((metadata['repeat_penalty'] as number | undefined) ?? 1)],
-      ['stop', '"<|im_start|>"'],
-      ['stop', '"<|im_end|>"'],
+      [
+        "temperature",
+        this.formatParameterValue(
+          (metadata["temperature"] as number | undefined) ?? 0.7,
+        ),
+      ],
+      [
+        "top_p",
+        this.formatParameterValue(
+          (metadata["top_p"] as number | undefined) ?? 0.9,
+        ),
+      ],
+      [
+        "top_k",
+        this.formatParameterValue(
+          (metadata["top_k"] as number | undefined) ?? 40,
+        ),
+      ],
+      [
+        "repeat_penalty",
+        this.formatParameterValue(
+          (metadata["repeat_penalty"] as number | undefined) ?? 1,
+        ),
+      ],
+      ["stop", '"<|im_start|>"'],
+      ["stop", '"<|im_end|>"'],
     ];
 
     const parametersString = parameterEntries
       .map(([key, value]) => `${key.padEnd(30)}${value}`)
-      .join('\n');
+      .join("\n");
 
-    // Build modelfile
     const modelfile = [
-      '# ToolBridge: Tool calling enabled via XML translation layer',
+      "# ToolBridge: Tool calling enabled via XML translation layer",
       `# Modelfile for ${model.name}`,
       `FROM ${model.id}`,
-      '',
+      "",
       'TEMPLATE """',
       TOOL_AWARE_TEMPLATE,
       '"""',
-      '',
+      "",
       ...parameterEntries.map(([key, value]) => `PARAMETER ${key} ${value}`),
-      '',
+      "",
       'LICENSE """',
       licenseText,
       '"""',
-    ].join('\n');
+    ].join("\n");
 
-    // Build capabilities list
     const capabilityList: string[] = [];
-    if (model.capabilities.chat) {capabilityList.push('chat');}
-    if (model.capabilities.completion) {capabilityList.push('completion');}
-    // if (model.capabilities.tools) {capabilityList.push('tools');}
-    if (model.capabilities.functionCalling) {capabilityList.push('function_calling');}
-    if (model.capabilities.embedding) {capabilityList.push('embedding');}
-    if (model.capabilities.vision) {capabilityList.push('vision');}
-    capabilityList.push('tools')
+    if (model.capabilities.chat) {
+      capabilityList.push("chat");
+    }
+    if (model.capabilities.completion) {
+      capabilityList.push("completion");
+    }
+    if (model.capabilities.functionCalling) {
+      capabilityList.push("function_calling");
+    }
+    if (model.capabilities.embedding) {
+      capabilityList.push("embedding");
+    }
+    if (model.capabilities.vision) {
+      capabilityList.push("vision");
+    }
+    capabilityList.push("tools");
 
-    // Build model_info
     const modelInfo: Record<string, unknown> = {
-      'general.architecture': ollamaModel.details.family,
-      'general.type': 'model',
-      'general.size_label': ollamaModel.details.parameter_size,
-      'general.quantization_level': ollamaModel.details.quantization_level,
+      "general.architecture": ollamaModel.details.family,
+      "general.type": "model",
+      "general.size_label": ollamaModel.details.parameter_size,
+      "general.quantization_level": ollamaModel.details.quantization_level,
     };
 
     if (model.contextLength !== undefined) {
-      modelInfo['general.context_length'] = model.contextLength;
+      modelInfo["general.context_length"] = model.contextLength;
     }
 
     if (model.description) {
-      modelInfo['general.description'] = model.description;
+      modelInfo["general.description"] = model.description;
     }
 
-    // Add license info
-    const licenseCandidate = Object.entries(metadata).find(([key, value]) =>
-      key.toLowerCase().includes('license') && typeof value === 'string' && value.trim().length > 0,
+    const licenseCandidate = Object.entries(metadata).find(
+      ([key, value]) =>
+        key.toLowerCase().includes("license") &&
+        typeof value === "string" &&
+        value.trim().length > 0,
     );
     if (licenseCandidate) {
-      modelInfo['general.license'] = licenseCandidate[1];
+      modelInfo["general.license"] = licenseCandidate[1];
     } else {
-      modelInfo['general.license'] = 'unknown';
+      modelInfo["general.license"] = "unknown";
     }
 
-    // Add OpenAI metadata if present
-    const created = metadata['created'];
-    if (typeof created === 'number') {
-      modelInfo['openai.created'] = created;
+    const created = metadata["created"];
+    if (typeof created === "number") {
+      modelInfo["openai.created"] = created;
     }
 
-    const ownedBy = metadata['owned_by'];
-    if (typeof ownedBy === 'string') {
-      modelInfo['openai.owned_by'] = ownedBy;
+    const ownedBy = metadata["owned_by"];
+    if (typeof ownedBy === "string") {
+      modelInfo["openai.owned_by"] = ownedBy;
     }
 
     if (model.pricing) {
-      modelInfo['pricing'] = model.pricing;
+      modelInfo["pricing"] = model.pricing;
     }
 
-    // Add ToolBridge metadata
-    modelInfo['toolbridge.capabilities'] = model.capabilities;
-    modelInfo['toolbridge.backend_mode'] = configService.getBackendMode();
+    modelInfo["toolbridge.capabilities"] = model.capabilities;
+    modelInfo["toolbridge.backend_mode"] = configService.getBackendMode();
 
-    const modifiedAt = (metadata['modified_at'] as string | undefined) ?? new Date().toISOString();
+    const modifiedAt =
+      (metadata["modified_at"] as string | undefined) ??
+      new Date().toISOString();
 
     return {
       license: licenseText,
@@ -215,18 +224,15 @@ export class ModelFormatter {
         ...ollamaModel.details,
         families,
       },
-      model_info: modelInfo as any, // Type assertion needed: generated ModelInfo has specific Qwen3 fields
+      model_info: modelInfo as any,
       tensors: [],
       capabilities: capabilityList,
       modified_at: modifiedAt,
     };
   }
 
-  /**
-   * Format parameter value for display
-   */
   private formatParameterValue(value: string | number): string {
-    if (typeof value === 'number') {
+    if (typeof value === "number") {
       return value.toString();
     }
     return value;

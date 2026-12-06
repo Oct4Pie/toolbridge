@@ -15,7 +15,9 @@ const baseCompatibility: CompatibilityResult = {
   transformations: [],
 };
 
-const createContext = (overrides: Partial<ConversionContext> = {}): ConversionContext => ({
+const createContext = (
+  overrides: Partial<ConversionContext> = {},
+): ConversionContext => ({
   sourceProvider: "openai",
   targetProvider: "openai",
   requestId: "test",
@@ -65,9 +67,13 @@ describe("applyTransformations with passTools=false", () => {
       baseCompatibility,
       context,
       (ctx, step, description) => {
-        ctx.transformationLog?.push({ step, description, timestamp: Date.now() });
+        ctx.transformationLog?.push({
+          step,
+          description,
+          timestamp: Date.now(),
+        });
         logSteps.push({ step, description });
-      }
+      },
     );
 
     expect("tools" in result).to.be.false;
@@ -77,9 +83,13 @@ describe("applyTransformations with passTools=false", () => {
     expect(systemMessage).to.not.be.undefined;
     expect(typeof systemMessage?.content).to.equal("string");
     expect(String(systemMessage?.content)).to.include("<tool_code>");
-    expect(String(systemMessage?.content)).to.include("IMPORTANT: The tools listed above");
+    expect(String(systemMessage?.content)).to.include(
+      "IMPORTANT: The tools listed above",
+    );
 
-    const stripStep = logSteps.find((entry) => entry.step === "strip_native_tools");
+    const stripStep = logSteps.find(
+      (entry) => entry.step === "strip_native_tools",
+    );
     expect(stripStep).to.not.be.undefined;
   });
 
@@ -103,11 +113,13 @@ describe("applyTransformations with passTools=false", () => {
       request,
       baseCompatibility,
       context,
-      () => { }
+      () => {},
     );
 
     const systemMessage = result.messages.find((msg) => msg.role === "system");
     expect(systemMessage).to.not.be.undefined;
-    expect(String(systemMessage?.content)).to.include("Tool usage is disabled for this request");
+    expect(String(systemMessage?.content)).to.include(
+      "Tool usage is disabled for this request",
+    );
   });
 });

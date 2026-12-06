@@ -1,8 +1,11 @@
-
 import os from "os";
 
 import chalk from "chalk";
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, {
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import stringWidth from "string-width";
 
 import {
@@ -32,7 +35,6 @@ import genericProxy, { restrictProxyRoutes } from "./server/genericProxy.js";
 import ollamaProxy from "./server/ollamaProxy.js";
 import { modelService } from "./services/index.js";
 
-// Import types
 import type { Server } from "http";
 import type { AddressInfo } from "net";
 
@@ -44,7 +46,9 @@ app.disable("x-powered-by");
 app.use(createClientAuth(TOOLBRIDGE_API_KEYS));
 
 app.get("/healthz", (_req: Request, res: Response) => {
-  res.status(200).json({ status: "ok", uptime_s: Math.round(process.uptime()) });
+  res
+    .status(200)
+    .json({ status: "ok", uptime_s: Math.round(process.uptime()) });
 });
 
 app.get("/readyz", (_req: Request, res: Response) => {
@@ -62,55 +66,47 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-// CHAT COMPLETIONS ENDPOINTS (with translation support)
+app.post(
+  OPENAI_ENDPOINTS.CHAT_COMPLETIONS,
+  express.json({ limit: "50mb" }),
+  chatCompletionsHandler,
+);
 
-// OpenAI-compatible chat completions endpoint
-app.post(OPENAI_ENDPOINTS.CHAT_COMPLETIONS, express.json({ limit: "50mb" }), chatCompletionsHandler);
+app.post(
+  OLLAMA_ENDPOINTS.CHAT,
+  express.json({ limit: "50mb" }),
+  chatCompletionsHandler,
+);
 
-// Ollama native chat endpoint (uses same handler for translation features)
-app.post(OLLAMA_ENDPOINTS.CHAT, express.json({ limit: "50mb" }), chatCompletionsHandler);
-
-// Ollama legacy generate endpoint (uses translation engine for all backends)
-app.post(OLLAMA_ENDPOINTS.GENERATE, express.json({ limit: "50mb" }), ollamaGenerateHandler);
-
-// OPENAI MODEL ENDPOINTS (with translation support)
+app.post(
+  OLLAMA_ENDPOINTS.GENERATE,
+  express.json({ limit: "50mb" }),
+  ollamaGenerateHandler,
+);
 
 app.get(OPENAI_ENDPOINTS.MODELS, openaiModelsHandler);
 app.get(`${OPENAI_ENDPOINTS.MODELS}/:model`, openaiModelInfoHandler);
 
-// OLLAMA API ENDPOINTS (with cross-backend translation)
-//
-// Two categories of Ollama endpoints:
-//
-// 1. TRANSLATION-CAPABLE (enabled when serving=ollama, work with any backend):
-//    - /api/tags: Model listing with automatic format translation
-//    - /api/show: Model info with automatic format translation
-//
-// 2. PROXY-ONLY (enabled ONLY when backend IS Ollama):
-//    - /api/version, /api/create, /api/pull, etc.
-//    - These require actual Ollama backend for management operations
-//
-// Supported Scenarios:
-// - serving=ollama, backend=ollama → All endpoints work (direct proxy)
-// - serving=ollama, backend=openai → Only /api/tags + /api/show work (translated)
-// - serving=openai, backend=* → Use /v1/* endpoints instead
-//
-
-// Translation-capable endpoints (work with any backend)
 if (SERVING_MODE === "ollama") {
-  app.get(OLLAMA_ENDPOINTS.TAGS, ollamaTagsHandler);     // Fetches from backend, translates to Ollama format
-  app.post(OLLAMA_ENDPOINTS.SHOW, express.json({ limit: "50mb" }), ollamaShowHandler);  // Fetches from backend, translates to Ollama format
+  app.get(OLLAMA_ENDPOINTS.TAGS, ollamaTagsHandler);
+  app.post(
+    OLLAMA_ENDPOINTS.SHOW,
+    express.json({ limit: "50mb" }),
+    ollamaShowHandler,
+  );
 
-  // Version endpoint - returns synthetic version when backend is not Ollama
   if (!IS_OLLAMA_MODE) {
-    app.get(OLLAMA_ENDPOINTS.VERSION, ollamaVersionHandler);  // Synthetic version for non-Ollama backends
+    app.get(OLLAMA_ENDPOINTS.VERSION, ollamaVersionHandler);
   }
 
-  logger.info(`[SERVER] Ollama translation endpoints ENABLED: ${OLLAMA_ENDPOINTS.TAGS}, ${OLLAMA_ENDPOINTS.SHOW}, ${OLLAMA_ENDPOINTS.VERSION}`);
-  logger.info(`[SERVER]   Translation: ${BACKEND_MODE.toUpperCase()} backend → Ollama format`);
+  logger.info(
+    `[SERVER] Ollama translation endpoints ENABLED: ${OLLAMA_ENDPOINTS.TAGS}, ${OLLAMA_ENDPOINTS.SHOW}, ${OLLAMA_ENDPOINTS.VERSION}`,
+  );
+  logger.info(
+    `[SERVER]   Translation: ${BACKEND_MODE.toUpperCase()} backend → Ollama format`,
+  );
 }
 
-// Proxy-only endpoints (require actual Ollama backend)
 if (IS_OLLAMA_MODE) {
   if (OLLAMA_MANAGEMENT_ENABLED) {
     app.post(OLLAMA_ENDPOINTS.CREATE, ollamaProxy);
@@ -119,37 +115,41 @@ if (IS_OLLAMA_MODE) {
     app.post(OLLAMA_ENDPOINTS.PULL, ollamaProxy);
     app.post(OLLAMA_ENDPOINTS.PUSH, ollamaProxy);
     app.head("/api/blobs/:digest", ollamaProxy);
-    // Streamed by the proxy; no body parser
     app.post("/api/blobs/:digest", ollamaProxy);
   }
 
-  // Embedding endpoints
-  app.post("/api/embed", ollamaProxy);         // Generate embeddings
-  app.post("/api/embeddings", ollamaProxy);    // Generate embeddings (legacy)
+  app.post("/api/embed", ollamaProxy);
+  app.post("/api/embeddings", ollamaProxy);
 
-  // System endpoints
-  app.get("/api/ps", ollamaProxy);             // List running models
-  app.get(OLLAMA_ENDPOINTS.VERSION, ollamaProxy);        // Get version
+  app.get("/api/ps", ollamaProxy);
+  app.get(OLLAMA_ENDPOINTS.VERSION, ollamaProxy);
 
-  logger.info(`[SERVER] Ollama proxy endpoints ENABLED (backend is Ollama, model management ${OLLAMA_MANAGEMENT_ENABLED ? "on" : "off"})`);
-  logger.info(`[SERVER]   Proxying management operations to: ${OLLAMA_EFFECTIVE_BACKEND_URL}`);
+  logger.info(
+    `[SERVER] Ollama proxy endpoints ENABLED (backend is Ollama, model management ${OLLAMA_MANAGEMENT_ENABLED ? "on" : "off"})`,
+  );
+  logger.info(
+    `[SERVER]   Proxying management operations to: ${OLLAMA_EFFECTIVE_BACKEND_URL}`,
+  );
 }
 
-// Summary log
 if (SERVING_MODE === "ollama" && !IS_OLLAMA_MODE) {
-  logger.info(`[SERVER] Note: Ollama management endpoints (/api/create, /api/pull, /api/push) are DISABLED`);
-  logger.info(`[SERVER]       These require an actual Ollama backend for model management.`);
-  logger.info(`[SERVER]       Translation-capable endpoints (/api/tags, /api/show, /api/version) are ENABLED.`);
+  logger.info(
+    `[SERVER] Note: Ollama management endpoints (/api/create, /api/pull, /api/push) are DISABLED`,
+  );
+  logger.info(
+    `[SERVER]       These require an actual Ollama backend for model management.`,
+  );
+  logger.info(
+    `[SERVER]       Translation-capable endpoints (/api/tags, /api/show, /api/version) are ENABLED.`,
+  );
 } else if (SERVING_MODE !== "ollama") {
-  logger.info(`[SERVER] Ollama endpoints DISABLED (serving mode is ${SERVING_MODE.toUpperCase()})`);
+  logger.info(
+    `[SERVER] Ollama endpoints DISABLED (serving mode is ${SERVING_MODE.toUpperCase()})`,
+  );
 }
 
-// OPENAI API PROXY (for other /v1/* endpoints)
-
-// Embeddings, completions and moderations pass through unchanged
 app.use("/v1", restrictProxyRoutes, genericProxy);
 
-// 404 handler - Express 5 compatible
 app.use((_req: Request, res: Response) => {
   logger.warn("[PROXY] 404 Not Found:", _req.originalUrl);
   res.status(404).json({
@@ -158,11 +158,15 @@ app.use((_req: Request, res: Response) => {
   });
 });
 
-// Error handler
 app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-  const status = typeof (err as { status?: unknown }).status === "number" ? (err as { status: number }).status : 500;
+  const status =
+    typeof (err as { status?: unknown }).status === "number"
+      ? (err as { status: number }).status
+      : 500;
   const message = err instanceof Error ? err.message : String(err);
-  logger.error(`[SERVER] ${req.method} ${req.originalUrl} failed (${status}): ${message}`);
+  logger.error(
+    `[SERVER] ${req.method} ${req.originalUrl} failed (${status}): ${message}`,
+  );
   if (res.headersSent) {
     res.end();
     return;
@@ -209,9 +213,6 @@ void cacheWarmPromise.finally(() => {
   const server: Server = app.listen(PROXY_PORT, PROXY_HOST, () => {
     const addressInfo = server.address() as AddressInfo | null;
 
-    // In some environments, addressInfo may briefly be null even though the
-    // server is bound correctly. Treat that as a non-fatal condition and fall
-    // back to the configured host/port instead of exiting.
     const actualPort = addressInfo?.port ?? Number(PROXY_PORT);
     const host = addressInfo?.address ?? PROXY_HOST;
 
@@ -249,68 +250,118 @@ void cacheWarmPromise.finally(() => {
 
     const topBorder = chalk.bold.blue(
       BOX_CHAR.topLeft +
-      BOX_CHAR.horizontal.repeat(BOX_WIDTH - 2) +
-      BOX_CHAR.topRight
+        BOX_CHAR.horizontal.repeat(BOX_WIDTH - 2) +
+        BOX_CHAR.topRight,
     );
 
     const middleSeparator = chalk.bold.blue(
-      BOX_CHAR.leftT + BOX_CHAR.horizontal.repeat(BOX_WIDTH - 2) + BOX_CHAR.rightT
+      BOX_CHAR.leftT +
+        BOX_CHAR.horizontal.repeat(BOX_WIDTH - 2) +
+        BOX_CHAR.rightT,
     );
 
     const bottomBorder = chalk.bold.blue(
       BOX_CHAR.bottomLeft +
-      BOX_CHAR.horizontal.repeat(BOX_WIDTH - 2) +
-      BOX_CHAR.bottomRight
+        BOX_CHAR.horizontal.repeat(BOX_WIDTH - 2) +
+        BOX_CHAR.bottomRight,
     );
 
-    // Use logger to avoid direct console usage and satisfy ESLint no-console
     logger.info("");
     logger.info(topBorder);
     logger.info(
-      createAlignedLine(chalk.bold.green("🚀 ToolBridge") + chalk.dim(" - LLM Function Calling Proxy"))
+      createAlignedLine(
+        chalk.bold.green("🚀 ToolBridge") +
+          chalk.dim(" - LLM Function Calling Proxy"),
+      ),
     );
-    logger.info(createAlignedLine(chalk.dim(`   Running on port: ${actualPort}`)));
+    logger.info(
+      createAlignedLine(chalk.dim(`   Running on port: ${actualPort}`)),
+    );
     logger.info(createAlignedLine(chalk.dim(`   Binding address: ${host}`)));
 
     logger.info(
       createAlignedLine(
-        chalk.yellow("➤ ") + chalk.cyan(`Serving mode:  `) + chalk.green(`${SERVING_MODE.toUpperCase()}`)
-      )
+        chalk.yellow("➤ ") +
+          chalk.cyan(`Serving mode:  `) +
+          chalk.green(`${SERVING_MODE.toUpperCase()}`),
+      ),
     );
     logger.info(
       createAlignedLine(
-        chalk.yellow("➤ ") + chalk.cyan(`Backend mode:  `) + chalk.green(`${BACKEND_MODE.toUpperCase()}`)
-      )
+        chalk.yellow("➤ ") +
+          chalk.cyan(`Backend mode:  `) +
+          chalk.green(`${BACKEND_MODE.toUpperCase()}`),
+      ),
     );
     logger.info(
       createAlignedLine(
-        chalk.yellow("➤ ") + chalk.cyan(`Backend URL:   `) + chalk.green(`${BACKEND_LLM_BASE_URL}`)
-      )
+        chalk.yellow("➤ ") +
+          chalk.cyan(`Backend URL:   `) +
+          chalk.green(`${BACKEND_LLM_BASE_URL}`),
+      ),
     );
 
     logger.info(middleSeparator);
     logger.info(createAlignedLine(chalk.magenta("Available Endpoints:")));
 
-    // Show OpenAI endpoint (always available)
-    logger.info(createAlignedLine(chalk.cyan(`  • ${OPENAI_ENDPOINTS.CHAT_COMPLETIONS} (OpenAI)`)));
-    logger.info(createAlignedLine(chalk.cyan(`  • ${OPENAI_ENDPOINTS.MODELS} (OpenAI models API)`)));
+    logger.info(
+      createAlignedLine(
+        chalk.cyan(`  • ${OPENAI_ENDPOINTS.CHAT_COMPLETIONS} (OpenAI)`),
+      ),
+    );
+    logger.info(
+      createAlignedLine(
+        chalk.cyan(`  • ${OPENAI_ENDPOINTS.MODELS} (OpenAI models API)`),
+      ),
+    );
 
-    // Show Ollama endpoints based on configuration
     if (SERVING_MODE === "ollama") {
-      logger.info(createAlignedLine(chalk.cyan(`  • ${OLLAMA_ENDPOINTS.CHAT} (Ollama w/ translation)`)));
-      logger.info(createAlignedLine(chalk.cyan(`  • ${OLLAMA_ENDPOINTS.GENERATE} (Ollama w/ translation)`)));
-      logger.info(createAlignedLine(chalk.cyan(`  • ${OLLAMA_ENDPOINTS.TAGS} (Ollama w/ translation)`)));
-      logger.info(createAlignedLine(chalk.cyan(`  • ${OLLAMA_ENDPOINTS.SHOW} (Ollama w/ translation)`)));
-      logger.info(createAlignedLine(chalk.cyan(`  • ${OLLAMA_ENDPOINTS.VERSION} (Ollama)`)));
+      logger.info(
+        createAlignedLine(
+          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.CHAT} (Ollama w/ translation)`),
+        ),
+      );
+      logger.info(
+        createAlignedLine(
+          chalk.cyan(
+            `  • ${OLLAMA_ENDPOINTS.GENERATE} (Ollama w/ translation)`,
+          ),
+        ),
+      );
+      logger.info(
+        createAlignedLine(
+          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.TAGS} (Ollama w/ translation)`),
+        ),
+      );
+      logger.info(
+        createAlignedLine(
+          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.SHOW} (Ollama w/ translation)`),
+        ),
+      );
+      logger.info(
+        createAlignedLine(
+          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.VERSION} (Ollama)`),
+        ),
+      );
 
       if (IS_OLLAMA_MODE) {
-        logger.info(createAlignedLine(chalk.cyan(`  • /api/* (Ollama management)`)));
+        logger.info(
+          createAlignedLine(chalk.cyan(`  • /api/* (Ollama management)`)),
+        );
       }
     }
     logger.info(middleSeparator);
     logger.info(createAlignedLine(chalk.magenta("Access URLs:")));
-    logger.info(createAlignedLine(chalk.cyan(`  Local:   http://localhost:${actualPort}/`)));
-    logger.info(createAlignedLine(chalk.cyan(`  Network: http://${getNetworkIP()}:${actualPort}/`)));
+    logger.info(
+      createAlignedLine(
+        chalk.cyan(`  Local:   http://localhost:${actualPort}/`),
+      ),
+    );
+    logger.info(
+      createAlignedLine(
+        chalk.cyan(`  Network: http://${getNetworkIP()}:${actualPort}/`),
+      ),
+    );
     logger.info(bottomBorder + "\n");
   });
 
@@ -319,9 +370,10 @@ void cacheWarmPromise.finally(() => {
       throw error;
     }
 
-    const bind = typeof PROXY_PORT === "string"
-      ? "Pipe " + PROXY_PORT
-      : "Port " + PROXY_PORT;
+    const bind =
+      typeof PROXY_PORT === "string"
+        ? "Pipe " + PROXY_PORT
+        : "Port " + PROXY_PORT;
 
     switch (error.code) {
       case "EACCES":

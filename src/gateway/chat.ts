@@ -1,12 +1,22 @@
 import { createHash } from "node:crypto";
 
-import { GatewayError, isChatResponse, type ProviderResult, type ProviderRouter } from "./provider.js";
-import { noUsage, type TokenUsage } from "./providerStream.js";
+import {
+  GatewayError,
+  isChatResponse,
+  type ProviderResult,
+  type ProviderRouter,
+} from "./provider.js";
+import { asObject, noUsage, type TokenUsage } from "./providerStream.js";
 
 import type { ManagedChat } from "./chatContext.js";
 import type { GatewayKey } from "./identity.js";
 import type { Quota } from "./quota.js";
-import type { GatewaySettings, ProviderFormat, ProviderSettings, RouteTarget } from "./settings.js";
+import type {
+  GatewaySettings,
+  ProviderFormat,
+  ProviderSettings,
+  RouteTarget,
+} from "./settings.js";
 import type { Telemetry } from "./telemetry.js";
 import type { Context } from "@opentelemetry/api";
 import type { Request } from "express";
@@ -25,29 +35,49 @@ export interface ChatAccounting {
 
 export function newChatAccounting(): ChatAccounting {
   return {
-    usage: noUsage(), provider: "none", upstreamMs: 0, authMs: 0, translationMs: 0, quotaMs: 0,
-    reservation: 0, streamFailed: false,
+    usage: noUsage(),
+    provider: "none",
+    upstreamMs: 0,
+    authMs: 0,
+    translationMs: 0,
+    quotaMs: 0,
+    reservation: 0,
+    streamFailed: false,
   };
 }
 
-function object(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-}
-
 function limit(value: unknown, max: number): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > max) {
-    throw new GatewayError(400, `Completion limit must be an integer in [1, ${max}]`);
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > max
+  ) {
+    throw new GatewayError(
+      400,
+      `Completion limit must be an integer in [1, ${max}]`,
+    );
   }
   return value;
 }
 
-function completionOptions(body: Record<string, unknown>, settings: GatewaySettings): { max: number; n: number; modern: boolean } {
+function completionOptions(
+  body: Record<string, unknown>,
+  settings: GatewaySettings,
+): { max: number; n: number; modern: boolean } {
   const legacy = body["max_tokens"];
   const modern = body["max_completion_tokens"];
-  const ollama = object(body["options"])["num_predict"];
-  const specified = [legacy, modern, ollama].filter((value) => value !== undefined);
-  if (specified.length > 1) { throw new GatewayError(400, "Specify one completion token limit"); }
-  const max = limit(specified.length ? specified[0] : settings.defaultCompletionTokens, settings.maxCompletionTokens);
+  const ollama = asObject(body["options"])["num_predict"];
+  const specified = [legacy, modern, ollama].filter(
+    (value) => value !== undefined,
+  );
+  if (specified.length > 1) {
+    throw new GatewayError(400, "Specify one completion token limit");
+  }
+  const max = limit(
+    specified.length ? specified[0] : settings.defaultCompletionTokens,
+    settings.maxCompletionTokens,
+  );
   const n = limit(body["n"] === undefined ? 1 : body["n"], 8);
   return { max, n, modern: modern !== undefined };
 }
@@ -59,29 +89,53 @@ function providerPayload(
   options: ReturnType<typeof completionOptions> & { stream: boolean },
 ): string {
   const { stream } = options;
-  const payload = { ...object(translated), model, stream };
-  const fields: Record<string, unknown> = payload;
+  const fields: Record<string, unknown> = {
+    ...asObject(translated),
+    model,
+    stream,
+  };
   if (provider.format === "ollama") {
-    fields["options"] = { ...object(fields["options"]), num_predict: options.max };
+    fields["options"] = {
+      ...asObject(fields["options"]),
+      num_predict: options.max,
+    };
   } else {
     delete fields["max_tokens"];
     delete fields["max_completion_tokens"];
-    fields[options.modern ? "max_completion_tokens" : "max_tokens"] = options.max;
-    if (options.n > 1) { fields["n"] = options.n; }
+    fields[options.modern ? "max_completion_tokens" : "max_tokens"] =
+      options.max;
+    if (options.n > 1) {
+      fields["n"] = options.n;
+    }
     if (stream && provider.streamUsage) {
-      fields["stream_options"] = { ...object(fields["stream_options"]), include_usage: true };
+      fields["stream_options"] = {
+        ...asObject(fields["stream_options"]),
+        include_usage: true,
+      };
     }
   }
-  return JSON.stringify(payload);
+  return JSON.stringify(fields);
 }
 
-export async function admit(quota: Quota, key: GatewayKey, cost: number): Promise<void> {
+export async function admit(
+  quota: Quota,
+  key: GatewayKey,
+  cost: number,
+): Promise<void> {
   let wait = 0;
-  try { wait = await quota.admit(key.id, key.rpm, key.tpm, cost); } catch {
+  try {
+    wait = await quota.admit(key.id, key.rpm, key.tpm, cost);
+  } catch {
     throw new GatewayError(503, "Rate limiter unavailable");
   }
   if (wait) {
-    throw new GatewayError(429, cost > key.tpm ? "Request exceeds the key token capacity" : "Rate limit exceeded", wait);
+    throw new GatewayError(
+      429,
+      cost > key.tpm
+        ? "Request exceeds the key token capacity"
+        : "Rate limit exceeded",
+      wait,
+    );
   }
 }
 
@@ -102,12 +156,19 @@ interface ChatRequest {
   accounting: ChatAccounting;
 }
 
-async function readCache(redis: Redis, telemetry: Telemetry, key: string): Promise<ProviderResult | undefined> {
+async function readCache(
+  redis: Redis,
+  telemetry: Telemetry,
+  key: string,
+): Promise<ProviderResult | undefined> {
   try {
     const entry = await redis.get(key);
     if (entry) {
-      const value = object(JSON.parse(entry));
-      if ((value["format"] === "openai" || value["format"] === "ollama") && isChatResponse(value["body"], value["format"])) {
+      const value = asObject(JSON.parse(entry));
+      if (
+        (value["format"] === "openai" || value["format"] === "ollama") &&
+        isChatResponse(value["body"], value["format"])
+      ) {
         telemetry.cache.inc({ outcome: "hit" });
         return { format: value["format"], body: value["body"] };
       }
@@ -132,11 +193,18 @@ async function prepareBodies(
   let promptEstimate = 0;
   for (const target of targets) {
     const provider = settings.providers.get(target.provider);
-    if (!provider) { throw new Error("Incomplete route"); }
+    if (!provider) {
+      throw new Error("Incomplete route");
+    }
     if (!translations.has(provider.format)) {
       translations.set(provider.format, await translate(provider.format));
     }
-    const payload = providerPayload(translations.get(provider.format), provider, target.model, options);
+    const payload = providerPayload(
+      translations.get(provider.format),
+      provider,
+      target.model,
+      options,
+    );
     bodies.set(target.provider, payload);
     promptEstimate = Math.max(promptEstimate, Buffer.byteLength(payload));
   }
@@ -146,8 +214,13 @@ async function prepareBodies(
 function streamError(accounting: ChatAccounting): ManagedChat["streamError"] {
   return (res, format) => {
     accounting.streamFailed = true;
-    if (res.destroyed || res.writableEnded) { return; }
-    const error = { message: "Provider stream ended before completion", type: "upstream_error" };
+    if (res.destroyed || res.writableEnded) {
+      return;
+    }
+    const error = {
+      message: "Provider stream ended before completion",
+      type: "upstream_error",
+    };
     if (!res.headersSent) {
       res.status(502).type("application/json").json({ error });
     } else if (format === "openai") {
@@ -158,19 +231,43 @@ function streamError(accounting: ChatAccounting): ManagedChat["streamError"] {
   };
 }
 
-function exactCacheKey(request: ChatRequest, settings: GatewaySettings, material: string, bodies: Map<string, string>): string {
-  const urls = request.targets.map((target) => settings.providers.get(target.provider)?.url);
-  const bytes = JSON.stringify([request.key.tenantId, request.req.path, material, [...bodies], urls]);
+function exactCacheKey(
+  request: ChatRequest,
+  settings: GatewaySettings,
+  material: string,
+  bodies: Map<string, string>,
+): string {
+  const urls = request.targets.map(
+    (target) => settings.providers.get(target.provider)?.url,
+  );
+  const bytes = JSON.stringify([
+    request.key.tenantId,
+    request.req.path,
+    material,
+    [...bodies],
+    urls,
+  ]);
   return "tb:cache:v1:" + createHash("sha256").update(bytes).digest("hex");
 }
 
 async function dispatchPrepared(
   { redis, router, settings, telemetry }: ChatServices,
   request: ChatRequest,
-  { bodies, material, stream }: { bodies: Map<string, string>; material: string | undefined; stream: boolean },
+  {
+    bodies,
+    material,
+    stream,
+  }: {
+    bodies: Map<string, string>;
+    material: string | undefined;
+    stream: boolean;
+  },
 ): Promise<ProviderResult> {
   const { targets, signal, ctx, accounting } = request;
-  const cacheKey = material === undefined ? undefined : exactCacheKey(request, settings, material, bodies);
+  const cacheKey =
+    material === undefined
+      ? undefined
+      : exactCacheKey(request, settings, material, bodies);
   if (cacheKey) {
     const hit = await readCache(redis, telemetry, cacheKey);
     if (hit) {
@@ -184,15 +281,25 @@ async function dispatchPrepared(
     stream,
     signal,
     ctx,
-    providerSelected: (id) => { accounting.provider = id; },
-    receivedUsage: (usage) => { accounting.usage = usage; },
-    upstreamMs: (elapsed) => { accounting.upstreamMs += elapsed; },
-    streamFailed: () => { accounting.streamFailed = true; },
+    providerSelected: (id) => {
+      accounting.provider = id;
+    },
+    receivedUsage: (usage) => {
+      accounting.usage = usage;
+    },
+    upstreamMs: (elapsed) => {
+      accounting.upstreamMs += elapsed;
+    },
+    streamFailed: () => {
+      accounting.streamFailed = true;
+    },
   });
   if (cacheKey) {
     const value = JSON.stringify(result);
     if (Buffer.byteLength(value) <= 256 * 1024) {
-      try { await redis.set(cacheKey, value, "EX", settings.cacheTtlSeconds); } catch {
+      try {
+        await redis.set(cacheKey, value, "EX", settings.cacheTtlSeconds);
+      } catch {
         telemetry.cache.inc({ outcome: "error" });
       }
     }
@@ -200,31 +307,53 @@ async function dispatchPrepared(
   return result;
 }
 
-export function createManagedChat(services: ChatServices, request: ChatRequest): ManagedChat {
+export function createManagedChat(
+  services: ChatServices,
+  request: ChatRequest,
+): ManagedChat {
   const { settings, quota } = services;
   const { req, key, targets, accounting } = request;
-  const raw = object(req.body);
+  const raw = asObject(req.body);
   const stream = raw["stream"] === true;
   const options = { ...completionOptions(raw, settings), stream };
-  const temperature = req.path === "/api/chat"
-    ? object(raw["options"])["temperature"] : raw["temperature"];
-  const cacheMaterial = settings.cacheTtlSeconds && !stream && temperature === 0 ? JSON.stringify(raw) : undefined;
+  const temperature =
+    req.path === "/api/chat"
+      ? asObject(raw["options"])["temperature"]
+      : raw["temperature"];
+  const cacheMaterial =
+    settings.cacheTtlSeconds && !stream && temperature === 0
+      ? JSON.stringify(raw)
+      : undefined;
   return {
     async dispatch(translate) {
       const start = performance.now();
-      const { bodies, cost } = await prepareBodies(translate, settings, targets, options);
+      const { bodies, cost } = await prepareBodies(
+        translate,
+        settings,
+        targets,
+        options,
+      );
       const beforeQuota = performance.now();
       accounting.translationMs = beforeQuota - start;
       await admit(quota, key, cost);
       accounting.quotaMs = performance.now() - beforeQuota;
       accounting.reservation = cost;
 
-      return dispatchPrepared(services, request, { bodies, material: cacheMaterial, stream });
+      return dispatchPrepared(services, request, {
+        bodies,
+        material: cacheMaterial,
+        stream,
+      });
     },
-    serverTiming: () => [
-      ["auth", accounting.authMs], ["translate", accounting.translationMs],
-      ["quota", accounting.quotaMs], ["upstream", accounting.upstreamMs],
-    ].map(([name, ms]) => `${name};dur=${Number(ms).toFixed(3)}`).join(", "),
+    serverTiming: () =>
+      [
+        ["auth", accounting.authMs],
+        ["translate", accounting.translationMs],
+        ["quota", accounting.quotaMs],
+        ["upstream", accounting.upstreamMs],
+      ]
+        .map(([name, ms]) => `${name};dur=${Number(ms).toFixed(3)}`)
+        .join(", "),
     streamError: streamError(accounting),
   };
 }

@@ -1,9 +1,15 @@
-import { spawn, type ChildProcess, type SpawnOptions, type StdioOptions } from "child_process";
+import {
+  spawn,
+  type ChildProcess,
+  type SpawnOptions,
+  type StdioOptions,
+} from "child_process";
 
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 const DEFAULT_TIMEOUT_MS = 15000;
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface ServerLifecycleOptions {
   baseUrl: string;
@@ -56,7 +62,9 @@ const probeReadiness = async (
   }
 };
 
-export function createServerLifecycle(options: ServerLifecycleOptions): ServerLifecycle {
+export function createServerLifecycle(
+  options: ServerLifecycleOptions,
+): ServerLifecycle {
   const {
     baseUrl,
     command = "npm",
@@ -84,24 +92,34 @@ export function createServerLifecycle(options: ServerLifecycleOptions): ServerLi
     for (;;) {
       if (child && child.exitCode !== null) {
         if (child.exitCode === 0 && checkExisting) {
-          // Child exited cleanly; fall back to probing an existing server.
           child = null;
         } else {
-          throw new Error(`Test server exited with code ${child.exitCode} before readiness was detected.`);
+          throw new Error(
+            `Test server exited with code ${child.exitCode} before readiness was detected.`,
+          );
         }
       }
 
       if (child && child.signalCode !== null) {
-        throw new Error(`Test server terminated via signal ${child.signalCode} before readiness was detected.`);
+        throw new Error(
+          `Test server terminated via signal ${child.signalCode} before readiness was detected.`,
+        );
       }
 
-      const ready = await probeReadiness(readinessUrl, readinessMethod, readinessHeaders, validateReady);
+      const ready = await probeReadiness(
+        readinessUrl,
+        readinessMethod,
+        readinessHeaders,
+        validateReady,
+      );
       if (ready) {
         return;
       }
 
       if (Date.now() > deadline) {
-        throw new Error(`Timed out waiting for test server readiness at ${readinessUrl}`);
+        throw new Error(
+          `Timed out waiting for test server readiness at ${readinessUrl}`,
+        );
       }
 
       await sleep(pollIntervalMs);
@@ -145,7 +163,12 @@ export function createServerLifecycle(options: ServerLifecycleOptions): ServerLi
       }
 
       if (checkExisting) {
-        const alreadyRunning = await probeReadiness(readinessUrl, readinessMethod, readinessHeaders, validateReady);
+        const alreadyRunning = await probeReadiness(
+          readinessUrl,
+          readinessMethod,
+          readinessHeaders,
+          validateReady,
+        );
         if (alreadyRunning) {
           started = true;
           ownsChild = false;
@@ -154,10 +177,13 @@ export function createServerLifecycle(options: ServerLifecycleOptions): ServerLi
         }
       }
 
-      const spawnEnv: NodeJS.ProcessEnv | undefined = env ? { ...process.env, ...env } : process.env;
+      const spawnEnv: NodeJS.ProcessEnv | undefined = env
+        ? { ...process.env, ...env }
+        : process.env;
       const spawnOptions: SpawnOptions = {
         env: spawnEnv,
-        stdio: stdio ?? (process.env.DEBUG_MODE === "true" ? "inherit" : "ignore"),
+        stdio:
+          stdio ?? (process.env.DEBUG_MODE === "true" ? "inherit" : "ignore"),
       };
 
       child = spawn(command, args, spawnOptions);

@@ -1,10 +1,11 @@
 const DEFAULT_BASE_DELAY_MS = 500;
 const DEFAULT_MAX_DELAY_MS = 10000;
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 const computeDelay = (attempt: number, base: number, max: number): number => {
-  const delay = base * (2 ** attempt);
+  const delay = base * 2 ** attempt;
   return Math.min(delay, max);
 };
 
@@ -13,12 +14,16 @@ export interface RetryOptions {
   baseDelayMs?: number;
   maxDelayMs?: number;
   shouldRetry?: (error: unknown, attempt: number) => boolean | Promise<boolean>;
-  onRetry?: (error: unknown, attempt: number, delayMs: number) => void | Promise<void>;
+  onRetry?: (
+    error: unknown,
+    attempt: number,
+    delayMs: number,
+  ) => void | Promise<void>;
 }
 
 export async function retryWithBackoff<T>(
   operation: () => Promise<T>,
-  options: RetryOptions = {}
+  options: RetryOptions = {},
 ): Promise<T> {
   const {
     maxRetries = 5,
@@ -35,7 +40,8 @@ export async function retryWithBackoff<T>(
       return await operation();
     } catch (error: unknown) {
       const canRetry = attempt < maxRetries;
-      const allowRetry = canRetry && (shouldRetry ? await shouldRetry(error, attempt) : true);
+      const allowRetry =
+        canRetry && (shouldRetry ? await shouldRetry(error, attempt) : true);
 
       if (!allowRetry) {
         if (error instanceof Error) {
@@ -82,7 +88,7 @@ function parseRetryAfter(header: string | null): number | null {
 export async function fetchWithRetry(
   url: string,
   init: RequestInit,
-  options: FetchRetryOptions = {}
+  options: FetchRetryOptions = {},
 ): Promise<Response> {
   const {
     maxRetries = 2,
@@ -101,17 +107,17 @@ export async function fetchWithRetry(
     }
 
     const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
-    const delayMs = retryAfterMs ?? computeDelay(attempt, baseDelayMs, maxDelayMs);
+    const delayMs =
+      retryAfterMs ?? computeDelay(attempt, baseDelayMs, maxDelayMs);
     await sleep(delayMs);
     attempt += 1;
   }
 }
 
- 
-
 export function isRateLimitError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
-    const message = error instanceof Error ? error.message : String(error ?? "");
+    const message =
+      error instanceof Error ? error.message : String(error ?? "");
     return message.includes("429") || /rate limit/i.test(message);
   }
 
@@ -120,7 +126,8 @@ export function isRateLimitError(error: unknown): boolean {
     return true;
   }
 
-  const message = candidate.message ?? (error instanceof Error ? error.message : undefined);
+  const message =
+    candidate.message ?? (error instanceof Error ? error.message : undefined);
   if (typeof message === "string") {
     return message.includes("429") || /rate limit/i.test(message);
   }

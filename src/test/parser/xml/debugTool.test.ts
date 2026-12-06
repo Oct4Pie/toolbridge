@@ -5,15 +5,18 @@ import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
 import { logger } from "../../../logging/index.js";
 import { extractToolCall } from "../../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../../types/index.js";
 
 describe("Debug Tool XML Extraction Tests", function () {
   before(function () {
-  (logger as unknown as { level: string }).level = "debug";
+    (logger as unknown as { level: string }).level = "debug";
   });
 
   after(function () {
-  (logger as unknown as { level: string }).level = "info";
+    (logger as unknown as { level: string }).level = "info";
   });
 
   const htmlToolCall = `<insert_edit_into_file>
@@ -41,10 +44,13 @@ describe("Debug Tool XML Extraction Tests", function () {
 </html></code>
 </insert_edit_into_file>`;
 
-  it("should extract tool call with HTML content correctly", function () {
+  it("extract tool call with HTML content", function () {
     const knownToolNames: string[] = ["insert_edit_into_file", "create_file"];
 
-    const detection: ToolCallDetectionResult = detectPotentialToolCall(htmlToolCall, knownToolNames);
+    const detection: ToolCallDetectionResult = detectPotentialToolCall(
+      htmlToolCall,
+      knownToolNames,
+    );
     expect(detection).to.not.be.null;
     expect(detection.isPotential).to.be.true;
     expect(detection.mightBeToolCall).to.be.true;
@@ -61,23 +67,26 @@ describe("Debug Tool XML Extraction Tests", function () {
           "<li>Item with x &lt; 10 condition</li>",
         );
 
-      const parsed: ExtractedToolCall | null = extractToolCall(safeHtmlToolCall, [
-        "insert_edit_into_file",
-      ]);
+      const parsed: ExtractedToolCall | null = extractToolCall(
+        safeHtmlToolCall,
+        ["insert_edit_into_file"],
+      );
 
       expect(parsed).to.not.be.null;
-  expect(parsed).to.not.be.null;
-  const p = parsed as ExtractedToolCall;
-  expect(p.name).to.equal("insert_edit_into_file");
-  expect(p.arguments).to.be.an("object");
-  expect((p.arguments as Record<string, unknown>)['explanation']).to.equal(
+      expect(parsed).to.not.be.null;
+      const p = parsed as ExtractedToolCall;
+      expect(p.name).to.equal("insert_edit_into_file");
+      expect(p.arguments).to.be.an("object");
+      expect((p.arguments as Record<string, unknown>)["explanation"]).to.equal(
         "Add HTML content to index page",
       );
       const parsedP = parsed as ExtractedToolCall;
-      expect((parsedP.arguments as Record<string, unknown>)['filePath']).to.equal(
-        "/Users/m3hdi/my-project/index.html",
+      expect(
+        (parsedP.arguments as Record<string, unknown>)["filePath"],
+      ).to.equal("/Users/m3hdi/my-project/index.html");
+      expect((parsedP.arguments as Record<string, unknown>)["code"]).to.include(
+        "<!DOCTYPE html>",
       );
-      expect((parsedP.arguments as Record<string, unknown>)['code']).to.include("<!DOCTYPE html>");
     } catch (_err: unknown) {
       console.log(
         "XML parsing issues are expected for HTML content - detection still worked",
@@ -85,7 +94,7 @@ describe("Debug Tool XML Extraction Tests", function () {
     }
   });
 
-  it("should handle XML with CDATA sections", function () {
+  it("handle XML with CDATA sections", function () {
     const xmlWithCDATA = `<insert_edit_into_file>
   <explanation>Add JavaScript code</explanation>
   <filePath>/path/to/file.js</filePath>
@@ -105,9 +114,11 @@ function compare(a, b) {
       "insert_edit_into_file",
     ]);
 
-  expect(parsed).to.not.be.null;
-  const parsed2 = parsed as ExtractedToolCall;
-  expect(parsed2.name).to.equal("insert_edit_into_file");
-  expect((parsed2.arguments as Record<string, unknown>)['code']).to.include("if (a < b)");
+    expect(parsed).to.not.be.null;
+    const parsed2 = parsed as ExtractedToolCall;
+    expect(parsed2.name).to.equal("insert_edit_into_file");
+    expect((parsed2.arguments as Record<string, unknown>)["code"]).to.include(
+      "if (a < b)",
+    );
   });
 });

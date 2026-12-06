@@ -19,20 +19,25 @@ describe("XML Fragment Recovery Tests", function () {
     "get_errors",
   ];
 
-  it("should attempt to recover from incomplete XML fragments", function () {
+  it("attempt to recover from incomplete XML fragments", function () {
     const incompleteXml = `<search>
       <query>how to fix incomplete XML
     </search>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(incompleteXml, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        incompleteXml,
+        knownToolNames,
+      );
 
       if (result) {
         expect(result.name).to.equal("search");
-        expect((result as ExtractedToolCallWithParameters).parameters['query']).to.include("how to fix incomplete XML");
+        expect(
+          (result as ExtractedToolCallWithParameters).parameters["query"],
+        ).to.include("how to fix incomplete XML");
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      const errorMessage = err instanceof Error ? err.message : "Unknown error";
       console.log(
         "Parser doesn't handle missing nested closing tags:",
         errorMessage,
@@ -40,7 +45,7 @@ describe("XML Fragment Recovery Tests", function () {
     }
   });
 
-  it("should handle unbalanced tags in content", function () {
+  it("handle unbalanced tags in content", function () {
     const unbalancedTagsXml = `<run_code>
       <language>html</language>
       <code>
@@ -57,10 +62,10 @@ describe("XML Fragment Recovery Tests", function () {
         knownToolNames,
       );
       expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("run_code");
-      expect((result as ExtractedToolCallWithParameters).parameters['code']).to.include(
-        "<p>This paragraph is not closed",
-      );
+      expect((result as ExtractedToolCall).name).to.equal("run_code");
+      expect(
+        (result as ExtractedToolCallWithParameters).parameters["code"],
+      ).to.include("<p>This paragraph is not closed");
     } catch (_err: unknown) {
       console.log(
         "Parser doesn't handle unbalanced tags in content parameters",
@@ -68,7 +73,7 @@ describe("XML Fragment Recovery Tests", function () {
     }
   });
 
-  it("should handle mismatched case in XML tags", function () {
+  it("handle mismatched case in XML tags", function () {
     const mismatchedCaseXml = `<SEARCH>
       <Query>case sensitivity test</Query>
     </search>`;
@@ -87,7 +92,7 @@ describe("XML Fragment Recovery Tests", function () {
     }
   });
 
-  it("should handle XML with extra closing tags", function () {
+  it("handle XML with extra closing tags", function () {
     const extraClosingTagsXml = `<search>
       <query>handle extra tags</query>
     </search></search>`;
@@ -98,16 +103,18 @@ describe("XML Fragment Recovery Tests", function () {
         knownToolNames,
       );
       expect(result).to.exist;
-  expect(result).to.not.be.null;
-  const r = result as ExtractedToolCall;
-  expect(r.name).to.equal("search");
-      expect((result as ExtractedToolCallWithParameters).parameters['query']).to.equal("handle extra tags");
+      expect(result).to.not.be.null;
+      const r = result as ExtractedToolCall;
+      expect(r.name).to.equal("search");
+      expect(
+        (result as ExtractedToolCallWithParameters).parameters["query"],
+      ).to.equal("handle extra tags");
     } catch (_err: unknown) {
       console.log("Parser doesn't handle extra closing tags");
     }
   });
 
-  it("should handle incomplete opening tags", function () {
+  it("handle incomplete opening tags", function () {
     const incompleteOpeningTagXml = `<sea
     rch>
       <query>incomplete opening tag</query>
@@ -126,31 +133,45 @@ describe("XML Fragment Recovery Tests", function () {
     }
   });
 
-  it("should handle content with XML declaration", function () {
+  it("handle content with XML declaration", function () {
     const xmlWithDeclaration = `<?xml version="1.0" encoding="UTF-8" ?>
     <search>
       <query>XML with declaration</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(xmlWithDeclaration, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      xmlWithDeclaration,
+      knownToolNames,
+    );
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("search");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['query']).to.equal("XML with declaration");
+    expect((result as ExtractedToolCall).name).to.equal("search");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "query"
+      ],
+    ).to.equal("XML with declaration");
   });
 
-  it("should handle XML mixed with JSON", function () {
+  it("handle XML mixed with JSON", function () {
     const xmlInJson = `{
       "response": "<search><query>find information</query></search>",
       "metadata": {"source": "llm"}
     }`;
 
-    const result: ExtractedToolCall | null = extractToolCall(xmlInJson, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      xmlInJson,
+      knownToolNames,
+    );
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("search");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['query']).to.equal("find information");
+    expect((result as ExtractedToolCall).name).to.equal("search");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "query"
+      ],
+    ).to.equal("find information");
   });
 
-  it("should identify tool calls with non-standard whitespace", function () {
+  it("identify tool calls with non-standard whitespace", function () {
     const xmlWithWeirdWhitespace = `<search>\u00A0\t
     \u2003  <query>\r\nquery with\u00A0strange\u2003whitespace\n</query>\t</search>`;
 
@@ -159,10 +180,12 @@ describe("XML Fragment Recovery Tests", function () {
       knownToolNames,
     );
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("search");
+    expect((result as ExtractedToolCall).name).to.equal("search");
     {
-      const q = ((result as ExtractedToolCall).arguments as Record<string, unknown>)['query'];
-      const qs = typeof q === 'string' ? q.trim() : String(q ?? '');
+      const q = (
+        (result as ExtractedToolCall).arguments as Record<string, unknown>
+      )["query"];
+      const qs = typeof q === "string" ? q.trim() : String(q ?? "");
       expect(qs).to.include("query with");
       expect(qs).to.include("strange");
       expect(qs).to.include("whitespace");

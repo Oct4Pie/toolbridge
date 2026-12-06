@@ -10,20 +10,32 @@ export function noUsage(): TokenUsage {
 }
 
 function tokens(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2_147_483_647
-    ? value : null;
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 2_147_483_647
+    ? value
+    : null;
 }
 
 export function asObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 export function readUsage(body: unknown, format: ProviderFormat): TokenUsage {
   const payload = asObject(body);
   const usage = asObject(payload["usage"]);
   return format === "openai"
-    ? { promptTokens: tokens(usage["prompt_tokens"]), completionTokens: tokens(usage["completion_tokens"]) }
-    : { promptTokens: tokens(payload["prompt_eval_count"]), completionTokens: tokens(payload["eval_count"]) };
+    ? {
+        promptTokens: tokens(usage["prompt_tokens"]),
+        completionTokens: tokens(usage["completion_tokens"]),
+      }
+    : {
+        promptTokens: tokens(payload["prompt_eval_count"]),
+        completionTokens: tokens(payload["eval_count"]),
+      };
 }
 
 class StreamFrames {
@@ -35,37 +47,61 @@ class StreamFrames {
   private usage = noUsage();
   completed = false;
 
-  constructor(private readonly format: ProviderFormat, private readonly acceptUsage: (usage: TokenUsage) => void) {}
+  constructor(
+    private readonly format: ProviderFormat,
+    private readonly acceptUsage: (usage: TokenUsage) => void,
+  ) {}
 
-  *inspect(bytes: Uint8Array | undefined, finish: (status: number) => void): Generator<Uint8Array> {
+  *inspect(
+    bytes: Uint8Array | undefined,
+    finish: (status: number) => void,
+  ): Generator<Uint8Array> {
     this.pending += this.decoder.decode(bytes, { stream: bytes !== undefined });
     let offset = 0;
     while (!this.completed) {
       const newline = this.pending.indexOf("\n", offset);
-      if (newline === -1) { break; }
-      const frame = this.line(this.pending.slice(offset, newline).replace(/\r$/, ""));
+      if (newline === -1) {
+        break;
+      }
+      const frame = this.line(
+        this.pending.slice(offset, newline).replace(/\r$/, ""),
+      );
       offset = newline + 1;
-      if (frame) { yield this.encode(frame, finish); }
+      if (frame) {
+        yield this.encode(frame, finish);
+      }
     }
     this.pending = this.pending.slice(offset);
-    if (this.completed) { return; }
-    if (this.pending.length > 1024 * 1024) { throw new Error("Invalid provider stream"); }
+    if (this.completed) {
+      return;
+    }
+    if (this.pending.length > 1024 * 1024) {
+      throw new Error("Invalid provider stream");
+    }
     // NDJSON may end with a complete JSON value and no trailing newline.
     if (!bytes && this.format === "ollama" && this.pending) {
       const frame = this.line(this.pending);
-      if (frame) { yield this.encode(frame, finish); }
+      if (frame) {
+        yield this.encode(frame, finish);
+      }
     }
   }
 
   private encode(frame: string, finish: (status: number) => void): Uint8Array {
-    if (this.completed) { finish(200); }
+    if (this.completed) {
+      finish(200);
+    }
     return this.encoder.encode(frame);
   }
 
   private line(line: string): string | undefined {
-    if (line.length > 1024 * 1024) { throw new Error("Invalid provider stream"); }
+    if (line.length > 1024 * 1024) {
+      throw new Error("Invalid provider stream");
+    }
     if (this.format === "ollama") {
-      if (!line.trim()) { return undefined; }
+      if (!line.trim()) {
+        return undefined;
+      }
       this.payload(line);
       return line + "\n";
     }
@@ -76,15 +112,20 @@ class StreamFrames {
     if (line.startsWith("data:")) {
       const data = line.slice(5).replace(/^ /, "");
       this.eventSize += data.length + 1;
-      if (this.eventSize > 1024 * 1024) { throw new Error("Invalid provider stream"); }
+      if (this.eventSize > 1024 * 1024) {
+        throw new Error("Invalid provider stream");
+      }
       this.event.push(data);
     } else if (!line && this.event.length) {
       const data = this.event.join("\n").trim();
       const multiline = this.event.length > 1;
       this.event = [];
       this.eventSize = 0;
-      if (data === "[DONE]") { this.complete(); }
-      else { this.payload(data); }
+      if (data === "[DONE]") {
+        this.complete();
+      } else {
+        this.payload(data);
+      }
       // The shared translators consume one JSON value per data line.
       return `data: ${multiline && !this.completed ? JSON.stringify(JSON.parse(data)) : data}\n\n`;
     }
@@ -93,14 +134,21 @@ class StreamFrames {
 
   private payload(data: string): void {
     const payload = asObject(JSON.parse(data));
-    if (payload["error"] || payload["object"] === "error") { throw new Error("Invalid provider stream"); }
+    if (payload["error"] || payload["object"] === "error") {
+      throw new Error("Invalid provider stream");
+    }
     const observed = readUsage(payload, this.format);
     this.usage = {
       promptTokens: observed.promptTokens ?? this.usage.promptTokens,
-      completionTokens: observed.completionTokens ?? this.usage.completionTokens,
+      completionTokens:
+        observed.completionTokens ?? this.usage.completionTokens,
     };
-    if (observed.promptTokens !== null || observed.completionTokens !== null) { this.acceptUsage(this.usage); }
-    if (this.format === "ollama" && payload["done"] === true) { this.complete(); }
+    if (observed.promptTokens !== null || observed.completionTokens !== null) {
+      this.acceptUsage(this.usage);
+    }
+    if (this.format === "ollama" && payload["done"] === true) {
+      this.complete();
+    }
   }
 
   private complete(): void {
@@ -115,7 +163,11 @@ async function readChunk(
   idleMs: number,
 ): Promise<ReadableStreamReadResult<Uint8Array>> {
   const idle = setTimeout(() => controller.abort(), idleMs);
-  try { return await reader.read(); } finally { clearTimeout(idle); }
+  try {
+    return await reader.read();
+  } finally {
+    clearTimeout(idle);
+  }
 }
 
 interface StreamControl {
@@ -147,19 +199,26 @@ export async function* trackedStream(
         break;
       }
       totalBytes += next.value.byteLength;
-      if (totalBytes > 64 * 1024 * 1024) { throw new Error("Invalid provider stream"); }
+      if (totalBytes > 64 * 1024 * 1024) {
+        throw new Error("Invalid provider stream");
+      }
       yield* frames.inspect(next.value, finish);
     }
-    if (!frames.completed) { throw new Error("Incomplete provider stream"); }
+    if (!frames.completed) {
+      throw new Error("Incomplete provider stream");
+    }
   } catch {
-    if (call.signal.aborted) { return; }
+    if (call.signal.aborted) {
+      return;
+    }
     call.streamFailed();
     throw new Error("Provider stream ended before completion");
   } finally {
     clearTimeout(maxLifetime);
-    if (!frames.completed) { finish(call.signal.aborted ? 499 : 502); }
+    if (!frames.completed) {
+      finish(call.signal.aborted ? 499 : 502);
+    }
     controller.abort();
     await reader.cancel().catch(() => undefined);
   }
 }
-

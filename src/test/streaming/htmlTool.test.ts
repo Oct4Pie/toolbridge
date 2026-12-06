@@ -4,7 +4,10 @@ import { describe, it } from "mocha";
 import { detectPotentialToolCall } from "../../handlers/toolCallHandler.js";
 import { extractToolCall } from "../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../types/index.js";
 
 describe("HtmlTool Tests", function () {
   class MockProcessor {
@@ -40,25 +43,29 @@ describe("HtmlTool Tests", function () {
 
         if (this.isPotentialToolCall) {
           try {
-            const extracted: ExtractedToolCall | null = extractToolCall(this.toolCallBuffer);
+            const extracted: ExtractedToolCall | null = extractToolCall(
+              this.toolCallBuffer,
+            );
             if (extracted) {
               this.results.push(extracted);
               this.toolCallBuffer = "";
               this.isPotentialToolCall = false;
             }
           } catch (_error: unknown) {
-            const error = _error instanceof Error ? _error : new Error(String(_error));
+            const error =
+              _error instanceof Error ? _error : new Error(String(_error));
             console.log("Expected extraction error in test:", error.message);
           }
         }
       } catch (_error: unknown) {
-        const error = _error instanceof Error ? _error : new Error(String(_error));
+        const error =
+          _error instanceof Error ? _error : new Error(String(_error));
         console.log("Error processing chunk in test:", error.message);
       }
     }
   }
 
-  it("should process HTML chunks correctly", function () {
+  it("process HTML chunks", function () {
     const processor = new MockProcessor();
 
     const chunks: string[] = [

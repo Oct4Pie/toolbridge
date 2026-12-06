@@ -13,16 +13,32 @@ function invoke(
   path: string,
   headers: Record<string, string> = {},
 ): { status?: number; nextCalled: boolean; headers: Record<string, unknown> } {
-  const req = { path, method: "POST", ip: "127.0.0.1", headers: { ...headers } } as unknown as Request;
-  const result: { status?: number; nextCalled: boolean; headers: Record<string, unknown> } = {
+  const req = {
+    path,
+    method: "POST",
+    ip: "127.0.0.1",
+    headers: { ...headers },
+  } as unknown as Request;
+  const result: {
+    status?: number;
+    nextCalled: boolean;
+    headers: Record<string, unknown>;
+  } = {
     nextCalled: false,
     headers: req.headers,
   };
   const res = {
-    status(code: number) { result.status = code; return this; },
-    json() { return this; },
+    status(code: number) {
+      result.status = code;
+      return this;
+    },
+    json() {
+      return this;
+    },
   } as unknown as Response;
-  middleware(req, res, (() => { result.nextCalled = true; }) as NextFunction);
+  middleware(req, res, (() => {
+    result.nextCalled = true;
+  }) as NextFunction);
   return result;
 }
 
@@ -30,7 +46,9 @@ describe("client auth middleware", () => {
   const auth = createClientAuth([KEY]);
 
   it("is a no-op when no keys are configured", () => {
-    const r = invoke(createClientAuth([]), "/v1/chat/completions", { authorization: "Bearer client-backend-key" });
+    const r = invoke(createClientAuth([]), "/v1/chat/completions", {
+      authorization: "Bearer client-backend-key",
+    });
     expect(r.nextCalled).to.be.true;
     expect(r.headers["authorization"]).to.equal("Bearer client-backend-key");
   });
@@ -42,12 +60,20 @@ describe("client auth middleware", () => {
   });
 
   it("rejects a wrong key, including a prefix of the right one", () => {
-    expect(invoke(auth, "/v1/models", { authorization: "Bearer nope" }).status).to.equal(401);
-    expect(invoke(auth, "/v1/models", { authorization: `Bearer ${KEY.slice(0, -1)}` }).status).to.equal(401);
+    expect(
+      invoke(auth, "/v1/models", { authorization: "Bearer nope" }).status,
+    ).to.equal(401);
+    expect(
+      invoke(auth, "/v1/models", {
+        authorization: `Bearer ${KEY.slice(0, -1)}`,
+      }).status,
+    ).to.equal(401);
   });
 
   it("accepts Bearer and x-api-key, and strips the credential before forwarding", () => {
-    const bearer = invoke(auth, "/v1/chat/completions", { authorization: `bearer ${KEY}` });
+    const bearer = invoke(auth, "/v1/chat/completions", {
+      authorization: `bearer ${KEY}`,
+    });
     expect(bearer.nextCalled).to.be.true;
     expect(bearer.headers["authorization"]).to.be.undefined;
 

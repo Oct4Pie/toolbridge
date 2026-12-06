@@ -58,7 +58,7 @@ Earlier runs used different VM or host conditions:
 
 Previous local runs passed 435, 457, and 470 tests, including 13, 35, and 40 gateway tests.
 The last of those measured 95.46% line and 89.36% branch coverage in gateway code, including
-the admin CLI. The 59 opt-in live cases stayed pending. A fresh local clone passed the demo
+the admin CLI. The current suite passes 473 tests with 59 opt-in live cases pending. A fresh local clone passed the demo
 and test runner. Local checks covered the Prometheus target, Grafana dashboard, Jaeger span
 parentage, graceful shutdown, TypeScript, ESLint, npm audits, shell and workflow lint, and
 Terraform, Compose, bootstrap, and Caddy config. AWS and sustained-load results are pending.

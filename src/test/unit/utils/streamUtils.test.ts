@@ -6,7 +6,12 @@ import { streamToString } from "../../../utils/http/streamUtils.js";
 describe("read upstream error bodies", () => {
   it("reassembles a short UTF-8 message", async () => {
     const bytes = Buffer.from("Snow 雪");
-    assert.equal(await streamToString(Readable.from([bytes.subarray(0, 6), bytes.subarray(6)])), "Snow 雪");
+    assert.equal(
+      await streamToString(
+        Readable.from([bytes.subarray(0, 6), bytes.subarray(6)]),
+      ),
+      "Snow 雪",
+    );
   });
 
   it("destroys the source when the error body is oversized", async () => {
@@ -16,7 +21,13 @@ describe("read upstream error bodies", () => {
   });
 
   it("rejects when the connection closes before delivering the error body", async () => {
-    const source = new Readable({ read() { this.destroy(); } });
-    await assert.rejects(streamToString(source), { code: "ERR_STREAM_PREMATURE_CLOSE" });
+    const source = new Readable({
+      read() {
+        this.destroy();
+      },
+    });
+    await assert.rejects(streamToString(source), {
+      code: "ERR_STREAM_PREMATURE_CLOSE",
+    });
   });
 });

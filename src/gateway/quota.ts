@@ -1,7 +1,6 @@
 import type { Redis } from "ioredis";
 
 // A single Redis key and Redis TIME keep checking and debiting both balances atomic.
-// Passing a positive extra debit accounts for provider-reported usage above the reservation.
 const bucket = `
 local capacityR, capacityT, cost, extra = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
 local clock = redis.call('TIME')
@@ -29,7 +28,13 @@ return math.ceil(delay)
 `;
 
 type BucketRedis = Redis & {
-  gatewayBucket(key: string, rpm: number, tpm: number, cost: number, extra: number): Promise<number>;
+  gatewayBucket(
+    key: string,
+    rpm: number,
+    tpm: number,
+    cost: number,
+    extra: number,
+  ): Promise<number>;
 };
 
 export class Quota {
@@ -40,12 +45,24 @@ export class Quota {
     this.redis = redis as BucketRedis;
   }
 
-  async admit(id: string, rpm: number, tpm: number, tokens: number): Promise<number> {
-    if (tokens > tpm) { return 60; }
+  async admit(
+    id: string,
+    rpm: number,
+    tpm: number,
+    tokens: number,
+  ): Promise<number> {
+    if (tokens > tpm) {
+      return 60;
+    }
     return this.redis.gatewayBucket(`tb:quota:${id}`, rpm, tpm, tokens, 0);
   }
 
-  async accountOverage(id: string, rpm: number, tpm: number, tokens: number): Promise<void> {
+  async accountOverage(
+    id: string,
+    rpm: number,
+    tpm: number,
+    tokens: number,
+  ): Promise<void> {
     await this.redis.gatewayBucket(`tb:quota:${id}`, rpm, tpm, 0, tokens);
   }
 }
