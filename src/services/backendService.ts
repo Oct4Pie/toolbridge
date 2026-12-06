@@ -1,5 +1,7 @@
 /** Sends requests to the backend LLM: dispatch, retries, error handling. */
 
+import { Readable } from "node:stream";
+
 import axios, { type AxiosError, type AxiosResponse } from "axios";
 
 import { config } from "../config.js";
@@ -19,7 +21,6 @@ import type {
   OpenAIResponse,
   OllamaResponse
 } from "../types/index.js";
-import type { Readable } from "stream";
 
 interface BackendRequestHeaders {
   [key: string]: string | undefined;
@@ -95,6 +96,8 @@ class BackendServiceImpl implements BackendService {
           throw error;
         }
 
+        const rejectedBody: unknown = error.response?.data;
+        if (rejectedBody instanceof Readable) { rejectedBody.destroy(); }
         const backoff = retryAfterMs ?? Math.min(baseDelayMs * 2 ** attempt, 3100);
         logger.warn(`[BACKEND REQUEST] Retrying (${attempt + 1}/${maxRetries}) after ${backoff}ms due to ${status || "network error"}.`);
         await this.sleep(backoff);
