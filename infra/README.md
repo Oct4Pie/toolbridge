@@ -48,5 +48,4 @@ curl "$(terraform output -raw service_url)/healthz"
 terraform destroy
 ```
 
-Destroy through Terraform rather than deleting the cluster first, or the ALB created by the
-Ingress is orphaned and keeps billing.
+Use Terraform to tear down the deployment. The Ingress controller needs the cluster running to remove its ALB.
