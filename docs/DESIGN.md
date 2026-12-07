@@ -14,7 +14,7 @@ flowchart LR
 - Inspect native output. A repair layer would hide calls emitted as text or reasoning.
 - Use synthetic tools and canned results. Executing calls would make a server check depend on external systems.
 - Inject tool-result history directly. A live first turn could fail before the history path runs.
-- Run a prompt-mode control after a native miss. Blaming the model on one reply would miss API-path failures.
+- Run a prompt-mode control after a native miss. If the control returns the expected call, the server can produce it through a different API path.
 - Pin weight bytes and record the template hash. A model score would hide release differences, and grouping by template would hide changes introduced by an upgrade.
 - Keep pending and approved runs in Postgres. A separate queue would require synchronizing approval across stores.
 - Sign report bytes with Ed25519. Anonymous payloads would give moderators no stable submitter ID. Review and reproduction establish whether a run is credible.
@@ -36,3 +36,9 @@ Upload validation checks the full probe set. The store hashes normalized fields
 for retry deduplication and locks queue admission for the transaction.
 
 [Roadmap](ROADMAP.md)
+
+## CLI behavior
+
+Doctor checks JSON and SSE on Chat Completions, Responses, and Messages. Exit code 1 means a check failed, was unsupported, or was inconclusive. Exit code 2 means setup or usage failed.
+
+You can omit `--model` when `GET /v1/models` lists exactly one. For llama-server, start it with `--jinja` and use its advertised model ID or alias. Use `--json` for JSON on stdout, `--timeout SECONDS` for slow inference, or `TOOLBRIDGE_DOCTOR_API_KEY` for authentication.
