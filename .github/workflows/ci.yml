@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, gateway]
+    branches: [main, gateway, doctor]
   pull_request:
   workflow_dispatch:
 
@@ -32,6 +32,16 @@ jobs:
             IFS= read -r sentinel
             test "$sentinel" = caller-input
           }
+
+  doctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm run verify
 
   terraform:
     runs-on: ubuntu-latest

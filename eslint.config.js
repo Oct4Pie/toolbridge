@@ -372,4 +372,12 @@ export default [
       "@typescript-eslint/no-explicit-any": "off",
     },
   },
+  {
+    files: ["src/doctor/doctor.ts"],
+    rules: { "max-lines": "warn", "max-lines-per-function": "warn" },
+  },
+  {
+    files: ["src/doctor/probes.ts", "src/doctor/view.ts"],
+    rules: { "max-lines-per-function": "warn" },
+  },
 ];

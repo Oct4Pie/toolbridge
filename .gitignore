@@ -139,7 +139,8 @@ test-streaming-raw.sh
 *.tfplan
 
 # Local datasets, model downloads and Python tooling
-/data/
+/data/*
+!/data/doctor/
 /datasets/
 /models/
 /weights/
@@ -151,3 +152,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Doctor CLI and matrix site
+.doctor/
+.wrangler/

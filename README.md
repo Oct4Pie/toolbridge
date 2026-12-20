@@ -15,6 +15,10 @@ Run both commands from the checkout with Node.js 24, Docker Compose, and curl in
 
 The demo stops the primary mock provider and shows the backup response. At 1,800 offered requests/s with local mock providers, all 18,001 requests returned a valid tool call and gateway overhead was 22.39 ms p95. [Results](docs/RESULTS.md)
 
+## Doctor
+
+`toolbridge doctor` sends tool-call probes to a local inference server and checks returned names, arguments, and stream endings. [Doctor quick start and matrix](docs/doctor/README.md)
+
 [Design](docs/DESIGN.md) · [Operations](docs/OPERATIONS.md) · [AWS reference](infra/gateway/README.md) · [Standalone proxy](docs/LEGACY.md) · [MIT](LICENSE)
 
 I used AI coding tools. HTTP tests check quota enforcement and provider failover.
