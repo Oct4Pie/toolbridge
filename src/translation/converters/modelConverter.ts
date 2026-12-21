@@ -5,12 +5,19 @@ import type {
   UniversalModel,
 } from "../types/models.js";
 
-// Vision model ids: llama3.2-vision, qwen2.5-vl-7b, qwen2.5vl:7b, internvl,
-// llava, pixtral, and the gpt-4 family the old rule already knew.
+// Model lists from OpenAI, Anthropic and most gateways carry no modality data,
+// so the id decides: open vision families (llama3.2-vision, qwen2.5-vl,
+// qwen2.5vl:7b, internvl, llava, pixtral) and hosted families that take images
+// (gpt-4, gpt-5, o3, o4, claude-, gemini-).
+const VISION_MODEL_ID =
+  /vision|(?:^|[^a-z]|intern)vl(?:[^a-z]|$)|llava|pixtral|gpt-[45]|(?:^|[^a-z0-9])o[34](?![a-z0-9])|claude-(?!2|instant)|gemini-/i;
+// Variants of those families that do not read images: audio, speech,
+// transcription, realtime, embedding and image-generation models, and o3-mini.
+const NOT_VISION_MODEL_ID =
+  /audio|tts|transcribe|realtime|embed|image|(?:^|[^a-z0-9])o3-mini/i;
+
 function looksLikeVisionModel(modelId: string): boolean {
-  return /vision|(?:^|[^a-z]|intern)vl(?:[^a-z]|$)|llava|pixtral|gpt-4/i.test(
-    modelId,
-  );
+  return VISION_MODEL_ID.test(modelId) && !NOT_VISION_MODEL_ID.test(modelId);
 }
 
 // A backend that lists input modalities (OpenRouter-style) knows better.

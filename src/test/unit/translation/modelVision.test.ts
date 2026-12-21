@@ -50,6 +50,15 @@ describe("modelConverter vision", () => {
     "pixtral-12b",
     "llama3.2-vision",
     "gpt-4o",
+    "gpt-5.4-nano",
+    "openai/gpt-5-mini",
+    "o3",
+    "o4-mini",
+    "claude-sonnet-4-5",
+    "claude-3-5-haiku-20241022",
+    "anthropic/claude-opus-4.1",
+    "gemini-2.5-flash",
+    "google/gemini-2.5-pro",
   ]) {
     it(`treats ${id} as a vision model`, () => {
       expect(modelConverter.fromOpenAI(openAIModel(id)).capabilities.vision).to
@@ -57,7 +66,26 @@ describe("modelConverter vision", () => {
     });
   }
 
-  for (const id of ["qwen3-coder", "devstral-small", "llama-3.3-70b"]) {
+  for (const id of [
+    "qwen3-coder",
+    "devstral-small",
+    "llama-3.3-70b",
+    "gpt-oss-120b",
+    "gpt-4o-audio-preview",
+    "gpt-4o-realtime-preview",
+    "gpt-4o-mini-tts",
+    "gpt-4o-transcribe",
+    "gpt-realtime",
+    "gpt-image-1",
+    "text-embedding-3-small",
+    "o3-mini",
+    "openai/o3-mini-high",
+    "claude-2.1",
+    "claude-instant-1.2",
+    "gemini-embedding-001",
+    "gemini-2.5-flash-preview-tts",
+    "gemini-2.5-flash-image",
+  ]) {
     it(`treats ${id} as text-only`, () => {
       expect(modelConverter.fromOpenAI(openAIModel(id)).capabilities.vision).to
         .be.false;
