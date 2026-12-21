@@ -49,4 +49,25 @@ export const joinOpenAIApiPath = (base: string, path?: string): string => {
     .replace(/\/v1$/, "");
   return `${root}/v1${normalizePath(path)}`;
 };
+
+/**
+ * The URL the model list is fetched from on an OpenAI-compatible backend.
+ *
+ * Without `backends.modelsPath` it is `<base>/v1/models`, as before. A path is
+ * appended to the base URL, and an absolute `http(s)://` URL is used verbatim,
+ * for gateways that serve the list somewhere else.
+ */
+export const resolveOpenAIModelsUrl = (
+  base: string,
+  modelsPath?: string,
+): string => {
+  const path = modelsPath?.trim() ?? "";
+  if (path === "") {
+    return joinOpenAIApiPath(base, "/models");
+  }
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+  return `${normalizeBase(base)}${normalizePath(path)}`;
+};
 export { resolveOpenAIChatUrl } from "./chatUrl.js";
