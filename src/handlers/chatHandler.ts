@@ -7,6 +7,11 @@ import {
 } from "../services/index.js";
 import { extractToolNames } from "../translation/utils/formatUtils.js";
 import {
+  normalizeCustomTools,
+  toCustomToolResponse,
+  useCustomToolStream,
+} from "../utils/customTools.js";
+import {
   handleStreamingBackendError,
   sendValidationError,
 } from "../utils/http/errorResponseHandler.js";
@@ -44,6 +49,15 @@ interface ChatCompletionRequest extends Request {
 interface ChatCompletionResponse extends Response {
   json(body: OpenAIResponse | { error: string }): this;
 }
+
+const headerBackendFormat = (
+  value: string | string[] | undefined,
+): RequestFormat | undefined => {
+  const format = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return format === FORMAT_OPENAI || format === FORMAT_OLLAMA
+    ? format
+    : undefined;
+};
 
 const isExplicitOllamaAuth = (authHeader: string | undefined): boolean => {
   if (!authHeader) {
@@ -117,7 +131,17 @@ const chatCompletionsHandler = async (
   );
 
   let backendTargetFormat: RequestFormat =
-    configService.getBackendMode() === "ollama" ? FORMAT_OLLAMA : FORMAT_OPENAI;
+    (managed
+      ? undefined
+      : headerBackendFormat(req.headers["x-backend-format"])) ??
+    (configService.getBackendMode() === "ollama"
+      ? FORMAT_OLLAMA
+      : FORMAT_OPENAI);
+  const clientAuthHeader: string | undefined = req.headers.authorization;
+  const explicitOllamaAuth = isExplicitOllamaAuth(clientAuthHeader);
+  if (explicitOllamaAuth && clientRequestFormat === FORMAT_OPENAI) {
+    backendTargetFormat = FORMAT_OLLAMA;
+  }
 
   const clientProvider =
     formatDetectionService.getProviderFromFormat(clientRequestFormat);
@@ -154,6 +178,15 @@ const chatCompletionsHandler = async (
     clientRequestFormat === FORMAT_OPENAI &&
     normalizeLegacyFunctions(req.body as unknown as Record<string, unknown>);
 
+  const passTools = configService.shouldPassTools(req.headers);
+  const customTools =
+    clientRequestFormat === FORMAT_OPENAI
+      ? normalizeCustomTools(
+          req.body as unknown as Record<string, unknown>,
+          passTools && !managed && backendTargetFormat === FORMAT_OPENAI,
+        )
+      : new Set<string>();
+
   const toolsError = validateTools(
     (req.body as OpenAIRequest | OllamaRequest).tools,
   );
@@ -171,7 +204,6 @@ const chatCompletionsHandler = async (
     const knownToolNames: string[] = extractToolNames(originalTools);
     const responseToolNames =
       (req.body as OpenAIRequest).tool_choice === "none" ? [] : knownToolNames;
-    const passTools = configService.shouldPassTools(req.headers);
 
     const translateForBackend = async (
       targetFormat: RequestFormat,
@@ -203,14 +235,8 @@ const chatCompletionsHandler = async (
     };
 
     const clientRequestedStream: boolean = Boolean(req.body.stream);
-    const clientAuthHeader: string | undefined = req.headers.authorization;
-    const explicitOllamaAuth = isExplicitOllamaAuth(clientAuthHeader);
     const clientHeaders: Record<string, string | string[] | undefined> =
       req.headers;
-
-    if (explicitOllamaAuth && clientRequestFormat === FORMAT_OPENAI) {
-      backendTargetFormat = FORMAT_OLLAMA;
-    }
 
     logger.debug(`[FORMAT] Target backend format: ${backendTargetFormat}`);
 
@@ -222,9 +248,7 @@ const chatCompletionsHandler = async (
         res.setHeader("Server-Timing", managed.serverTiming());
       }
       backendResponseOrStream = result.body as
-        | OpenAIResponse
-        | OllamaResponse
-        | Readable;
+        OpenAIResponse | OllamaResponse | Readable;
     } else {
       let backendPayload: unknown =
         await translateForBackend(backendTargetFormat);
@@ -293,10 +317,11 @@ const chatCompletionsHandler = async (
       )) as OpenAIResponse;
 
       logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);
+      const customResponse = toCustomToolResponse(finalResponse, customTools);
       res.json(
         legacyFunctions
-          ? toLegacyFunctionResponse(finalResponse)
-          : finalResponse,
+          ? toLegacyFunctionResponse(customResponse)
+          : customResponse,
       );
     } else {
       logger.debug(
@@ -327,6 +352,7 @@ const chatCompletionsHandler = async (
       if (legacyFunctions) {
         useLegacyFunctionStream(res);
       }
+      useCustomToolStream(res, customTools);
       const source = backendResponseOrStream as Readable;
       if (managed) {
         translationOptions.onStreamError = () =>
