@@ -5,11 +5,48 @@ import type {
   UniversalModel,
 } from "../types/models.js";
 
+// Model lists from OpenAI, Anthropic and most gateways carry no modality data,
+// so the id decides: open vision families (llama3.2-vision, qwen2.5-vl,
+// qwen2.5vl:7b, internvl, llava, pixtral) and hosted families that take images
+// (gpt-4, gpt-5, o3, o4, claude-, gemini-).
+const VISION_MODEL_ID =
+  /vision|(?:^|[^a-z]|intern)vl(?:[^a-z]|$)|llava|pixtral|gpt-[45]|(?:^|[^a-z0-9])o[34](?![a-z0-9])|claude-(?!2|instant)|gemini-/i;
+// Variants of those families that do not read images: audio, speech,
+// transcription, realtime, embedding and image-generation models, and o3-mini.
+const NOT_VISION_MODEL_ID =
+  /audio|tts|transcribe|realtime|embed|image|(?:^|[^a-z0-9])o3-mini/i;
+
+function looksLikeVisionModel(modelId: string): boolean {
+  return VISION_MODEL_ID.test(modelId) && !NOT_VISION_MODEL_ID.test(modelId);
+}
+
+// A backend that lists input modalities (OpenRouter-style) knows better.
+function declaredVision(
+  model: { architecture?: { input_modalities?: unknown } },
+  fallback: boolean,
+): boolean {
+  const inputModalities = model.architecture?.input_modalities;
+  return Array.isArray(inputModalities)
+    ? inputModalities.includes("image")
+    : fallback;
+}
+
+function modalities(vision: boolean): {
+  modality: string;
+  input_modalities: string[];
+} {
+  return vision
+    ? { modality: "text+image->text", input_modalities: ["text", "image"] }
+    : { modality: "text->text", input_modalities: ["text"] };
+}
+
 class ModelConverterImpl implements ModelConverter {
   fromOpenAI(model: OpenAIModel): UniversalModel {
     const capabilities = this.inferCapabilitiesFromModelId(model.id);
 
     const modelAny = model as any;
+
+    capabilities.vision = declaredVision(modelAny, capabilities.vision);
 
     if (
       Array.isArray(modelAny.supported_parameters) &&
@@ -53,9 +90,13 @@ class ModelConverterImpl implements ModelConverter {
       completion: true,
       embedding: model.details.family?.toLowerCase().includes("embed") ?? false,
       vision:
-        model.details.families?.some((f) =>
-          f.toLowerCase().includes("vision"),
-        ) ?? false,
+        (model.details.families?.some((f) => {
+          const family = f.toLowerCase();
+          // llava-style models list their image encoder as the "clip" family.
+          return family.includes("vision") || family === "clip";
+        }) ??
+          false) ||
+        looksLikeVisionModel(model.name),
       tools: true,
       functionCalling: true,
     };
@@ -102,8 +143,7 @@ class ModelConverterImpl implements ModelConverter {
       description: model.description ?? `Model: ${model.name}`,
       context_length: model.contextLength ?? 8192,
       architecture: {
-        modality: "text->text" as any,
-        input_modalities: ["text"] as any,
+        ...(modalities(model.capabilities.vision) as any),
         output_modalities: ["text"] as any,
         tokenizer: "Other" as any,
         instruct_type: null,
@@ -184,7 +224,7 @@ class ModelConverterImpl implements ModelConverter {
       chat: !isEmbeddingModel,
       completion: !isEmbeddingModel,
       embedding: isEmbeddingModel,
-      vision: lowerModelId.includes("vision") || lowerModelId.includes("gpt-4"),
+      vision: looksLikeVisionModel(lowerModelId),
       tools: !isEmbeddingModel,
       functionCalling: !isEmbeddingModel,
     };

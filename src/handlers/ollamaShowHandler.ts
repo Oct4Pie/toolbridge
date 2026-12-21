@@ -20,6 +20,13 @@ import type { OllamaModel } from "../translation/types/models.js";
 import type { ShowResponse } from "../types/generated/ollama/show.js";
 import type { Request, Response } from "express";
 
+function mergeCapabilities(
+  fromBackend: string[] | undefined,
+  fromToolBridge: string[],
+): string[] {
+  return [...new Set([...(fromBackend ?? []), ...fromToolBridge])];
+}
+
 export default async function ollamaShowHandler(
   req: Request,
   res: Response,
@@ -142,17 +149,22 @@ When calling tools, use this XML format:
         const universalModel = modelConverter.fromOllama(ollamaModel);
         const withCapabilities = modelConverter.toOllama(universalModel);
 
-        response.capabilities = withCapabilities.capabilities ?? [
-          "completion",
-          "tools",
-        ];
+        // Keep what the backend reports (it knows which models take images)
+        // and add what ToolBridge provides on top, such as tools.
+        response.capabilities = mergeCapabilities(
+          response.capabilities,
+          withCapabilities.capabilities ?? ["completion", "tools"],
+        );
 
         logger.info(
           `[OLLAMA SHOW] Added capabilities for ${modelName}:`,
           response.capabilities,
         );
       } else {
-        response.capabilities = ["completion", "tools"];
+        response.capabilities = mergeCapabilities(response.capabilities, [
+          "completion",
+          "tools",
+        ]);
         logger.warn(
           `[OLLAMA SHOW] No details for ${modelName}, using default capabilities`,
         );
