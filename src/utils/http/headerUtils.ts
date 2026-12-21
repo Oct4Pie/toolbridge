@@ -1,12 +1,10 @@
-import {
-  HTTP_REFERER,
-  OLLAMA_API_KEY,
-  OPENAI_BACKEND_API_KEY,
-  PLACEHOLDER_API_KEY,
-  X_TITLE,
-} from "../../config.js";
+import { HTTP_REFERER, PLACEHOLDER_API_KEY, X_TITLE } from "../../config.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../../handlers/formatDetector.js";
 import { logger } from "../../logging/index.js";
+import {
+  currentOllamaApiKey,
+  currentOpenAIBackendApiKey,
+} from "../backendKeys.js";
 
 import type { RequestFormat } from "../../types/index.js";
 
@@ -49,7 +47,9 @@ export function buildBackendHeaders(
 
   const useOllamaAuth =
     clientFormat === FORMAT_OLLAMA || targetProvider === "ollama";
-  const serverKey = useOllamaAuth ? OLLAMA_API_KEY : OPENAI_BACKEND_API_KEY;
+  const serverKey = useOllamaAuth
+    ? currentOllamaApiKey()
+    : currentOpenAIBackendApiKey();
 
   if (serverKey && serverKey !== PLACEHOLDER_API_KEY) {
     headers["Authorization"] = `Bearer ${serverKey}`;
@@ -121,5 +121,6 @@ export function resolveOllamaAuthHeader(
   if (clientHeader) {
     return clientHeader;
   }
-  return OLLAMA_API_KEY ? `Bearer ${OLLAMA_API_KEY}` : undefined;
+  const ollamaKey = currentOllamaApiKey();
+  return ollamaKey ? `Bearer ${ollamaKey}` : undefined;
 }
