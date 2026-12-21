@@ -9,6 +9,7 @@ import {
   countTokensHandler,
   prepareMessages,
 } from "../handlers/adapters/messages.js";
+import { responsesHandler } from "../handlers/adapters/responses/index.js";
 import chatCompletionsHandler from "../handlers/chatHandler.js";
 import { createClientAuth, extractClientKey } from "../server/clientAuth.js";
 
@@ -288,13 +289,10 @@ export function createGateway(settings: GatewaySettings): {
     auth,
     dailyUsage(usage, quota),
   );
-  app.post(
-    ["/v1/chat/completions", "/api/chat"],
-    tracker.middleware("chat"),
-    auth,
-    express.json({ limit: "2mb" }),
-    chat(services),
-  );
+  const chatJson = express.json({ limit: "2mb" });
+  const chatRoute = [tracker.middleware("chat"), auth, chatJson];
+  app.post(["/v1/chat/completions", "/api/chat"], chatRoute, chat(services));
+  app.post("/v1/responses", chatRoute, responsesHandler(chat(services)));
   messageRoutes(app, tracker, auth, chat(services));
   app.use((_req, res) => {
     errorResponse(res, 404, "Endpoint not found");
