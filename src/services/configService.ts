@@ -3,6 +3,7 @@ import {
   BACKEND_LLM_API_KEY,
   BACKEND_MODE,
   OPENAI_BACKEND_URL,
+  OPENAI_CHAT_URL,
   OLLAMA_BACKEND_URL,
   PROXY_PORT,
   PROXY_HOST,
@@ -38,6 +39,10 @@ class ConfigServiceImpl implements ConfigService {
 
   getOpenAIBackendUrl(): string {
     return OPENAI_BACKEND_URL;
+  }
+
+  getOpenAIChatUrl(): string {
+    return OPENAI_CHAT_URL;
   }
 
   getOllamaBackendUrl(): string {
