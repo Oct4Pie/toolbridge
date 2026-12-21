@@ -29,7 +29,9 @@ export class RequestTracker {
     private readonly quota: Quota,
   ) {}
 
-  middleware(operation: "chat" | "usage" | "models"): RequestHandler {
+  middleware(
+    operation: "chat" | "usage" | "models" | "count_tokens",
+  ): RequestHandler {
     return (req, res, next) => {
       const start = performance.now();
       const startedAt = new Date().toISOString();
