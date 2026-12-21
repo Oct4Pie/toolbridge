@@ -147,7 +147,10 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
     );
   }
   try {
-    return JSON.parse(configFile) as DeepPartial<ToolBridgeConfig>;
+    // Notepad and some other Windows editors save UTF-8 with a byte order mark.
+    return JSON.parse(
+      configFile.replace(/^\uFEFF/, ""),
+    ) as DeepPartial<ToolBridgeConfig>;
   } catch (error: unknown) {
     throw new Error(
       `Invalid JSON in ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
