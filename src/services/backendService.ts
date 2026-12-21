@@ -124,8 +124,11 @@ class BackendServiceImpl implements BackendService {
     error: AxiosError,
     clientFormat: RequestFormat,
     url: string,
+    model: unknown,
   ): Promise<BackendError> {
-    let errorMessage = `Backend ${clientFormat.toUpperCase()} request failed.`;
+    // Name the model: a refusal such as 404 "model not found" is about it.
+    const forModel = typeof model === "string" && model ? ` for ${model}` : "";
+    let errorMessage = `Backend ${clientFormat.toUpperCase()} request${forModel} failed.`;
     let errorStatus = 500;
 
     if (error.response) {
@@ -144,7 +147,7 @@ class BackendServiceImpl implements BackendService {
       const upstreamMessage = upstreamErrorMessage(errorBody);
       errorMessage += ` Status ${errorStatus}: ${upstreamMessage}`;
       logger.error(
-        `[BACKEND ERROR] ${url} returned ${errorStatus}: ${upstreamMessage}`,
+        `[BACKEND ERROR] ${url}${forModel} returned ${errorStatus}: ${upstreamMessage}`,
       );
       logger.debug("[BACKEND ERROR] Response body:", errorBody);
     } else if (error.request) {
@@ -232,7 +235,12 @@ class BackendServiceImpl implements BackendService {
 
       return response.data;
     } catch (error: unknown) {
-      throw await this.handleRequestError(error as AxiosError, format, fullUrl);
+      throw await this.handleRequestError(
+        error as AxiosError,
+        format,
+        fullUrl,
+        backendPayload.model,
+      );
     }
   }
 }
