@@ -10,6 +10,7 @@ import {
 import { anthropicError, toMessage } from "./anthropicResponse.js";
 import { MessageStream } from "./anthropicStream.js";
 import { captureChatOutput, type ChatOutput } from "./chatCapture.js";
+import { estimateBackendTokens } from "./tokenEstimate.js";
 
 import type { NextFunction, Request, Response } from "express";
 
@@ -137,11 +138,22 @@ export async function messagesHandler(
   }
 }
 
-export function countTokensHandler(req: Request, res: Response): void {
+export async function countTokensHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
   const body = isRecord(req.body) ? req.body : {};
-  if (!Array.isArray(body["messages"])) {
-    res.status(400).json(anthropicError(400, "messages: Field required"));
+  let chatBody: Record<string, unknown>;
+  try {
+    chatBody = toChatRequest(body);
+  } catch (error) {
+    if (!(error instanceof MessagesRequestError)) {
+      throw error;
+    }
+    res.status(400).json(anthropicError(400, error.message));
     return;
   }
-  res.json({ input_tokens: estimateInputTokens(body) });
+  res.json({
+    input_tokens: await estimateBackendTokens(chatBody, req.headers),
+  });
 }
