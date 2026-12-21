@@ -14,8 +14,11 @@ const configModule = pathToFileURL(
 function passToolsWithoutConfigFile(): string {
   const dir = mkdtempSync(join(tmpdir(), "toolbridge-config-"));
   try {
-    const env = { ...process.env, DOTENV_CONFIG_PATH: "/dev/null" };
-    delete env.TOOLBRIDGE_PASS_TOOLS;
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      DOTENV_CONFIG_PATH: "/dev/null",
+    };
+    delete env["TOOLBRIDGE_PASS_TOOLS"];
     return execFileSync(
       process.execPath,
       [
