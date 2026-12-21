@@ -236,9 +236,7 @@ function getNetworkIP(): string {
   return "localhost";
 }
 
-const cacheWarmPromise = warmModelCaches();
-
-void cacheWarmPromise.finally(() => {
+function startServer(): void {
   const server: Server = app.listen(PROXY_PORT, PROXY_HOST, () => {
     const addressInfo = server.address() as AddressInfo | null;
 
@@ -417,4 +415,10 @@ void cacheWarmPromise.finally(() => {
         throw error;
     }
   });
-});
+}
+
+// Listen first and warm the model cache in the background: a slow or
+// unreachable backend must not keep the port closed until the 30 s fetch
+// timeout. A request that arrives during the warm-up joins the same fetch.
+startServer();
+void warmModelCaches();
