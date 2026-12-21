@@ -5,11 +5,41 @@ import type {
   UniversalModel,
 } from "../types/models.js";
 
+// Vision model ids: llama3.2-vision, qwen2.5-vl-7b, qwen2.5vl:7b, internvl,
+// llava, pixtral, and the gpt-4 family the old rule already knew.
+function looksLikeVisionModel(modelId: string): boolean {
+  return /vision|(?:^|[^a-z]|intern)vl(?:[^a-z]|$)|llava|pixtral|gpt-4/i.test(
+    modelId,
+  );
+}
+
+// A backend that lists input modalities (OpenRouter-style) knows better.
+function declaredVision(
+  model: { architecture?: { input_modalities?: unknown } },
+  fallback: boolean,
+): boolean {
+  const inputModalities = model.architecture?.input_modalities;
+  return Array.isArray(inputModalities)
+    ? inputModalities.includes("image")
+    : fallback;
+}
+
+function modalities(vision: boolean): {
+  modality: string;
+  input_modalities: string[];
+} {
+  return vision
+    ? { modality: "text+image->text", input_modalities: ["text", "image"] }
+    : { modality: "text->text", input_modalities: ["text"] };
+}
+
 class ModelConverterImpl implements ModelConverter {
   fromOpenAI(model: OpenAIModel): UniversalModel {
     const capabilities = this.inferCapabilitiesFromModelId(model.id);
 
     const modelAny = model as any;
+
+    capabilities.vision = declaredVision(modelAny, capabilities.vision);
 
     if (
       Array.isArray(modelAny.supported_parameters) &&
@@ -53,9 +83,13 @@ class ModelConverterImpl implements ModelConverter {
       completion: true,
       embedding: model.details.family?.toLowerCase().includes("embed") ?? false,
       vision:
-        model.details.families?.some((f) =>
-          f.toLowerCase().includes("vision"),
-        ) ?? false,
+        (model.details.families?.some((f) => {
+          const family = f.toLowerCase();
+          // llava-style models list their image encoder as the "clip" family.
+          return family.includes("vision") || family === "clip";
+        }) ??
+          false) ||
+        looksLikeVisionModel(model.name),
       tools: true,
       functionCalling: true,
     };
@@ -102,8 +136,7 @@ class ModelConverterImpl implements ModelConverter {
       description: model.description ?? `Model: ${model.name}`,
       context_length: model.contextLength ?? 8192,
       architecture: {
-        modality: "text->text" as any,
-        input_modalities: ["text"] as any,
+        ...(modalities(model.capabilities.vision) as any),
         output_modalities: ["text"] as any,
         tokenizer: "Other" as any,
         instruct_type: null,
@@ -184,7 +217,7 @@ class ModelConverterImpl implements ModelConverter {
       chat: !isEmbeddingModel,
       completion: !isEmbeddingModel,
       embedding: isEmbeddingModel,
-      vision: lowerModelId.includes("vision") || lowerModelId.includes("gpt-4"),
+      vision: looksLikeVisionModel(lowerModelId),
       tools: !isEmbeddingModel,
       functionCalling: !isEmbeddingModel,
     };
