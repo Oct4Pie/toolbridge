@@ -56,14 +56,16 @@ export function buildBackendHeaders(
     logger.debug(
       `[AUTH] Using configured ${useOllamaAuth ? "OLLAMA_API_KEY" : "BACKEND_LLM_API_KEY"} for ${clientFormat} format client`,
     );
+  } else if (clientAuthHeader) {
+    // Same order as resolveOllamaAuthHeader for /api/tags and /api/show, so a
+    // token-protected Ollama accepts chat as well as the model list.
+    headers["Authorization"] = clientAuthHeader;
+    logger.debug(
+      `[AUTH] Using client-provided Authorization header for ${useOllamaAuth ? "Ollama" : "OpenAI"} target (no server key configured).`,
+    );
   } else if (useOllamaAuth) {
     logger.debug(
       `[AUTH] No API key configured. Assuming Ollama backend doesn't require auth.`,
-    );
-  } else if (clientAuthHeader) {
-    headers["Authorization"] = clientAuthHeader;
-    logger.debug(
-      `[AUTH] Using client-provided Authorization header for OpenAI format client (no server key configured).`,
     );
   } else {
     logger.warn(
