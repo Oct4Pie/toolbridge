@@ -26,6 +26,10 @@ front proxy. Anyone who can call an open proxy can spend its upstream key. Clien
 `Bearer ollama` routing and blocks Ollama model management unless
 `TOOLBRIDGE_OLLAMA_MANAGEMENT=true`. Keep debug logging off when prompts are sensitive.
 
+For a backend with a self-signed or private-CA certificate, set `NODE_EXTRA_CA_CERTS` to that
+certificate or CA file in PEM format. Node then trusts it on top of the usual CAs and still verifies every
+backend. Avoid `NODE_TLS_REJECT_UNAUTHORIZED=0`, which turns verification off for all of them.
+
 The default prompts for XML tool calls. Enable native tools with `tools.passTools`,
 `TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
 default reminder threshold is 10 messages or roughly 3,000 tokens. The default stream
