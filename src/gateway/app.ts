@@ -5,6 +5,10 @@ import express, {
 } from "express";
 import { Redis } from "ioredis";
 
+import {
+  countTokensHandler,
+  prepareMessages,
+} from "../handlers/adapters/messages.js";
 import chatCompletionsHandler from "../handlers/chatHandler.js";
 import { createClientAuth, extractClientKey } from "../server/clientAuth.js";
 
@@ -196,6 +200,30 @@ function readiness(
   };
 }
 
+function messageRoutes(
+  app: express.Express,
+  tracker: RequestTracker,
+  auth: RequestHandler,
+  chatRoute: RequestHandler,
+): void {
+  const json = express.json({ limit: "2mb" });
+  app.post(
+    "/v1/messages",
+    tracker.middleware("chat"),
+    auth,
+    json,
+    prepareMessages,
+    chatRoute,
+  );
+  app.post(
+    "/v1/messages/count_tokens",
+    tracker.middleware("count_tokens"),
+    auth,
+    json,
+    countTokensHandler,
+  );
+}
+
 export function createGateway(settings: GatewaySettings): {
   app: express.Express;
   close: () => Promise<void>;
@@ -267,6 +295,7 @@ export function createGateway(settings: GatewaySettings): {
     express.json({ limit: "2mb" }),
     chat(services),
   );
+  messageRoutes(app, tracker, auth, chat(services));
   app.use((_req, res) => {
     errorResponse(res, 404, "Endpoint not found");
   });

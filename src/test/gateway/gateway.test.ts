@@ -495,6 +495,56 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(rows[0]?.completion_tokens, 5);
   });
 
+  it("serves Anthropic Messages with x-api-key auth and tool use", async () => {
+    const messages = (body: object, path = "/v1/messages") =>
+      fetch(a.base + path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify(body),
+      });
+    const body = {
+      model: "demo",
+      max_tokens: 50,
+      tools: [
+        {
+          name: "weather",
+          input_schema: {
+            type: "object",
+            properties: { city: { type: "string" } },
+          },
+        },
+      ],
+      messages: [{ role: "user", content: "weather" }],
+    };
+    const reply = await messages(body);
+    assert.equal(reply.status, 200);
+    const message = await reply.json();
+    assert.equal(message.type, "message");
+    assert.equal(message.stop_reason, "tool_use");
+    assert.deepEqual(message.content.at(-1).input, { city: "Paris" });
+
+    const stream = await messages({ ...body, stream: true });
+    assert.equal(stream.status, 200);
+    const text = await stream.text();
+    assert.match(text, /event: content_block_start/);
+    assert.match(text, /"type":"tool_use"/);
+    assert.match(text, /event: message_stop/);
+
+    const denied = await messages({ ...body, model: "hidden" });
+    assert.equal(denied.status, 403);
+    const error = await denied.json();
+    assert.equal(error.type, "error");
+    assert.equal(error.error.type, "permission_error");
+
+    const count = await messages(body, "/v1/messages/count_tokens");
+    assert.equal(count.status, 200);
+    assert.equal(typeof (await count.json()).input_tokens, "number");
+  });
+
   it("routes to an Ollama backend with an enforced completion bound and converts its NDJSON", async () => {
     const token = (
       await identity.issueKey(tenant, ["ollama-demo"], 200, 100000)
