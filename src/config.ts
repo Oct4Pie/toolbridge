@@ -80,7 +80,7 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
     },
   },
   tools: {
-    passTools: true,
+    passTools: false,
     enableReinjection: true,
     reinjectionMessageCount: 10,
     reinjectionTokenCount: 3000,
