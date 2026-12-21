@@ -27,6 +27,7 @@ import {
   createToolCallStreamChunks,
   extractedCalls,
 } from "./components/toolCallChunks.js";
+import { ToolCallIndexer } from "./components/toolCallIndex.js";
 
 import type {
   ConversionContext,
@@ -46,6 +47,61 @@ import type {
 } from "../../types/index.js";
 import type { Response } from "express";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// OpenRouter sends {"error": {...}} mid-stream, Ollama sends {"error": "..."}.
+function upstreamError(chunk: unknown): string | undefined {
+  if (!isRecord(chunk) || chunk["error"] === undefined) {
+    return undefined;
+  }
+  const error = chunk["error"];
+  if (typeof error === "string") {
+    return error;
+  }
+  return isRecord(error) && typeof error["message"] === "string"
+    ? error["message"]
+    : JSON.stringify(error);
+}
+
+function ollamaUsageChunk(
+  source: unknown,
+  model: string | null,
+): OpenAIStreamChunk {
+  const record = isRecord(source) ? source : {};
+  const prompt =
+    typeof record["prompt_eval_count"] === "number"
+      ? record["prompt_eval_count"]
+      : 0;
+  const completion =
+    typeof record["eval_count"] === "number" ? record["eval_count"] : 0;
+  return {
+    id: `chatcmpl-${Date.now()}`,
+    object: "chat.completion.chunk",
+    created: Math.floor(Date.now() / 1000),
+    model: model ?? "unknown-model",
+    choices: [],
+    usage: {
+      prompt_tokens: prompt,
+      completion_tokens: completion,
+      total_tokens: prompt + completion,
+    },
+  };
+}
+
+function hasOllamaPayload(chunk: Record<string, unknown>): boolean {
+  const message = isRecord(chunk["message"]) ? chunk["message"] : {};
+  return [
+    message["content"],
+    message["thinking"],
+    message["tool_calls"],
+    chunk["response"],
+    chunk["thinking"],
+    chunk["tool_calls"],
+  ].some(Boolean);
+}
+
 interface ReferenceChunk {
   model?: string | undefined;
   [key: string]: unknown;
@@ -63,6 +119,9 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private readonly unifiedDetectionBufferOpenAI: BufferManager;
   private streamClosed: boolean = false;
   private doneSent: boolean = false;
+  private sourceDoneSeen: boolean = false;
+  private finishReasonSent: boolean = false;
+  private readonly toolIndexer = new ToolCallIndexer();
   private isPotentialToolCall: boolean = false;
   private toolCallAlreadySent: boolean = false;
   private xmlToolCallsSent: boolean = false;
@@ -149,12 +208,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       }
       const record = delta as {
         index?: unknown;
+        id?: unknown;
         function?: { name?: unknown; arguments?: unknown };
       };
-      const index =
-        typeof record.index === "number"
-          ? record.index
-          : this.nativeToolCalls.size;
+      const index = this.toolIndexer.assign(record);
       const entry = this.nativeToolCalls.get(index) ?? {
         name: "",
         arguments: "",
@@ -240,6 +297,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
           try {
             const parsedChunk = JSON.parse(data) as OpenAIStreamChunk;
+            if (upstreamError(parsedChunk) !== undefined) {
+              this.sendUpstreamError(upstreamError(parsedChunk) ?? "");
+              return;
+            }
             if (parsedChunk.model) {
               this.model = parsedChunk.model;
             }
@@ -504,6 +565,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
   private forwardChunkDirectly(chunk: unknown): void {
     if (this.targetFormat === FORMAT_OPENAI) {
+      this.keepFirstFinishReason(chunk as OpenAIStreamChunk);
       this.res.write(formatSSEChunk(chunk as OpenAIStreamChunk));
       return;
     }
@@ -511,21 +573,33 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.ollamaEndpoint,
       chunk as Record<string, unknown>,
     );
-    if (shaped["done"] === true) {
-      const { eval_count, prompt_eval_count } = shaped;
-      this.ollamaFinalStats = {
-        ...(eval_count !== undefined ? { eval_count } : {}),
-        ...(prompt_eval_count !== undefined ? { prompt_eval_count } : {}),
-      };
-      const text = shaped["message"]
-        ? (shaped["message"] as { content?: unknown }).content
-        : shaped["response"];
-      if (!text) {
-        return;
-      }
-      shaped["done"] = false;
+    const { eval_count, prompt_eval_count, done_reason } = shaped;
+    this.ollamaFinalStats = {
+      ...this.ollamaFinalStats,
+      ...(eval_count !== undefined ? { eval_count } : {}),
+      ...(prompt_eval_count !== undefined ? { prompt_eval_count } : {}),
+      ...(done_reason !== undefined ? { done_reason } : {}),
+    };
+    if (!hasOllamaPayload(shaped)) {
+      return;
     }
+    shaped["done"] = false;
+    delete shaped["done_reason"];
     this.writeOllamaChunk(shaped);
+  }
+
+  // Ollama sends native tool calls and then a separate done line; clients
+  // should only see the first finish_reason (tool_calls), not a later stop.
+  private keepFirstFinishReason(chunk: OpenAIStreamChunk): void {
+    for (const choice of chunk.choices ?? []) {
+      if (!choice.finish_reason) {
+        continue;
+      }
+      if (this.finishReasonSent) {
+        choice.finish_reason = null;
+      }
+      this.finishReasonSent = true;
+    }
   }
 
   private handleConversionError(error: unknown, piece: string): void {
@@ -616,6 +690,28 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.isPotentialToolCall = false;
   }
 
+  private forwardThinkingToOpenAI(chunk: OllamaStreamChunkFields): boolean {
+    const thinking =
+      chunk.message?.thinking ?? (chunk as { thinking?: unknown }).thinking;
+    if (typeof thinking !== "string" || thinking === "") {
+      return false;
+    }
+    const reasoningChunk = this.openaiConverter.createStreamChunk(
+      null,
+      this.model ?? "unknown-model",
+      null,
+      null,
+    );
+    const delta = reasoningChunk.choices[0]?.delta as
+      Record<string, unknown> | undefined;
+    if (delta) {
+      delete delta["content"];
+      delta["reasoning_content"] = thinking;
+    }
+    this.enqueueSSEChunks([reasoningChunk]);
+    return true;
+  }
+
   private handleOllamaToOpenAIToolCalls(
     ollamaChunk: OllamaStreamChunkFields,
   ): boolean {
@@ -640,19 +736,17 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       return false;
     }
 
+    const thinkingSent = this.forwardThinkingToOpenAI(ollamaChunk);
     const responseContent =
       (typeof ollamaChunk.response === "string" ? ollamaChunk.response : "") ||
       (typeof ollamaChunk.message?.content === "string"
         ? ollamaChunk.message.content
-        : "") +
-        (typeof ollamaChunk.message?.thinking === "string"
-          ? ollamaChunk.message.thinking
-          : "") ||
+        : "") ||
       (ollamaChunk.choices?.[0]?.delta?.content ?? "") ||
       "";
 
     if (!responseContent) {
-      return false;
+      return thinkingSent && ollamaChunk.done !== true;
     }
 
     logger.debug(
@@ -745,6 +839,14 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     sourceJson?: unknown;
   } {
     const sourceJson = JSON.parse(piece);
+    const errorMessage = upstreamError(sourceJson);
+    if (errorMessage !== undefined) {
+      this.sendUpstreamError(errorMessage);
+      return { shouldContinue: true };
+    }
+    if (isRecord(sourceJson) && sourceJson["done"] === true) {
+      this.sourceDoneSeen = true;
+    }
     if (
       typeof sourceJson === "object" &&
       sourceJson !== null &&
@@ -785,13 +887,14 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
       if (this.targetFormat === FORMAT_OPENAI) {
         const chunkPayload = sourceJson as
-          | OpenAIResponse
-          | OllamaStreamChunkFields;
+          OpenAIResponse | OllamaStreamChunkFields;
         if (!this.xmlToolCallsSent) {
           this.enqueueConversion(
             () => this.convertAndSendChunk(chunkPayload),
             piece,
           );
+        } else {
+          this.enqueueSSEChunks([ollamaUsageChunk(sourceJson, this.model)]);
         }
         this.enqueueDone();
         return { shouldContinue: true };
@@ -828,6 +931,9 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       if (piece.trim() === "") {
         continue;
       }
+      if (this.streamClosed) {
+        return;
+      }
 
       try {
         let sourceJson: unknown;
@@ -846,8 +952,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         }
 
         const chunkPayload = sourceJson as
-          | OpenAIResponse
-          | OllamaStreamChunkFields;
+          OpenAIResponse | OllamaStreamChunkFields;
         this.enqueueConversion(
           () => this.convertAndSendChunk(chunkPayload),
           piece,
@@ -874,6 +979,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     logger.debug(
       `[STREAM PROCESSOR] Backend stream ended (${this.sourceFormat}). Processing remaining buffer.`,
     );
+    if (this.sourceFormat === FORMAT_OLLAMA && !this.sourceDoneSeen) {
+      this.flushMainBufferLines();
+      if (!this.sourceDoneSeen && !this.streamClosed) {
+        this.sendUpstreamError("Backend stream ended before completion");
+        return;
+      }
+    }
 
     if (
       this.isPotentialToolCall &&
@@ -963,6 +1075,34 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       });
     }
     this.streamClosed = true;
+  }
+
+  private flushMainBufferLines(): void {
+    if (this.mainBuffer.hasContent()) {
+      this.mainBuffer.append("\n");
+      this.processBuffer();
+    }
+  }
+
+  private sendUpstreamError(message: string): void {
+    if (this.streamClosed) {
+      return;
+    }
+    logger.error(`[STREAM PROCESSOR] Upstream stream error: ${message}`);
+    this.streamClosed = true;
+    this.doneSent = true;
+    const payload =
+      this.targetFormat === FORMAT_OPENAI
+        ? `data: ${JSON.stringify({
+            error: { message, type: "upstream_error", param: null, code: null },
+          })}\n\n`
+        : `${JSON.stringify({ error: message })}\n`;
+    this.enqueueWrite(() => this.res.write(payload));
+    void this.conversionQueue.finally(() => {
+      if (!this.res.writableEnded) {
+        this.res.end();
+      }
+    });
   }
 
   private sendErrorToClient(errorMessage: string): void {

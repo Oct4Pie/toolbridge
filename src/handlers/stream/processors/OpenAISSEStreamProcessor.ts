@@ -5,6 +5,7 @@ import {
   type ToolDetectionState,
   type ToolExtractionResult,
 } from "../base/BaseStreamProcessor.js";
+import { ToolCallIndexer } from "../components/toolCallIndex.js";
 
 import type { OpenAIStreamChunk } from "../../../types/openai.js";
 import type { Response } from "express";
@@ -16,6 +17,8 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   private readonly toolStates = new Map<number, ToolDetectionState>();
   private totalPromptTokens: number = 0;
   private totalCompletionTokens: number = 0;
+  private usageChunk: OpenAIStreamChunk | null = null;
+  private readonly indexers = new Map<number, ToolCallIndexer>();
 
   constructor(res: Response) {
     super(res);
@@ -81,6 +84,13 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       this.state.model = chunk.model;
     }
 
+    if ((chunk as { error?: unknown }).error !== undefined) {
+      // OpenRouter reports mid-stream failures this way; pass it on and stop.
+      this.sendSSE(chunk);
+      this.closeWithoutDone();
+      return;
+    }
+
     if (chunk.usage) {
       this.totalPromptTokens = chunk.usage.prompt_tokens ?? 0;
       this.totalCompletionTokens = chunk.usage.completion_tokens ?? 0;
@@ -88,8 +98,13 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     // Usage-only chunk; emitFinalChunk sends usage if the client asked for it
     if (!chunk.choices || chunk.choices.length === 0) {
+      if (chunk.usage) {
+        this.usageChunk = chunk;
+      }
       return;
     }
+
+    this.indexToolCalls(chunk);
 
     if (this.state.knownToolNames.length === 0) {
       this.sendSSE(chunk);
@@ -98,6 +113,31 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     for (const choice of chunk.choices) {
       this.handleChoice(chunk, choice);
+    }
+  }
+
+  private indexToolCalls(chunk: OpenAIStreamChunk): void {
+    for (const choice of chunk.choices) {
+      const calls = choice.delta?.tool_calls;
+      if (!Array.isArray(calls)) {
+        continue;
+      }
+      const choiceIndex = choice.index ?? 0;
+      const indexer = this.indexers.get(choiceIndex) ?? new ToolCallIndexer();
+      this.indexers.set(choiceIndex, indexer);
+      for (const call of calls) {
+        call.index = indexer.assign(call);
+      }
+    }
+  }
+
+  private closeWithoutDone(): void {
+    if (this.isClosed()) {
+      return;
+    }
+    this.markClosed();
+    if (!this.res.writableEnded) {
+      this.res.end();
     }
   }
 
@@ -177,6 +217,11 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       logger.debug(
         `[${this.processorName}] include_usage not requested, skipping final usage chunk`,
       );
+      return;
+    }
+
+    if (this.usageChunk) {
+      this.sendSSE(this.usageChunk);
       return;
     }
 
