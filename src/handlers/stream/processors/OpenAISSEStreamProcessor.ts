@@ -12,6 +12,13 @@ import type { Response } from "express";
 
 type Choice = OpenAIStreamChunk["choices"][number];
 
+function nativeToolCalls(
+  choice: Choice,
+): NonNullable<Choice["delta"]["tool_calls"]> | null {
+  const toolCalls = choice.delta?.tool_calls;
+  return Array.isArray(toolCalls) && toolCalls.length > 0 ? toolCalls : null;
+}
+
 export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   protected readonly processorName = "OpenAI SSE Processor";
   private readonly toolStates = new Map<number, ToolDetectionState>();
@@ -198,18 +205,48 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       typeof content === "string" && content
         ? this.processToolCallDetection(content, state)
         : { handled: false };
-    if (result.handled) {
+    if (result.handled || result.prefaceContent !== undefined) {
       this.emitExtraction(result, index);
-      return;
-    }
-    if (result.prefaceContent !== undefined) {
-      this.emitExtraction(result, index);
-      if (choice.finish_reason) {
-        this.sendSSE({ ...chunk, choices: [{ ...choice, index, delta: {} }] });
-      }
+      this.forwardNonText(chunk, choice, state);
       return;
     }
     this.sendSSE({ ...chunk, choices: [choice] });
+  }
+
+  /**
+   * Text detection only rewrites delta.content. Forward what else the chunk
+   * carried: native tool_calls and finish_reason.
+   */
+  private forwardNonText(
+    chunk: OpenAIStreamChunk,
+    choice: Choice,
+    state: ToolDetectionState,
+  ): void {
+    const index = choice.index ?? 0;
+    const finishReason = choice.finish_reason ?? null;
+    if (finishReason && !state.toolCallAlreadySent && state.unifiedBuffer) {
+      // The choice ends while text is held as a possible tool call.
+      this.emitExtraction(this.finalizeToolCallDetection(state), index);
+    }
+    if (state.toolCallAlreadySent) {
+      // A synthesized tool call ended this choice with its own finish_reason.
+      return;
+    }
+    const toolCalls = nativeToolCalls(choice);
+    if (!toolCalls && !finishReason) {
+      return;
+    }
+    this.sendSSE({
+      ...chunk,
+      choices: [
+        {
+          ...choice,
+          index,
+          delta: toolCalls ? { tool_calls: toolCalls } : {},
+          finish_reason: finishReason,
+        },
+      ],
+    });
   }
 
   private emitFinalChunk(): void {
