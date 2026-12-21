@@ -1,8 +1,8 @@
 import {
   BACKEND_LLM_BASE_URL,
-  BACKEND_LLM_API_KEY,
   BACKEND_MODE,
   OPENAI_BACKEND_URL,
+  OPENAI_CHAT_URL,
   OLLAMA_BACKEND_URL,
   PROXY_PORT,
   PROXY_HOST,
@@ -16,6 +16,7 @@ import {
   SERVING_MODE,
   parseBooleanFlag,
 } from "../config.js";
+import { currentBackendApiKey } from "../utils/backendKeys.js";
 
 import type { ConfigService } from "./contracts.js";
 
@@ -25,7 +26,7 @@ class ConfigServiceImpl implements ConfigService {
   }
 
   getBackendApiKey(): string {
-    return BACKEND_LLM_API_KEY;
+    return currentBackendApiKey();
   }
 
   getBackendMode(): "openai" | "ollama" {
@@ -38,6 +39,10 @@ class ConfigServiceImpl implements ConfigService {
 
   getOpenAIBackendUrl(): string {
     return OPENAI_BACKEND_URL;
+  }
+
+  getOpenAIChatUrl(): string {
+    return OPENAI_CHAT_URL;
   }
 
   getOllamaBackendUrl(): string {

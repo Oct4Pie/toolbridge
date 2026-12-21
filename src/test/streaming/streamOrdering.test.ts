@@ -167,25 +167,24 @@ describe("Stream end ordering", () => {
     expect(text).to.equal("Hello world");
   });
 
-  it("Ollama backend -> OpenAI client: [DONE] at EOF comes after queued chunks", async () => {
+  it("Ollama backend -> OpenAI client: EOF without done:true ends with an error after queued chunks", async () => {
     const out = await run(
       [ollamaLine("Hello") + ollamaLine(" world")],
       FORMAT_OPENAI,
       FORMAT_OLLAMA,
     );
     const data = sseData(out);
-    expect(data.filter((d) => d === "[DONE]")).to.have.length(1);
-    expect(data[data.length - 1]).to.equal("[DONE]");
-    const text = data
-      .slice(0, -1)
-      .map(
-        (d) =>
-          (
-            JSON.parse(d) as {
-              choices?: Array<{ delta?: { content?: string } }>;
-            }
-          ).choices?.[0]?.delta?.content ?? "",
-      )
+    expect(data).to.not.include("[DONE]");
+    const chunks = data.map(
+      (d) =>
+        JSON.parse(d) as {
+          error?: { message?: string };
+          choices?: Array<{ delta?: { content?: string } }>;
+        },
+    );
+    expect(chunks[chunks.length - 1]?.error?.message).to.match(/ended/);
+    const text = chunks
+      .map((c) => c.choices?.[0]?.delta?.content ?? "")
       .join("");
     expect(text).to.equal("Hello world");
   });

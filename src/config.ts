@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import { createLogger } from "./logging/configLogger.js";
+import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
 
 type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
@@ -146,7 +147,10 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
     );
   }
   try {
-    return JSON.parse(configFile) as DeepPartial<ToolBridgeConfig>;
+    // Notepad and some other Windows editors save UTF-8 with a byte order mark.
+    return JSON.parse(
+      configFile.replace(/^\uFEFF/, ""),
+    ) as DeepPartial<ToolBridgeConfig>;
   } catch (error: unknown) {
     throw new Error(
       `Invalid JSON in ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
@@ -391,10 +395,15 @@ const sanitizedBackendBaseUrl = BACKEND_LLM_BASE_URL.replace(/\/+$/, "");
 const normalizedChatPath = BACKEND_LLM_CHAT_PATH.startsWith("/")
   ? BACKEND_LLM_CHAT_PATH
   : `/${BACKEND_LLM_CHAT_PATH}`;
-export const CHAT_COMPLETIONS_FULL_URL =
-  sanitizedBackendBaseUrl === ""
+export const OPENAI_CHAT_URL = resolveOpenAIChatUrl(
+  OPENAI_BACKEND_URL,
+  BACKEND_LLM_CHAT_PATH,
+);
+export const CHAT_COMPLETIONS_FULL_URL = IS_OLLAMA_MODE
+  ? sanitizedBackendBaseUrl === ""
     ? ""
-    : `${sanitizedBackendBaseUrl}${normalizedChatPath}`;
+    : `${sanitizedBackendBaseUrl}${normalizedChatPath}`
+  : OPENAI_CHAT_URL;
 
 export function validateConfig(): void {
   const errors: string[] = [];

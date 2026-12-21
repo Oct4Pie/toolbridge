@@ -23,6 +23,10 @@ import {
 } from "./config.js";
 import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from "./constants/endpoints.js";
 import {
+  countTokensHandler,
+  messagesHandler,
+} from "./handlers/adapters/messages.js";
+import {
   inputTokensHandler,
   responsesHandler,
   storedResponseHandler,
@@ -75,6 +79,13 @@ app.post(
   OPENAI_ENDPOINTS.CHAT_COMPLETIONS,
   express.json({ limit: "50mb" }),
   chatCompletionsHandler,
+);
+
+app.post("/v1/messages", express.json({ limit: "50mb" }), messagesHandler);
+app.post(
+  "/v1/messages/count_tokens",
+  express.json({ limit: "50mb" }),
+  countTokensHandler,
 );
 
 app.post(

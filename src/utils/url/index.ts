@@ -49,3 +49,4 @@ export const joinOpenAIApiPath = (base: string, path?: string): string => {
     .replace(/\/v1$/, "");
   return `${root}/v1${normalizePath(path)}`;
 };
+export { resolveOpenAIChatUrl } from "./chatUrl.js";

@@ -1,12 +1,10 @@
-import {
-  HTTP_REFERER,
-  OLLAMA_API_KEY,
-  OPENAI_BACKEND_API_KEY,
-  PLACEHOLDER_API_KEY,
-  X_TITLE,
-} from "../../config.js";
+import { HTTP_REFERER, PLACEHOLDER_API_KEY, X_TITLE } from "../../config.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../../handlers/formatDetector.js";
 import { logger } from "../../logging/index.js";
+import {
+  currentOllamaApiKey,
+  currentOpenAIBackendApiKey,
+} from "../backendKeys.js";
 
 import type { RequestFormat } from "../../types/index.js";
 
@@ -49,21 +47,25 @@ export function buildBackendHeaders(
 
   const useOllamaAuth =
     clientFormat === FORMAT_OLLAMA || targetProvider === "ollama";
-  const serverKey = useOllamaAuth ? OLLAMA_API_KEY : OPENAI_BACKEND_API_KEY;
+  const serverKey = useOllamaAuth
+    ? currentOllamaApiKey()
+    : currentOpenAIBackendApiKey();
 
   if (serverKey && serverKey !== PLACEHOLDER_API_KEY) {
     headers["Authorization"] = `Bearer ${serverKey}`;
     logger.debug(
       `[AUTH] Using configured ${useOllamaAuth ? "OLLAMA_API_KEY" : "BACKEND_LLM_API_KEY"} for ${clientFormat} format client`,
     );
+  } else if (clientAuthHeader) {
+    // Same order as resolveOllamaAuthHeader for /api/tags and /api/show, so a
+    // token-protected Ollama accepts chat as well as the model list.
+    headers["Authorization"] = clientAuthHeader;
+    logger.debug(
+      `[AUTH] Using client-provided Authorization header for ${useOllamaAuth ? "Ollama" : "OpenAI"} target (no server key configured).`,
+    );
   } else if (useOllamaAuth) {
     logger.debug(
       `[AUTH] No API key configured. Assuming Ollama backend doesn't require auth.`,
-    );
-  } else if (clientAuthHeader) {
-    headers["Authorization"] = clientAuthHeader;
-    logger.debug(
-      `[AUTH] Using client-provided Authorization header for OpenAI format client (no server key configured).`,
     );
   } else {
     logger.warn(
@@ -121,5 +123,6 @@ export function resolveOllamaAuthHeader(
   if (clientHeader) {
     return clientHeader;
   }
-  return OLLAMA_API_KEY ? `Bearer ${OLLAMA_API_KEY}` : undefined;
+  const ollamaKey = currentOllamaApiKey();
+  return ollamaKey ? `Bearer ${ollamaKey}` : undefined;
 }

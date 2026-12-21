@@ -30,6 +30,30 @@ const parseToolArguments = (args: unknown): Record<string, unknown> => {
   return {};
 };
 
+function finishFromDone(
+  resp: Partial<OllamaResponseFields>,
+): "stop" | "length" | null {
+  if (resp.done !== true) {
+    return null;
+  }
+  return resp.done_reason === "length" ? "length" : "stop";
+}
+
+// OpenAI choices are passed through untranslated, so read either spelling.
+function finishReasonOf(choice: unknown): unknown {
+  return isRecord(choice)
+    ? (choice["finishReason"] ?? choice["finish_reason"])
+    : undefined;
+}
+
+function thinkingOf(message: unknown): string | undefined {
+  if (!isRecord(message)) {
+    return undefined;
+  }
+  const value = message["reasoning_content"] ?? message["reasoning"];
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
 export class OllamaResponseConverter {
   async toGeneric(
     response: unknown,
@@ -74,8 +98,12 @@ export class OllamaResponseConverter {
                 ? ollamaResp.message.role
                 : "assistant",
             content: responseContent,
+            ...(typeof ollamaResp.message?.thinking === "string" &&
+              ollamaResp.message.thinking !== "" && {
+                reasoning_content: ollamaResp.message.thinking,
+              }),
           },
-          finishReason: ollamaResp.done === true ? "stop" : null,
+          finishReason: finishFromDone(ollamaResp),
         },
       ],
 
@@ -195,9 +223,10 @@ export class OllamaResponseConverter {
             : "assistant",
         content:
           typeof content === "string" ? content : JSON.stringify(content),
-        thinking: "",
+        thinking: thinkingOf(choice?.message) ?? "",
       },
       done: true,
+      done_reason: finishReasonOf(choice) === "length" ? "length" : "stop",
     };
     const toolCalls = choice?.message.tool_calls ?? [];
     if (toolCalls.length > 0 && ollamaResponse.message) {

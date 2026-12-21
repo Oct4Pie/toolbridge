@@ -42,8 +42,14 @@ export const ollamaToolCallChunk = (
   model: string,
   calls: ExtractedToolCall[],
 ): Chunk => {
-  const toolCalls = calls.map((call) => ({
-    function: { name: call.name, arguments: toArguments(call.arguments) },
+  const stamp = Date.now();
+  const toolCalls = calls.map((call, index) => ({
+    id: `call_${stamp}_${index}`,
+    function: {
+      index,
+      name: call.name,
+      arguments: toArguments(call.arguments),
+    },
   }));
   return endpoint === "chat"
     ? {
@@ -101,5 +107,10 @@ export const toOllamaShape = (
       : typeof messageRecord?.["content"] === "string"
         ? messageRecord["content"]
         : "";
-  return { ...rest, response: text };
+  const thinking = messageRecord?.["thinking"];
+  return {
+    ...rest,
+    response: text,
+    ...(typeof thinking === "string" && thinking !== "" && { thinking }),
+  };
 };

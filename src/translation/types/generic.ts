@@ -1,11 +1,7 @@
 export type LLMProvider = "openai" | "ollama";
 
 export type GenericMessageRole =
-  | "system"
-  | "user"
-  | "assistant"
-  | "tool"
-  | "function";
+  "system" | "user" | "assistant" | "tool" | "function";
 
 export interface GenericTool {
   type: "function";
@@ -48,6 +44,7 @@ export interface GenericMessage {
   tool_calls?: GenericToolCall[];
   tool_call_id?: string;
   refusal?: string;
+  reasoning_content?: string;
 }
 
 export type GenericResponseFormat =
@@ -91,6 +88,7 @@ export interface GenericLLMRequest {
   tools?: GenericTool[];
   toolChoice?: GenericToolChoice;
   parallelToolCalls?: boolean;
+  reasoningEffort?: string;
 
   responseFormat?: GenericResponseFormat;
 
@@ -114,6 +112,8 @@ export interface GenericLLMRequest {
       mirostatTau?: number;
       tfsZ?: number;
       keepAlive?: string;
+      think?: boolean | string;
+      options?: Record<string, unknown>;
     };
     openai?: {
       user?: string;
@@ -221,6 +221,7 @@ export interface GenericStreamChunk {
         };
       }>;
       refusal?: string;
+      reasoning_content?: string;
     };
     finishReason?:
       | "stop"

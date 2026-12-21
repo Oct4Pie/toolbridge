@@ -90,6 +90,11 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     if (response.model) {
       this.state.model = response.model;
     }
+    const error = (response as { error?: unknown }).error;
+    if (error !== undefined) {
+      this.fail(typeof error === "string" ? error : JSON.stringify(error));
+      return;
+    }
 
     const content =
       typeof response.message?.content === "string"
@@ -126,20 +131,23 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
           );
         }
       } else {
-        const thinking = response.message?.thinking;
-        if (
-          this.endpoint === "chat" &&
-          typeof thinking === "string" &&
-          thinking
-        ) {
-          this.writeLine({
-            ...ollamaTextChunk(
-              this.endpoint,
-              this.state.model || "unknown-model",
-              "",
-            ),
-            message: { role: "assistant", content: "", thinking },
-          });
+        const thinking =
+          response.message?.thinking ??
+          (response as { thinking?: unknown }).thinking;
+        if (typeof thinking === "string" && thinking) {
+          const base = ollamaTextChunk(
+            this.endpoint,
+            this.state.model || "unknown-model",
+            "",
+          );
+          this.writeLine(
+            this.endpoint === "chat"
+              ? {
+                  ...base,
+                  message: { role: "assistant", content: "", thinking },
+                }
+              : { ...base, thinking },
+          );
         }
         if (content) {
           this.writeDetection(this.processToolCallDetection(content));
@@ -195,8 +203,31 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     return out;
   }
 
+  // An Ollama stream that stops without done:true was cut off upstream.
+  private fail(message: string): void {
+    if (this.isClosed()) {
+      return;
+    }
+    logger.error(`[${this.processorName}] Upstream stream error: ${message}`);
+    this.markClosed();
+    this.writeLine({ error: message });
+    try {
+      this.res.end();
+    } catch (e) {
+      logger.debug(
+        `[${this.processorName}] Response already closed:`,
+        (e as Error).message,
+      );
+    }
+  }
+
   end(): void {
-    this.finish(null);
+    if (this.state.buffer.trim() !== "") {
+      const tail = this.state.buffer;
+      this.state.buffer = "";
+      this.processLine(tail);
+    }
+    this.fail("Backend stream ended before completion");
   }
 
   close(): void {

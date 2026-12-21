@@ -1,7 +1,12 @@
 import { isRecord } from "../../utils/typeGuards.js";
 import { logTransformation } from "../base.js";
 
-import { extractOllamaExtensions, resolveModel } from "./OllamaHelpers.js";
+import {
+  effortFromThink,
+  extractOllamaExtensions,
+  resolveModel,
+  thinkFromEffort,
+} from "./OllamaHelpers.js";
 
 import type { OllamaMessage, OllamaRequest } from "../../../types/ollama.js";
 import type {
@@ -86,6 +91,25 @@ function parseToolArguments(
   }
 }
 
+function effortField(think: unknown): { reasoningEffort?: string } {
+  const effort = effortFromThink(think);
+  return effort === undefined ? {} : { reasoningEffort: effort };
+}
+
+function toOllamaRole(role: string): OllamaMessage["role"] {
+  if (role === "assistant" || role === "tool" || role === "user") {
+    return role;
+  }
+  return "system";
+}
+
+// OpenAI-compatible backends name reasoning differently.
+function messageThinking(msg: GenericMessage): string | undefined {
+  const raw = msg as GenericMessage & { reasoning?: unknown };
+  const value = raw.reasoning_content ?? raw.reasoning;
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
 export class OllamaRequestConverter {
   async toGeneric(
     request: unknown,
@@ -144,6 +168,7 @@ export class OllamaRequestConverter {
         seed: ollamaReq.options.seed,
       }),
       ...(ollamaReq.stop !== undefined && { stop: ollamaReq.stop }),
+      ...effortField(ollamaReq.think),
 
       ...(Array.isArray(ollamaReq.tools) &&
         ollamaReq.tools.length > 0 && {
@@ -191,7 +216,16 @@ export class OllamaRequestConverter {
       }),
     };
 
-    const options: NonNullable<OllamaRequest["options"]> = {};
+    const ollamaExt = request.extensions?.ollama;
+    const think = ollamaExt?.think ?? thinkFromEffort(request.reasoningEffort);
+    if (think !== undefined) {
+      ollamaRequest.think = think;
+    }
+
+    // Ollama clients keep every option they sent; mapped fields override.
+    const options: NonNullable<OllamaRequest["options"]> = {
+      ...ollamaExt?.options,
+    };
 
     if (typeof request.maxTokens === "number") {
       options.num_predict = request.maxTokens;
@@ -268,13 +302,18 @@ export class OllamaRequestConverter {
 
       if (role === "assistant") {
         const toolCalls = this.toGenericToolCalls(msg["tool_calls"], index);
+        const thinking =
+          typeof msg["thinking"] === "string" && msg["thinking"] !== ""
+            ? { reasoning_content: msg["thinking"] }
+            : {};
         if (toolCalls.length > 0) {
           openCalls = [...toolCalls];
-          result.push({ role, content, tool_calls: toolCalls });
+          result.push({ role, content, tool_calls: toolCalls, ...thinking });
         } else {
           result.push({
             role,
             content: toContentParts(content, msg["images"]),
+            ...thinking,
           });
         }
         return;
@@ -369,6 +408,7 @@ export class OllamaRequestConverter {
 
     for (const msg of messages) {
       const { content, images } = splitContent(msg.content);
+      const thinking = messageThinking(msg);
 
       if (
         msg.role === "assistant" &&
@@ -378,6 +418,7 @@ export class OllamaRequestConverter {
         result.push({
           role: "assistant",
           content,
+          ...(thinking !== undefined && { thinking }),
           tool_calls: msg.tool_calls.map((call) => {
             namesById.set(call.id, call.function.name);
             return {
@@ -402,14 +443,18 @@ export class OllamaRequestConverter {
           role: "tool",
           content,
           ...(name !== undefined && { tool_name: name }),
+          ...(msg.tool_call_id !== undefined && {
+            tool_call_id: msg.tool_call_id,
+          }),
         });
         continue;
       }
 
       result.push({
-        role: msg.role,
+        role: toOllamaRole(msg.role),
         content,
         ...(images.length > 0 && { images }),
+        ...(msg.role === "assistant" && thinking !== undefined && { thinking }),
       });
     }
 

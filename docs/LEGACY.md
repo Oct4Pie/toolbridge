@@ -31,6 +31,20 @@ The default prompts for XML tool calls. Enable native tools with `tools.passTool
 default reminder threshold is 10 messages or roughly 3,000 tokens. The default stream
 buffer is 1 MiB and the default connection timeout is 120 seconds.
 
+Anthropic clients can use `POST /v1/messages` and `/v1/messages/count_tokens` (a rough
+estimate). Requests become chat completions, so XML tool calls work there too. Thinking
+blocks are not returned. For Claude Code:
+
+```sh
+export ANTHROPIC_BASE_URL=http://localhost:3100
+export ANTHROPIC_AUTH_TOKEN=<a TOOLBRIDGE_API_KEYS key, or anything without one>
+export ANTHROPIC_MODEL=qwen3 ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen3
+```
+
+Set `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` when the model's
+context is smaller than Claude's. `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` trims beta
+fields the proxy ignores anyway.
+
 `POST /v1/responses` takes OpenAI Responses API requests and runs them through the same chat path,
 so XML tools and Ollama backends work there too. It is stateless: send the full input each time, as
 Codex does. `previous_response_id` and `conversation` return 400. Custom tools such as Codex's
