@@ -1,3 +1,8 @@
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
@@ -33,5 +38,61 @@ describe("buildBackendHeaders key selection", () => {
         `Bearer ${OPENAI_BACKEND_API_KEY}`,
       );
     }
+  });
+});
+
+const headerUtilsModule = pathToFileURL(
+  join(fileURLToPath(import.meta.url), "../../../../utils/http/headerUtils.js"),
+).href;
+const KEY_VARS = [
+  "BACKEND_LLM_API_KEY",
+  "OPENAI_API_KEY",
+  "OpenAI Backend_API_KEY",
+  "OLLAMA_API_KEY",
+];
+
+/** The Authorization header buildBackendHeaders sends to an Ollama target. */
+function ollamaAuthorization(
+  clientAuthHeader: string | undefined,
+  ollamaApiKey?: string,
+): string | null {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !KEY_VARS.includes(name)),
+  ) as NodeJS.ProcessEnv;
+  env["DOTENV_CONFIG_PATH"] = "/dev/null";
+  env["BACKEND_LLM_BASE_URL"] = "http://127.0.0.1:1";
+  if (ollamaApiKey) {
+    env["OLLAMA_API_KEY"] = ollamaApiKey;
+  }
+  const script = `
+    const { buildBackendHeaders } = await import(${JSON.stringify(headerUtilsModule)});
+    const headers = buildBackendHeaders(${JSON.stringify(clientAuthHeader ?? null)} ?? undefined, {}, "chat", "ollama", "ollama");
+    console.log(JSON.stringify(headers.Authorization ?? null));
+  `;
+  return JSON.parse(
+    execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: tmpdir(),
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim(),
+  ) as string | null;
+}
+
+describe("buildBackendHeaders client Authorization for Ollama targets", () => {
+  it("forwards the client's header when no OLLAMA_API_KEY is set", () => {
+    expect(ollamaAuthorization("Bearer client-key")).to.equal(
+      "Bearer client-key",
+    );
+  });
+
+  it("prefers OLLAMA_API_KEY over the client's header", () => {
+    expect(ollamaAuthorization("Bearer client-key", "server-key")).to.equal(
+      "Bearer server-key",
+    );
+  });
+
+  it("sends no Authorization when neither is set", () => {
+    expect(ollamaAuthorization(undefined)).to.equal(null);
   });
 });
