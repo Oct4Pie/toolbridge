@@ -1,4 +1,4 @@
-import { HTTP_REFERER, PLACEHOLDER_API_KEY, X_TITLE } from "../../config.js";
+import { HTTP_REFERER, X_TITLE } from "../../config.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../../handlers/formatDetector.js";
 import { logger } from "../../logging/index.js";
 import {
@@ -51,7 +51,7 @@ export function buildBackendHeaders(
     ? currentOllamaApiKey()
     : currentOpenAIBackendApiKey();
 
-  if (serverKey && serverKey !== PLACEHOLDER_API_KEY) {
+  if (serverKey) {
     headers["Authorization"] = `Bearer ${serverKey}`;
     logger.debug(
       `[AUTH] Using configured ${useOllamaAuth ? "OLLAMA_API_KEY" : "BACKEND_LLM_API_KEY"} for ${clientFormat} format client`,

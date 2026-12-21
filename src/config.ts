@@ -281,6 +281,15 @@ export const config: ToolBridgeConfig = {
 
 export const PLACEHOLDER_API_KEY = config.validation.placeholders.apiKey;
 
+/**
+ * Whether an API key value counts as not set: empty, whitespace, or the
+ * placeholder in any letter case (.env.example has it in lowercase).
+ */
+export function isUnsetApiKey(value: string | undefined): boolean {
+  const key = value?.trim() ?? "";
+  return key === "" || key.toLowerCase() === PLACEHOLDER_API_KEY.toLowerCase();
+}
+
 export const SERVING_MODE = config.server.servingMode.toLowerCase() as
   | "openai"
   | "ollama";
@@ -429,10 +438,7 @@ export function validateConfig(): void {
   }
 
   if (!IS_OLLAMA_MODE) {
-    if (
-      BACKEND_LLM_API_KEY === "" ||
-      BACKEND_LLM_API_KEY === PLACEHOLDER_API_KEY
-    ) {
+    if (isUnsetApiKey(BACKEND_LLM_API_KEY)) {
       errors.push(
         "BACKEND_LLM_API_KEY is required for OpenAI-compatible backends (set in .env)",
       );
