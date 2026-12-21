@@ -1,10 +1,3 @@
-/**
- * License Provider
- *
- * Provides license text for models. Currently returns Apache 2.0 license
- * as a fallback for all models.
- */
-
 const APACHE_LICENSE_TEXT = `                                 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -208,31 +201,22 @@ const APACHE_LICENSE_TEXT = `                                 Apache License
    limitations under the License.`;
 
 export class LicenseProvider {
-  /**
-   * Get license text for a model
-   *
-   * @param metadata - Model metadata that may contain license information
-   * @returns License text (defaults to Apache 2.0)
-   */
   getLicense(metadata: Record<string, unknown> = {}): string {
     const licenseCandidate = Object.entries(metadata).find(
       ([key, value]) =>
-        key.toLowerCase().includes('license') &&
-        typeof value === 'string' &&
-        value.trim().length > 0
+        key.toLowerCase().includes("license") &&
+        typeof value === "string" &&
+        value.trim().length > 0,
     );
 
     if (licenseCandidate) {
       const candidateValue = (licenseCandidate[1] as string).trim();
-      // If explicitly Apache 2.0, use full text
-      if (candidateValue.toLowerCase() === 'apache-2.0') {
+      if (candidateValue.toLowerCase() === "apache-2.0") {
         return APACHE_LICENSE_TEXT;
       }
-      // Otherwise return the license string from metadata
       return candidateValue;
     }
 
-    // Default to Apache 2.0
     return APACHE_LICENSE_TEXT;
   }
 }

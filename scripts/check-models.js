@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-// Check available models from Deepinfra via ToolBridge
-
 import http from "http";
 
 const options = {
@@ -27,7 +25,9 @@ const req = http.request(options, (res) => {
   res.on("end", () => {
     try {
       const response = JSON.parse(data);
-      process.stdout.write(`Available models:\n${JSON.stringify(response, null, 2)}\n`);
+      process.stdout.write(
+        `Available models:\n${JSON.stringify(response, null, 2)}\n`,
+      );
     } catch (_err) {
       process.stdout.write(`Raw response: ${data}\n`);
     }
@@ -35,7 +35,9 @@ const req = http.request(options, (res) => {
 });
 
 req.on("error", (err) => {
-  process.stderr.write(`Request failed: ${err && err.message ? err.message : String(err)}\n`);
+  process.stderr.write(
+    `Request failed: ${err && err.message ? err.message : String(err)}\n`,
+  );
 });
 
 req.end();

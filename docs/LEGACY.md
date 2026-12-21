@@ -1,0 +1,35 @@
+# Standalone proxy
+
+Use Node.js 20 or newer. Clone the [repository](https://github.com/Oct4Pie/toolbridge) and run:
+
+```sh
+npm ci
+cp .env.example .env
+npm start
+```
+
+Set `BACKEND_LLM_API_KEY` for an OpenAI-compatible backend or configure an Ollama URL and
+`OLLAMA_API_KEY` if it requires one. In `config.json`, choose the client protocol with
+`server.servingMode` and the upstream with `backends.defaultMode`. Clients use
+`http://localhost:3100/v1` for OpenAI or `http://localhost:3100` for Ollama. The
+`x-backend-format` header selects the upstream protocol for a request.
+
+```sh
+docker build -t toolbridge .
+docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge
+```
+
+Set `TOOLBRIDGE_API_KEYS` to comma-separated client keys for shared access. The image runs
+in production mode and requires keys on non-loopback binds unless you set
+`TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true`. Reserve that setting for local use or an authenticating
+front proxy. Anyone who can call an open proxy can spend its upstream key. Client auth disables
+`Bearer ollama` routing and blocks Ollama model management unless
+`TOOLBRIDGE_OLLAMA_MANAGEMENT=true`. Keep debug logging off when prompts are sensitive.
+
+The default prompts for XML tool calls. Enable native tools with `tools.passTools`,
+`TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
+default reminder threshold is 10 messages or roughly 3,000 tokens. The default stream
+buffer is 1 MiB and the default connection timeout is 120 seconds.
+
+[Copilot and Ollama demo](https://github.com/user-attachments/assets/1992fe23-4b41-472e-a443-836abc2f1cd9) ·
+[VPS deployment](../deploy/README.md) · [EKS reference](../infra/README.md)

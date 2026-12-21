@@ -1,8 +1,3 @@
-/**
- * Comprehensive test for passTools=false across ALL mode combinations
- * Verifies that tools are NEVER passed to backend when passTools=false
- */
-
 import { expect } from "chai";
 import { describe, it } from "mocha";
 import { translate } from "../../../translation/index.js";
@@ -117,18 +112,27 @@ describe("passTools=false: ALL mode combinations", () => {
   });
 
   it("ALL modes inject XML instructions when passTools=false", async () => {
-    const modes: Array<{ from: "openai" | "ollama"; to: "openai" | "ollama" }> = [
-      { from: "openai", to: "openai" },
-      { from: "openai", to: "ollama" },
-      { from: "ollama", to: "openai" },
-      { from: "ollama", to: "ollama" },
-    ];
+    const modes: Array<{ from: "openai" | "ollama"; to: "openai" | "ollama" }> =
+      [
+        { from: "openai", to: "openai" },
+        { from: "openai", to: "ollama" },
+        { from: "ollama", to: "openai" },
+        { from: "ollama", to: "ollama" },
+      ];
 
     for (const { from, to } of modes) {
       const request =
         from === "openai"
-          ? { model: "gpt-4", messages: [{ role: "user" as const, content: "Test" }], tools: [testTool] }
-          : { model: "llama3.2", messages: [{ role: "user" as const, content: "Test" }], tools: [testTool] };
+          ? {
+              model: "gpt-4",
+              messages: [{ role: "user" as const, content: "Test" }],
+              tools: [testTool],
+            }
+          : {
+              model: "llama3.2",
+              messages: [{ role: "user" as const, content: "Test" }],
+              tools: [testTool],
+            };
 
       const result = await translate({
         from,
@@ -142,18 +146,22 @@ describe("passTools=false: ALL mode combinations", () => {
 
       expect(result.success).to.be.true;
 
-      const output = result.data as { messages: Array<{ role: string; content: string }> };
-      const systemMessage = output.messages.find((msg) => msg.role === "system");
+      const output = result.data as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      const systemMessage = output.messages.find(
+        (msg) => msg.role === "system",
+      );
 
       expect(
         systemMessage,
-        `${from}→${to}: Should have system message with XML instructions`
+        `${from}→${to}: Should have system message with XML instructions`,
       ).to.not.be.undefined;
 
       if (systemMessage) {
         expect(
           systemMessage.content,
-          `${from}→${to}: System message should contain XML instructions`
+          `${from}→${to}: System message should contain XML instructions`,
         ).to.include("<tool_code>");
       }
     }

@@ -5,7 +5,10 @@ import { before, describe, it } from "mocha";
 import { detectPotentialToolCall } from "../../handlers/toolCallHandler.js";
 import { extractToolCall } from "../../parsers/xml/index.js";
 
-import type { ToolCallDetectionResult, ExtractedToolCall } from "../../types/index.js";
+import type {
+  ToolCallDetectionResult,
+  ExtractedToolCall,
+} from "../../types/index.js";
 
 const htmlToolContent: string = `<!DOCTYPE html>
 <html lang="en">
@@ -78,7 +81,7 @@ describe("HTML in Tool Parameters Tests", function () {
   });
 
   describe("XML Parser with HTML in tool", function () {
-    it("should correctly parse XML with HTML content", function () {
+    it("parse XML with HTML content", function () {
       let completeXml = "<insert_edit_into_file>\n";
       completeXml +=
         "  <explanation>Add HTML content to the file</explanation>\n";
@@ -87,7 +90,10 @@ describe("HTML in Tool Parameters Tests", function () {
       completeXml += "</insert_edit_into_file>";
 
       const knownToolNames: string[] = ["insert_edit_into_file"];
-      const result: ExtractedToolCall | null = extractToolCall(completeXml, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        completeXml,
+        knownToolNames,
+      );
 
       assert.ok(result, "Result should not be null");
       assert.strictEqual(
@@ -96,25 +102,38 @@ describe("HTML in Tool Parameters Tests", function () {
         "Tool name should match",
       );
       assert.ok(
-        Object.keys(result.arguments as Record<string, unknown>).includes("code"),
+        Object.keys(result.arguments as Record<string, unknown>).includes(
+          "code",
+        ),
         "Arguments should include code",
       );
       {
-        const codeValue = (result.arguments as Record<string, unknown>)['code'];
-        const codeStr = typeof codeValue === 'string' ? codeValue : String(codeValue ?? '');
-        assert.ok(codeStr.includes("<!DOCTYPE html>"), "HTML in code param should be preserved");
-        assert.ok(codeStr.includes("if (x < 10 && y > 5)"), "JS comparison operators should be preserved");
+        const codeValue = (result.arguments as Record<string, unknown>)["code"];
+        const codeStr =
+          typeof codeValue === "string" ? codeValue : String(codeValue ?? "");
+        assert.ok(
+          codeStr.includes("<!DOCTYPE html>"),
+          "HTML in code param should be preserved",
+        );
+        assert.ok(
+          codeStr.includes("if (x < 10 && y > 5)"),
+          "JS comparison operators should be preserved",
+        );
       }
       {
-        const codeValue = (result.arguments as Record<string, unknown>)['code'];
-        const codeStr = typeof codeValue === 'string' ? codeValue : String(codeValue ?? '');
-        assert.ok(codeStr.includes('<img src="image.jpg">'), "Self-closing HTML tags should be preserved");
+        const codeValue = (result.arguments as Record<string, unknown>)["code"];
+        const codeStr =
+          typeof codeValue === "string" ? codeValue : String(codeValue ?? "");
+        assert.ok(
+          codeStr.includes('<img src="image.jpg">'),
+          "Self-closing HTML tags should be preserved",
+        );
       }
     });
   });
 
   describe("Accumulated buffer parsing with HTML in tool", function () {
-    it("should correctly process and accumulate XML with HTML content", function () {
+    it("process and accumulate XML with HTML content", function () {
       const knownToolNames: string[] = ["insert_edit_into_file"];
       let buffer = "";
       let isComplete = false;
@@ -123,28 +142,29 @@ describe("HTML in Tool Parameters Tests", function () {
 
       for (let i = 0; i < chunks.length - 1; i++) {
         const chunk = chunks[i];
-        if (!chunk) { continue; }
+        if (!chunk) {
+          continue;
+        }
         const match = chunk.match(/data: (.*)\n\n/);
         if (match?.[1]) {
           try {
             const data = JSON.parse(match[1]);
             const contentDelta = data.choices?.[0]?.delta?.content;
-                    if (contentDelta) {
+            if (contentDelta) {
               buffer += contentDelta;
 
-              const potential: ToolCallDetectionResult = detectPotentialToolCall(buffer, knownToolNames);
+              const potential: ToolCallDetectionResult =
+                detectPotentialToolCall(buffer, knownToolNames);
               isPotential = potential.isPotential;
 
               if (potential.isCompletedXml) {
                 isComplete = true;
                 try {
-                  toolCallResult = extractToolCall(
-                    buffer,
-                    knownToolNames,
-                  );
+                  toolCallResult = extractToolCall(buffer, knownToolNames);
                   break;
                 } catch (_err: unknown) {
-                  const errorMessage = _err instanceof Error ? _err.message : 'Unknown error';
+                  const errorMessage =
+                    _err instanceof Error ? _err.message : "Unknown error";
                   console.log(
                     "Expected parse error during test:",
                     errorMessage,
@@ -153,7 +173,8 @@ describe("HTML in Tool Parameters Tests", function () {
               }
             }
           } catch (_err: unknown) {
-            const errorMessage = _err instanceof Error ? _err.message : 'Unknown error';
+            const errorMessage =
+              _err instanceof Error ? _err.message : "Unknown error";
             console.log("Error during HTML tool test:", errorMessage);
           }
         }
@@ -169,14 +190,25 @@ describe("HTML in Tool Parameters Tests", function () {
         "Tool name should match",
       );
       assert.ok(
-        Object.keys(toolCallResult.arguments as Record<string, unknown>).includes("code"),
+        Object.keys(
+          toolCallResult.arguments as Record<string, unknown>,
+        ).includes("code"),
         "Arguments should include code",
       );
       {
-        const codeValue = (toolCallResult.arguments as Record<string, unknown>)['code'];
-        const codeStr = typeof codeValue === 'string' ? codeValue : String(codeValue ?? '');
-        assert.ok(codeStr.includes("<!DOCTYPE html>"), "HTML content should be preserved");
-        assert.ok(codeStr.includes("if (x < 10 && y > 5)"), "JS comparison operators should be preserved");
+        const codeValue = (toolCallResult.arguments as Record<string, unknown>)[
+          "code"
+        ];
+        const codeStr =
+          typeof codeValue === "string" ? codeValue : String(codeValue ?? "");
+        assert.ok(
+          codeStr.includes("<!DOCTYPE html>"),
+          "HTML content should be preserved",
+        );
+        assert.ok(
+          codeStr.includes("if (x < 10 && y > 5)"),
+          "JS comparison operators should be preserved",
+        );
       }
     });
   });

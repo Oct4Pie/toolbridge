@@ -1,0 +1,67 @@
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    env_file: [{path: postgres.env, format: raw}]
+    environment: {POSTGRES_USER: toolbridge, POSTGRES_DB: toolbridge}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: [CMD, pg_isready, -U, toolbridge, -d, toolbridge]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+  redis:
+    image: redis:8-alpine
+    command: [redis-server, --appendonly, "yes", --maxmemory, 128mb, --maxmemory-policy, noeviction]
+    volumes: ["redis:/data"]
+    networks: [data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+  gateway:
+    image: ${GATEWAY_IMAGE}
+    env_file: [{path: secrets.env, format: raw}]
+    environment:
+      TOOLBRIDGE_GATEWAY: "true"
+      PROXY_PORT: "3100"
+      GATEWAY_REDIS_URL: redis://redis:6379
+      GATEWAY_USAGE_TABLE: ${GATEWAY_USAGE_TABLE}
+      AWS_REGION: ${AWS_REGION}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [data, edge]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3100/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    init: true
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging: *logging
+  caddy:
+    image: caddy:2-alpine
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    ports: ["80:80", "443:443"]
+    networks: [edge]
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  data: {internal: true}
+  edge: {}
+volumes:
+  postgres:
+  redis:
+  caddy:

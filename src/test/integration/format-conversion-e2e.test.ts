@@ -1,54 +1,36 @@
-/**
- * FORMAT CONVERSION END-TO-END TESTS
- *
- * Tests ALL format conversions in BOTH directions with REAL clients:
- * - OpenAI SDK ⟷ OpenAI-compatible Backend
- * - Ollama Format ⟷ OpenAI-compatible Backend
- * - OpenAI SDK ⟷ Ollama Backend
- * - Ollama Format ⟷ Ollama Backend
- *
- * Validates:
- * - Request format conversion (OpenAI ⇄ Ollama)
- * - Response format conversion
- * - Streaming (SSE and NDJSON)
- * - Tool calling with XML wrapper injection
- * - Advanced features (response_format, stream_options, multimodal)
- * - Error handling
- * - Performance validation
- *
- * NO MOCKS - 100% real API calls
- */
-
 import { expect } from "chai";
 import { after, before, describe, it } from "mocha";
 import OpenAI from "openai";
 
 import { BACKEND_LLM_BASE_URL } from "../../config.js";
-import { setupTestServer, type TestServerSetup } from "../utils/testServerHelpers.js";
+import {
+  setupTestServer,
+  type TestServerSetup,
+} from "../utils/testServerHelpers.js";
 import { TEST_CONFIG } from "../utils/testConfig.js";
 import { readSSEBody } from "../utils/sseUtils.js";
 import { readNdjsonStream } from "../utils/ndjsonUtils.js";
 import { weatherTool } from "../fixtures/tools.js";
 
-// Environment configuration
 const TEST_MODEL_OPENAI_COMPATIBLE = TEST_CONFIG.TEST_MODEL;
 const TEST_MODEL_OLLAMA = TEST_CONFIG.TEST_MODEL_OLLAMA ?? "llama3.2:1b";
 const BACKEND_API_KEY = process.env.BACKEND_LLM_API_KEY ?? "sk-test";
-const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL ?? TEST_CONFIG.backends.ollamaUrl;
+const OLLAMA_BASE_URL =
+  process.env.OLLAMA_BASE_URL ?? TEST_CONFIG.backends.ollamaUrl;
 const RUN_REAL_BACKEND_TESTS = process.env["RUN_REAL_BACKEND_TESTS"] === "true";
 const describeReal = RUN_REAL_BACKEND_TESTS ? describe : describe.skip;
 
-describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
+describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function () {
   this.timeout(120000);
 
   let server: TestServerSetup;
   let ollamaAvailable = false;
 
-  before(async function() {
+  before(async function () {
     this.timeout(20000);
 
-    console.log("\n🔄 FORMAT CONVERSION END-TO-END TESTS");
-    console.log("=====================================");
+    console.log("\nFORMAT CONVERSION END-TO-END TESTS");
+
     console.log(`Model: ${TEST_MODEL_OPENAI_COMPATIBLE}`);
     console.log(`Backend: ${BACKEND_LLM_BASE_URL}`);
     console.log(`OpenAI-compatible: ${TEST_MODEL_OPENAI_COMPATIBLE}`);
@@ -63,7 +45,6 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
 
     console.log(`Proxy: ${server.baseUrl}`);
 
-    // Check Ollama availability
     try {
       const response = await fetch(`${OLLAMA_BASE_URL}/api/tags`);
       if (response.ok) {
@@ -78,14 +59,12 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
   });
 
   after(async () => {
-    console.log("\n🛑 Stopping proxy server...");
+    console.log("\nStopping proxy server...");
     await server.cleanup();
     console.log("✓ ToolBridge proxy stopped");
   });
 
-  // SECTION 1: OpenAI SDK → OpenAI-compatible Backend
-
-  describe("1️⃣ OpenAI SDK → OpenAI-compatible Backend", () => {
+  describe("OpenAI SDK → OpenAI-compatible Backend", () => {
     let client: OpenAI;
 
     before(() => {
@@ -95,11 +74,14 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
     });
 
-    it("should handle basic chat completion (non-streaming)", async () => {
+    it("handle basic chat completion (non-streaming)", async () => {
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         messages: [
-          { role: "user", content: "Say 'Hello from OpenAI SDK' and nothing else." }
+          {
+            role: "user",
+            content: "Say 'Hello from OpenAI SDK' and nothing else.",
+          },
         ],
         max_tokens: 50,
       });
@@ -112,15 +94,15 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.choices).to.have.lengthOf.at.least(1);
       expect(response.choices[0]).to.have.property("message");
       expect(response.choices[0]?.message.content).to.be.a("string");
-      expect(response.choices[0]?.message.content?.toLowerCase()).to.include("hello");
+      expect(response.choices[0]?.message.content?.toLowerCase()).to.include(
+        "hello",
+      );
     });
 
-    it("should handle OpenAI format request", async () => {
+    it("handle OpenAI format request", async () => {
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
-        messages: [
-          { role: "user", content: "Say 'OpenAI format works'" }
-        ],
+        messages: [{ role: "user", content: "Say 'OpenAI format works'" }],
         max_tokens: 50,
       });
       console.log("OpenAI→OpenAI-compatible: ✓ Response received");
@@ -129,13 +111,13 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.choices[0]?.message.content).to.be.a("string");
     });
 
-    it("should handle streaming chat completion", async function() {
+    it("handle streaming chat completion", async function () {
       this.timeout(30000);
 
       const stream = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         messages: [
-          { role: "user", content: "Count to 3, one number per line." }
+          { role: "user", content: "Count to 3, one number per line." },
         ],
         stream: true,
         max_tokens: 50,
@@ -180,21 +162,21 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       if (chunks.length > 0) {
         expect(chunks.length).to.be.greaterThan(0);
         expect(fullText.length).to.be.greaterThan(0);
-        console.log("✅ Streaming works (premature close is backend behavior)");
+        console.log("Streaming works (premature close is backend behavior)");
       } else {
-        console.log("Note: No chunks received - streaming may not be supported");
+        console.log(
+          "Note: No chunks received - streaming may not be supported",
+        );
         this.skip();
       }
     });
 
-    it("should handle OpenAI streaming", async function() {
+    it("handle OpenAI streaming", async function () {
       this.timeout(30000);
 
       const stream = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
-        messages: [
-          { role: "user", content: "Count: 1, 2, 3" }
-        ],
+        messages: [{ role: "user", content: "Count: 1, 2, 3" }],
         stream: true,
         max_tokens: 50,
       });
@@ -231,10 +213,8 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // SECTION 2: Ollama Format → OpenAI-compatible Backend
-
-  describe("2️⃣ Ollama Format → OpenAI-compatible Backend", () => {
-    it("should convert Ollama /api/chat to OpenAI format", async () => {
+  describe("Ollama Format → OpenAI-compatible Backend", () => {
+    it("convert Ollama /api/chat to OpenAI format", async () => {
       const response = await fetch(`${server.baseUrl}/api/chat`, {
         method: "POST",
         headers: {
@@ -242,9 +222,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         },
         body: JSON.stringify({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
-          messages: [
-            { role: "user", content: "Say 'Ollama format works'" }
-          ],
+          messages: [{ role: "user", content: "Say 'Ollama format works'" }],
           stream: false,
         }),
       });
@@ -252,15 +230,22 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.ok).to.be.true;
       const data = await response.json();
 
-      console.log("Ollama→OpenAI-compatible: ✓ Response received with", Object.keys(data).length, "fields");
+      console.log(
+        "Ollama→OpenAI-compatible: ✓ Response received with",
+        Object.keys(data).length,
+        "fields",
+      );
 
       expect(data).to.exist;
 
-      const hasContent = data.message?.content || data.response || data.choices?.[0]?.message?.content;
+      const hasContent =
+        data.message?.content ||
+        data.response ||
+        data.choices?.[0]?.message?.content;
       expect(hasContent).to.exist;
     });
 
-    it("should convert Ollama native request to backend format", async () => {
+    it("convert Ollama native request to backend format", async () => {
       const ollamaRequest = {
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         prompt: "Say 'Hello from Ollama format' and nothing else.",
@@ -268,7 +253,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         options: {
           temperature: 0.7,
           num_predict: 50,
-        }
+        },
       };
 
       const response = await fetch(`${server.baseUrl}/api/chat`, {
@@ -282,7 +267,10 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.ok).to.be.true;
       const data = await response.json();
 
-      console.log("Ollama native response: ✓", data.done ? "Complete" : "Partial");
+      console.log(
+        "Ollama native response: ✓",
+        data.done ? "Complete" : "Partial",
+      );
 
       expect(data).to.have.property("model");
       expect(data).to.have.property("done");
@@ -293,7 +281,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(hasResponse.toLowerCase()).to.include("hello");
     });
 
-    it("should handle Ollama streaming format", async () => {
+    it("handle Ollama streaming format", async () => {
       const response = await fetch(`${server.baseUrl}/api/chat`, {
         method: "POST",
         headers: {
@@ -301,9 +289,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         },
         body: JSON.stringify({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
-          messages: [
-            { role: "user", content: "Count to 3" }
-          ],
+          messages: [{ role: "user", content: "Count to 3" }],
           stream: true,
         }),
       });
@@ -317,14 +303,14 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       }
     });
 
-    it("should handle Ollama native streaming", async () => {
+    it("handle Ollama native streaming", async () => {
       const ollamaRequest = {
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         prompt: "Count: 1, 2, 3",
         stream: true,
         options: {
           num_predict: 50,
-        }
+        },
       };
 
       const response = await fetch(`${server.baseUrl}/api/chat`, {
@@ -336,19 +322,21 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
 
       expect(response.ok).to.be.true;
-      expect(response.headers.get("content-type")).to.include("application/x-ndjson");
+      expect(response.headers.get("content-type")).to.include(
+        "application/x-ndjson",
+      );
 
-      const { lines, done } = await readNdjsonStream(response as unknown as Response);
+      const { lines, done } = await readNdjsonStream(
+        response as unknown as Response,
+      );
       console.log("Ollama streamed chunks:", lines.length);
       expect(lines.length).to.be.greaterThan(0);
       expect(done).to.be.true;
     });
   });
 
-  // SECTION 3: OpenAI SDK → Ollama Backend (if available)
-
-  describe("3️⃣ OpenAI SDK → Ollama Backend (if available)", () => {
-    it("should convert OpenAI format to Ollama native", async function() {
+  describe("OpenAI SDK → Ollama Backend (if available)", () => {
+    it("convert OpenAI format to Ollama native", async function () {
       if (!ollamaAvailable) {
         console.log("Skipping: Ollama not available");
         this.skip();
@@ -362,9 +350,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
 
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OLLAMA,
-        messages: [
-          { role: "user", content: "Say hello" }
-        ],
+        messages: [{ role: "user", content: "Say hello" }],
         max_tokens: 50,
       });
 
@@ -374,10 +360,8 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // SECTION 4: Ollama Format → Ollama Backend (if available)
-
-  describe("4️⃣ Ollama Format → Ollama Backend (if available)", () => {
-    it("should handle native Ollama to Ollama", async function() {
+  describe("Ollama Format → Ollama Backend (if available)", () => {
+    it("handle native Ollama to Ollama", async function () {
       if (!ollamaAvailable) {
         console.log("Skipping: Ollama not available");
         this.skip();
@@ -391,9 +375,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         },
         body: JSON.stringify({
           model: TEST_MODEL_OLLAMA,
-          messages: [
-            { role: "user", content: "Say hello from Ollama" }
-          ],
+          messages: [{ role: "user", content: "Say hello from Ollama" }],
           stream: false,
         }),
       });
@@ -407,9 +389,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // SECTION 5: Advanced Features
-
-  describe("5️⃣ Advanced Features", () => {
+  describe("Advanced Features", () => {
     let client: OpenAI;
 
     before(() => {
@@ -419,16 +399,16 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
     });
 
-    it("should handle multimodal content (text array format)", async () => {
+    it("handle multimodal content (text array format)", async () => {
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         messages: [
           {
             role: "user",
             content: [
-              { type: "text", text: "Describe this: A red apple on a table." }
-            ]
-          }
+              { type: "text", text: "Describe this: A red apple on a table." },
+            ],
+          },
         ],
         max_tokens: 100,
       });
@@ -439,7 +419,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.choices[0]?.message.content?.length).to.be.greaterThan(0);
     });
 
-    it("should handle multimodal content arrays", async () => {
+    it("handle multimodal content arrays", async () => {
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         messages: [
@@ -447,30 +427,39 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
             role: "user",
             content: [
               { type: "text", text: "Describe this" },
-              { type: "text", text: "It's a simple test" }
-            ]
-          }
+              { type: "text", text: "It's a simple test" },
+            ],
+          },
         ],
         max_tokens: 50,
       });
 
-      console.log("Multimodal content: ✓", response.choices[0]?.message.content?.substring(0, 50) + "...");
+      console.log(
+        "Multimodal content: ✓",
+        response.choices[0]?.message.content?.substring(0, 50) + "...",
+      );
 
       expect(response.choices[0]?.message).to.exist;
     });
 
-    it("should handle response_format parameter correctly", async () => {
+    it("handle response_format parameter", async () => {
       try {
         const response = await client.chat.completions.create({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
           messages: [
-            { role: "user", content: "Return a JSON object with name='Alice' and age=30." }
+            {
+              role: "user",
+              content: "Return a JSON object with name='Alice' and age=30.",
+            },
           ],
           response_format: { type: "json_object" },
           max_tokens: 100,
         });
 
-        console.log("JSON response:", response.choices[0]?.message.content?.substring(0, 50) + "...");
+        console.log(
+          "JSON response:",
+          response.choices[0]?.message.content?.substring(0, 50) + "...",
+        );
 
         const content = response.choices[0]?.message.content;
         if (content) {
@@ -478,19 +467,19 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
           expect(parsed).to.be.an("object");
         }
       } catch (_error) {
-        console.log("Note: response_format may not be supported by this backend");
+        console.log(
+          "Note: response_format may not be supported by this backend",
+        );
       }
     });
 
-    it("should emit final usage chunk when stream_options.include_usage is true (if supported)", async function() {
+    it("emit final usage chunk when stream_options.include_usage is true (if supported)", async function () {
       this.timeout(25000);
 
       try {
         const stream = await client.chat.completions.create({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
-          messages: [
-            { role: "user", content: "Say hi" }
-          ],
+          messages: [{ role: "user", content: "Say hi" }],
           stream: true,
           stream_options: { include_usage: true },
           max_tokens: 50,
@@ -539,7 +528,9 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
           expect(usageData).to.have.property("completion_tokens");
           expect(usageData).to.have.property("total_tokens");
         } else {
-          console.log("Note: Backend may not support stream_options.include_usage");
+          console.log(
+            "Note: Backend may not support stream_options.include_usage",
+          );
           this.skip();
         }
       } catch (_error) {
@@ -549,9 +540,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // SECTION 6: Format Validation
-
-  describe("6️⃣ Format Validation", () => {
+  describe("Format Validation", () => {
     let client: OpenAI;
 
     before(() => {
@@ -561,17 +550,22 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
     });
 
-    it("should preserve message structure in conversions", async () => {
+    it("preserve message structure in conversions", async () => {
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         messages: [
           { role: "system", content: "You are a helpful assistant." },
-          { role: "user", content: "Say hello" }
+          { role: "user", content: "Say hello" },
         ],
         max_tokens: 50,
       });
 
-      console.log("Format validation: ✓", response.choices.length, "choices,", response.model);
+      console.log(
+        "Format validation: ✓",
+        response.choices.length,
+        "choices,",
+        response.model,
+      );
 
       expect(response).to.have.property("id");
       expect(response).to.have.property("model");
@@ -580,13 +574,13 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.choices[0]).to.have.property("message");
     });
 
-    it("should correctly convert OpenAI request with tools to backend (if supported)", async function() {
+    it("convert OpenAI request with tools to backend (if supported)", async function () {
       try {
         const response = await client.chat.completions.create({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
           messages: [
             { role: "system", content: "You are a helpful assistant." },
-            { role: "user", content: "What's the weather?" }
+            { role: "user", content: "What's the weather?" },
           ],
           tools: [weatherTool],
           max_tokens: 150,
@@ -609,9 +603,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // SECTION 7: Tool Calling Across Backends
-
-  describe("7️⃣ Tool Calling Across Backends", () => {
+  describe("Tool Calling Across Backends", () => {
     let client: OpenAI;
 
     before(() => {
@@ -621,12 +613,15 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
     });
 
-    it("should handle tool calls with XML wrapper injection (if supported)", async function() {
+    it("handle tool calls with XML wrapper injection (if supported)", async function () {
       try {
         const response = await client.chat.completions.create({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
           messages: [
-            { role: "user", content: "What is 15 + 27? Use the calculator tool." }
+            {
+              role: "user",
+              content: "What is 15 + 27? Use the calculator tool.",
+            },
           ],
           tools: [
             {
@@ -639,24 +634,29 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
                   properties: {
                     expression: {
                       type: "string",
-                      description: "The mathematical expression to evaluate"
-                    }
+                      description: "The mathematical expression to evaluate",
+                    },
                   },
-                  required: ["expression"]
-                }
-              }
-            }
+                  required: ["expression"],
+                },
+              },
+            },
           ],
           max_tokens: 200,
         });
 
-        console.log("Tool call response: ✓", response.choices.length, "choices");
+        console.log(
+          "Tool call response: ✓",
+          response.choices.length,
+          "choices",
+        );
 
         expect(response).to.have.property("choices");
         expect(response.choices[0]).to.have.property("message");
 
         const message = response.choices[0]?.message;
-        const hasToolCalls = message?.tool_calls && message.tool_calls.length > 0;
+        const hasToolCalls =
+          message?.tool_calls && message.tool_calls.length > 0;
         const hasXMLWrapper = message?.content?.includes("<toolbridge_calls>");
 
         console.log("Has tool_calls:", hasToolCalls);
@@ -674,11 +674,14 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       }
     });
 
-    it("should inject XML tools for OpenAI-compatible backend", async () => {
+    it("inject XML tools for OpenAI-compatible backend", async () => {
       const response = await client.chat.completions.create({
         model: TEST_MODEL_OPENAI_COMPATIBLE,
         messages: [
-          { role: "user", content: "What's 10+5? Use calculator if available." }
+          {
+            role: "user",
+            content: "What's 10+5? Use calculator if available.",
+          },
         ],
         tools: [
           {
@@ -690,19 +693,20 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
                 type: "object",
                 properties: {
                   a: { type: "number" },
-                  b: { type: "number" }
+                  b: { type: "number" },
                 },
-                required: ["a", "b"]
-              }
-            }
-          }
+                required: ["a", "b"],
+              },
+            },
+          },
         ],
         max_tokens: 200,
       });
 
       const message = response.choices[0]?.message;
       const content = message?.content ?? "";
-      const hasXML = content.includes("<toolbridge_calls>") || content.includes("<add>");
+      const hasXML =
+        content.includes("<toolbridge_calls>") || content.includes("<add>");
       const hasToolCalls = message?.tool_calls && message.tool_calls.length > 0;
 
       console.log("Tool response - XML:", hasXML, "tool_calls:", hasToolCalls);
@@ -710,7 +714,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(message).to.exist;
     });
 
-    it("should inject XML tools via Ollama format", async () => {
+    it("inject XML tools via Ollama format", async () => {
       const response = await fetch(`${server.baseUrl}/api/chat`, {
         method: "POST",
         headers: {
@@ -719,7 +723,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         body: JSON.stringify({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
           messages: [
-            { role: "user", content: "Multiply 6 times 7. Use multiply tool." }
+            { role: "user", content: "Multiply 6 times 7. Use multiply tool." },
           ],
           tools: [
             {
@@ -731,12 +735,12 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
                   type: "object",
                   properties: {
                     a: { type: "number" },
-                    b: { type: "number" }
+                    b: { type: "number" },
                   },
-                  required: ["a", "b"]
-                }
-              }
-            }
+                  required: ["a", "b"],
+                },
+              },
+            },
           ],
           stream: false,
         }),
@@ -745,20 +749,27 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.ok).to.be.true;
       const data = await response.json();
 
-      console.log("Ollama format tool response: ✓", data.done ? "complete" : "partial");
+      console.log(
+        "Ollama format tool response: ✓",
+        data.done ? "complete" : "partial",
+      );
 
       expect(data).to.exist;
 
-      const content = data.message?.content || data.response || data.choices?.[0]?.message?.content || "";
-      const hasXML = content.includes("<toolbridge_calls>") || content.includes("<multiply>");
+      const content =
+        data.message?.content ||
+        data.response ||
+        data.choices?.[0]?.message?.content ||
+        "";
+      const hasXML =
+        content.includes("<toolbridge_calls>") ||
+        content.includes("<multiply>");
 
       console.log("Ollama format - XML:", hasXML);
     });
   });
 
-  // SECTION 8: Error Handling
-
-  describe("8️⃣ Error Handling", () => {
+  describe("Error Handling", () => {
     let client: OpenAI;
 
     before(() => {
@@ -768,13 +779,11 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
     });
 
-    it("should handle invalid model gracefully", async () => {
+    it("handle invalid model gracefully", async () => {
       try {
         await client.chat.completions.create({
           model: "invalid-model-name-12345",
-          messages: [
-            { role: "user", content: "Test" }
-          ],
+          messages: [{ role: "user", content: "Test" }],
         });
 
         console.log("Backend accepted the model name (may use fallback)");
@@ -784,13 +793,11 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       }
     });
 
-    it("should handle invalid model in OpenAI format", async () => {
+    it("handle invalid model in OpenAI format", async () => {
       try {
         await client.chat.completions.create({
           model: "invalid-model-12345",
-          messages: [
-            { role: "user", content: "test" }
-          ],
+          messages: [{ role: "user", content: "test" }],
         });
 
         expect.fail("Should have thrown error");
@@ -800,7 +807,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       }
     });
 
-    it("should handle invalid model in Ollama format", async () => {
+    it("handle invalid model in Ollama format", async () => {
       const response = await fetch(`${server.baseUrl}/api/chat`, {
         method: "POST",
         headers: {
@@ -808,9 +815,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         },
         body: JSON.stringify({
           model: "invalid-model-67890",
-          messages: [
-            { role: "user", content: "test" }
-          ],
+          messages: [{ role: "user", content: "test" }],
           stream: false,
         }),
       });
@@ -821,16 +826,15 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       expect(response.status).to.be.oneOf([400, 404, 500]);
     });
 
-    it("should handle malformed request", async () => {
+    it("handle malformed request", async () => {
       const response = await fetch(`${server.baseUrl}/v1/chat/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${BACKEND_API_KEY}`,
+          Authorization: `Bearer ${BACKEND_API_KEY}`,
         },
         body: JSON.stringify({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
-          // Missing required messages field
         }),
       });
 
@@ -851,7 +855,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       }
     });
 
-    it("should handle malformed JSON in Ollama format", async () => {
+    it("handle malformed JSON in Ollama format", async () => {
       const response = await fetch(`${server.baseUrl}/api/chat`, {
         method: "POST",
         headers: {
@@ -866,9 +870,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
     });
   });
 
-  // SECTION 9: Performance Validation
-
-  describe("9️⃣ Performance & Streaming Validation", () => {
+  describe("Performance & Streaming Validation", () => {
     let client: OpenAI;
 
     before(() => {
@@ -878,7 +880,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
       });
     });
 
-    it("should maintain streaming performance (latency check)", async function() {
+    it("maintain streaming performance (latency check)", async function () {
       this.timeout(25000);
 
       try {
@@ -887,9 +889,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
 
         const stream = await client.chat.completions.create({
           model: TEST_MODEL_OPENAI_COMPATIBLE,
-          messages: [
-            { role: "user", content: "Write 5 words." }
-          ],
+          messages: [{ role: "user", content: "Write 5 words." }],
           stream: true,
           max_tokens: 50,
         });
@@ -912,7 +912,10 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
             }
           } catch (_error) {
             streamError = _error as Error;
-            console.log("Stream error (expected for OpenAI Backend):", streamError.message);
+            console.log(
+              "Stream error (expected for OpenAI Backend):",
+              streamError.message,
+            );
           }
         })();
 
@@ -926,7 +929,8 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         await Promise.race([streamPromise, timeoutPromise]);
 
         const totalTime = Date.now() - startTime;
-        const timeToFirstChunk = firstChunkTime > 0 ? firstChunkTime - startTime : 0;
+        const timeToFirstChunk =
+          firstChunkTime > 0 ? firstChunkTime - startTime : 0;
 
         console.log(`Streaming performance:
   - Time to first chunk: ${timeToFirstChunk}ms
@@ -936,7 +940,7 @@ describeReal("🔄 FORMAT CONVERSION: All Format Conversions E2E", function() {
         if (chunkCount > 0) {
           expect(timeToFirstChunk).to.be.lessThan(15000);
           expect(chunkCount).to.be.greaterThan(0);
-          console.log("✅ Streaming performance acceptable");
+          console.log("Streaming performance acceptable");
         } else {
           console.log("No chunks received - streaming may not be supported");
           this.skip();

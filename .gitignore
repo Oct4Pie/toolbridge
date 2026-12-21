@@ -131,3 +131,28 @@ reports/
 pnpm-lock.yaml
 test-endpoints.sh
 test-streaming-raw.sh
+
+# Terraform local state and provider installation directories
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Local datasets, model downloads and Python tooling
+/data/*
+!/data/doctor/
+/datasets/
+/models/
+/weights/
+*.gguf
+*.safetensors
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Doctor CLI and matrix site
+.doctor/
+.wrangler/

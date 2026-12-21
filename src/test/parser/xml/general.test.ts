@@ -46,7 +46,10 @@ describe("XML Tool Call Detection - General Tests", function () {
     expectedIsComplete: boolean = false,
   ): void {
     it(testName, function () {
-      const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownToolNames);
+      const result: ToolCallDetectionResult = detectPotentialToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result.isPotential).to.equal(
         expectedIsPotential,

@@ -1,0 +1,253 @@
+{
+  "suite": "doctor/1",
+  "model": "qwen2.5-0.5b-instruct",
+  "startedAt": "2026-12-06T04:40:50.890Z",
+  "results": [
+    {
+      "id": "chat/json/required",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 101
+    },
+    {
+      "id": "chat/json/parallel",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 152
+    },
+    {
+      "id": "chat/json/nested",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 129
+    },
+    {
+      "id": "chat/json/auto-text",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 18
+    },
+    {
+      "id": "chat/json/tool-result",
+      "verdict": "inconclusive",
+      "detail": "text reply mismatch",
+      "control": "fail",
+      "ms": 74
+    },
+    {
+      "id": "chat/sse/required",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 73
+    },
+    {
+      "id": "chat/sse/parallel",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 152
+    },
+    {
+      "id": "chat/sse/nested",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 116
+    },
+    {
+      "id": "chat/sse/auto-text",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 20
+    },
+    {
+      "id": "chat/sse/tool-result",
+      "verdict": "inconclusive",
+      "detail": "text reply mismatch",
+      "control": "fail",
+      "ms": 68
+    },
+    {
+      "id": "responses/json/required",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 75
+    },
+    {
+      "id": "responses/json/parallel",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 156
+    },
+    {
+      "id": "responses/json/nested",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 121
+    },
+    {
+      "id": "responses/json/auto-text",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 19
+    },
+    {
+      "id": "responses/json/tool-result",
+      "verdict": "inconclusive",
+      "detail": "text reply mismatch",
+      "control": "fail",
+      "ms": 70
+    },
+    {
+      "id": "responses/json/namespace",
+      "verdict": "server/parser bug",
+      "detail": "structured call count mismatch; prompt control passed",
+      "control": "pass",
+      "ms": 494
+    },
+    {
+      "id": "responses/json/custom",
+      "verdict": "inconclusive",
+      "detail": "structured call count mismatch",
+      "control": "fail",
+      "ms": 180
+    },
+    {
+      "id": "responses/sse/required",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 90
+    },
+    {
+      "id": "responses/sse/parallel",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 182
+    },
+    {
+      "id": "responses/sse/nested",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 140
+    },
+    {
+      "id": "responses/sse/auto-text",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 23
+    },
+    {
+      "id": "responses/sse/tool-result",
+      "verdict": "inconclusive",
+      "detail": "text reply mismatch",
+      "control": "fail",
+      "ms": 80
+    },
+    {
+      "id": "responses/sse/namespace",
+      "verdict": "server/parser bug",
+      "detail": "structured call count mismatch; prompt control passed",
+      "control": "pass",
+      "ms": 526
+    },
+    {
+      "id": "responses/sse/custom",
+      "verdict": "inconclusive",
+      "detail": "structured call count mismatch",
+      "control": "fail",
+      "ms": 192
+    },
+    {
+      "id": "messages/json/required",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 97
+    },
+    {
+      "id": "messages/json/parallel",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 176
+    },
+    {
+      "id": "messages/json/nested",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 131
+    },
+    {
+      "id": "messages/json/auto-text",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 21
+    },
+    {
+      "id": "messages/json/tool-result",
+      "verdict": "inconclusive",
+      "detail": "text reply mismatch",
+      "control": "fail",
+      "ms": 76
+    },
+    {
+      "id": "messages/sse/required",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 88
+    },
+    {
+      "id": "messages/sse/parallel",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 177
+    },
+    {
+      "id": "messages/sse/nested",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 128
+    },
+    {
+      "id": "messages/sse/auto-text",
+      "verdict": "pass",
+      "detail": "expected output and stop reason",
+      "control": "unneeded",
+      "ms": 21
+    },
+    {
+      "id": "messages/sse/tool-result",
+      "verdict": "inconclusive",
+      "detail": "text reply mismatch",
+      "control": "fail",
+      "ms": 74
+    }
+  ],
+  "runtime": {
+    "server": "llama.cpp",
+    "version": "b11600",
+    "quant": "Q4_K_M",
+    "templateHash": "4e9918361c284a93880606d182d64da6a9fe97cdc1f5c5a78c1c8840444246fc",
+    "weightsHash": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "profile": "Apple M5 Max, 18 cores, 128 GiB, darwin 27.0.0 arm64, Metal enabled, ctx 4096"
+  }
+}

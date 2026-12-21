@@ -6,7 +6,6 @@ import { TEST_TIMEOUT_STANDARD } from "../../test/utils/testConfig.js";
 
 import type { Response } from "express";
 
-// align with NodeJS type for gc
 declare global {
   var gc: NodeJS.GCFunction | undefined;
 }
@@ -22,20 +21,40 @@ interface MockResponse {
 describe("Memory Usage Tests", function () {
   this.timeout(TEST_TIMEOUT_STANDARD);
 
-  it("should not leak memory when processing large streams", function () {
+  it("not leak memory when processing large streams", function () {
     const mockRes: MockResponse = {
-      write: () => { },
-      end: () => { },
-      setHeader: () => { },
+      write: () => {},
+      end: () => {},
+      setHeader: () => {},
       headersSent: false,
       writableEnded: false,
     };
 
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
     processor.setTools([
-      { type: 'function', function: { name: "search", parameters: { type: 'object', properties: {} } } },
-      { type: 'function', function: { name: "run_code", parameters: { type: 'object', properties: {} } } },
-      { type: 'function', function: { name: "analyze", parameters: { type: 'object', properties: {} } } },
+      {
+        type: "function",
+        function: {
+          name: "search",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "run_code",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+      {
+        type: "function",
+        function: {
+          name: "analyze",
+          parameters: { type: "object", properties: {} },
+        },
+      },
     ]);
 
     const initialMemory = process.memoryUsage().heapUsed;
@@ -84,17 +103,27 @@ describe("Memory Usage Tests", function () {
     }
   });
 
-  it("should handle buffer flushing under memory pressure", function () {
+  it("handle buffer flushing under memory pressure", function () {
     const mockRes: MockResponse = {
-      write: () => { },
-      end: () => { },
-      setHeader: () => { },
+      write: () => {},
+      end: () => {},
+      setHeader: () => {},
       headersSent: false,
       writableEnded: false,
     };
 
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
-    processor.setTools([{ type: 'function', function: { name: "search", parameters: { type: 'object', properties: {} } } }]);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
+    processor.setTools([
+      {
+        type: "function",
+        function: {
+          name: "search",
+          parameters: { type: "object", properties: {} },
+        },
+      },
+    ]);
 
     const largeChunk = {
       id: "large-chunk",
@@ -109,6 +138,5 @@ describe("Memory Usage Tests", function () {
 
     processor.processChunk(Buffer.from(JSON.stringify(largeChunk)));
     processor.end();
-
   });
 });

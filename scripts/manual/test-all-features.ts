@@ -1,11 +1,5 @@
 #!/usr/bin/env ts-node
 
-/**
- * Comprehensive Feature Test Script
- *
- * Exercises ToolBridge end-to-end using the mock servers and translation demo server.
- */
-
 import { spawn, type ChildProcess } from "child_process";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -18,13 +12,20 @@ const MOCK_OLLAMA_PORT = 4002;
 const TRANSLATION_PORT = 4004;
 const PROXY_PORT = 3100;
 
-const testResults: Array<{ name: string; status: "passed" | "failed"; error?: string }> = [];
+const testResults: Array<{
+  name: string;
+  status: "passed" | "failed";
+  error?: string;
+}> = [];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const projectRoot = dirname(dirname(__dirname));
 
-function log(message: string, type: "info" | "success" | "error" | "warning" = "info"): void {
+function log(
+  message: string,
+  type: "info" | "success" | "error" | "warning" = "info",
+): void {
   const colors = {
     info: chalk.blue,
     success: chalk.green,
@@ -46,7 +47,11 @@ async function waitForServer(url: string, maxAttempts = 30): Promise<boolean> {
   return false;
 }
 
-function startServer(command: string, args: string[], name: string): Promise<ChildProcess> {
+function startServer(
+  command: string,
+  args: string[],
+  name: string,
+): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
     log(`Starting ${name}...`, "info");
     const child = spawn(command, args, {
@@ -58,12 +63,14 @@ function startServer(command: string, args: string[], name: string): Promise<Chi
 
     child.on("error", reject);
 
-    // Give the server time to start
     setTimeout(() => resolve(child), 2000);
   });
 }
 
-async function runTest(name: string, testFn: () => Promise<void>): Promise<void> {
+async function runTest(
+  name: string,
+  testFn: () => Promise<void>,
+): Promise<void> {
   try {
     log(`Running test: ${name}`, "info");
     await testFn();
@@ -103,20 +110,23 @@ async function testTranslationLayer(): Promise<void> {
 }
 
 async function testMockOpenAIServer(): Promise<void> {
-  const response = await axios.post(`http://localhost:${MOCK_OPENAI_PORT}/v1/chat/completions`, {
-    model: "gpt-4o",
-    messages: [{ role: "user", content: "Test message" }],
-    tools: [
-      {
-        type: "function" as const,
-        function: {
-          name: "get_weather",
-          description: "Get weather information",
-          parameters: { type: "object", properties: {} },
+  const response = await axios.post(
+    `http://localhost:${MOCK_OPENAI_PORT}/v1/chat/completions`,
+    {
+      model: "gpt-4o",
+      messages: [{ role: "user", content: "Test message" }],
+      tools: [
+        {
+          type: "function" as const,
+          function: {
+            name: "get_weather",
+            description: "Get weather information",
+            parameters: { type: "object", properties: {} },
+          },
         },
-      },
-    ],
-  });
+      ],
+    },
+  );
 
   if (!response.data.id || !response.data.choices) {
     throw new Error("Invalid OpenAI mock response format");
@@ -124,11 +134,14 @@ async function testMockOpenAIServer(): Promise<void> {
 }
 
 async function testMockOllamaServer(): Promise<void> {
-  const response = await axios.post(`http://localhost:${MOCK_OLLAMA_PORT}/api/chat`, {
-    model: "llama3",
-    messages: [{ role: "user", content: "Test message" }],
-    stream: false,
-  });
+  const response = await axios.post(
+    `http://localhost:${MOCK_OLLAMA_PORT}/api/chat`,
+    {
+      model: "llama3",
+      messages: [{ role: "user", content: "Test message" }],
+      stream: false,
+    },
+  );
 
   if (!response.data.message || !response.data.done) {
     throw new Error("Invalid Ollama mock response format");
@@ -165,9 +178,7 @@ async function testStreamProcessing(): Promise<void> {
           }
           try {
             JSON.parse(data);
-          } catch {
-            // Skip non-JSON lines
-          }
+          } catch {}
         }
       }
     });
@@ -179,19 +190,22 @@ async function testStreamProcessing(): Promise<void> {
 }
 
 async function testToolCallDetection(): Promise<void> {
-  const response = await axios.post(`http://localhost:${MOCK_OPENAI_PORT}/v1/chat/completions`, {
-    model: "gpt-4o",
-    messages: [{ role: "user", content: "What is the weather?" }],
-    tools: [
-      {
-        type: "function" as const,
-        function: {
-          name: "get_weather",
-          parameters: { type: "object" },
+  const response = await axios.post(
+    `http://localhost:${MOCK_OPENAI_PORT}/v1/chat/completions`,
+    {
+      model: "gpt-4o",
+      messages: [{ role: "user", content: "What is the weather?" }],
+      tools: [
+        {
+          type: "function" as const,
+          function: {
+            name: "get_weather",
+            parameters: { type: "object" },
+          },
         },
-      },
-    ],
-  });
+      ],
+    },
+  );
 
   const hasToolCall = response.data.choices[0].message.tool_calls !== undefined;
   if (!hasToolCall && response.data.choices[0].finish_reason !== "stop") {
@@ -210,8 +224,14 @@ async function main(): Promise<void> {
 
     log("Building TypeScript files...", "info");
     await new Promise<void>((resolve, reject) => {
-  const build = spawn("npm", ["run", "build"], { stdio: "inherit", shell: true, cwd: projectRoot });
-      build.on("close", (code) => (code === 0 ? resolve() : reject(new Error("Build failed"))));
+      const build = spawn("npm", ["run", "build"], {
+        stdio: "inherit",
+        shell: true,
+        cwd: projectRoot,
+      });
+      build.on("close", (code) =>
+        code === 0 ? resolve() : reject(new Error("Build failed")),
+      );
     });
 
     const openaiServer = await startServer(
@@ -278,7 +298,10 @@ async function main(): Promise<void> {
       }
     });
 
-    log(`\nTotal: ${passed} passed, ${failed} failed`, failed > 0 ? "warning" : "success");
+    log(
+      `\nTotal: ${passed} passed, ${failed} failed`,
+      failed > 0 ? "warning" : "success",
+    );
 
     process.exit(failed > 0 ? 1 : 0);
   } catch (error) {
@@ -289,9 +312,7 @@ async function main(): Promise<void> {
     servers.forEach((server) => {
       try {
         server.kill();
-      } catch {
-        // Ignore cleanup errors
-      }
+      } catch {}
     });
   }
 }

@@ -10,7 +10,7 @@ const projectRoot = path.resolve(__dirname, "../../..");
 const testDir = path.join(projectRoot, "src", "test");
 const mochaPath = path.join(projectRoot, "node_modules", ".bin", "mocha");
 
-console.log("===== Running All Tests Sequentially =====");
+console.log("Running tests sequentially");
 
 const getAllTestFiles = (dir: string): string[] => {
   let results: string[] = [];
@@ -49,15 +49,15 @@ testFiles.forEach((file) => {
 
   if (result.status === 0) {
     passed++;
-    console.log(`✅ Passed: ${relativePath}`);
+    console.log(`Passed: ${relativePath}`);
   } else {
     failed++;
     errorFiles.push(relativePath);
-    console.log(`❌ Failed: ${relativePath}`);
+    console.log(`Failed: ${relativePath}`);
   }
 });
 
-console.log("\n===== Test Summary =====");
+console.log("\nTest summary");
 console.log(`Total test files: ${testFiles.length}`);
 console.log(`Passed: ${passed}`);
 console.log(`Failed: ${failed}`);

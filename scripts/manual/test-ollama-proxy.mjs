@@ -11,12 +11,14 @@ const __dirname = dirname(__filename);
 const configPath = join(__dirname, "..", "..", "config.json");
 const config = JSON.parse(readFileSync(configPath, "utf8"));
 const TEST_MODEL =
-  process.env.TEST_MODEL_OLLAMA || config.testing.models.ollama || "qwen3:latest";
+  process.env.TEST_MODEL_OLLAMA ||
+  config.testing.models.ollama ||
+  "qwen3:latest";
 
-console.log("\n🧪 Testing Ollama → OpenAI Proxy with Tool Calling\n");
-console.log(`📝 Test Model: ${TEST_MODEL}`);
-console.log("🔧 Proxy: http://localhost:3100/v1/chat/completions");
-console.log("🎯 Backend: Ollama at http://localhost:11434\n");
+console.log("\nTesting Ollama → OpenAI Proxy with Tool Calling\n");
+console.log(`Test Model: ${TEST_MODEL}`);
+console.log("Proxy: http://localhost:3100/v1/chat/completions");
+console.log("Backend: Ollama at http://localhost:11434\n");
 
 const tools = [
   {
@@ -51,7 +53,8 @@ const tools = [
         properties: {
           expression: {
             type: "string",
-            description: "The mathematical expression to evaluate, e.g. \"2 + 2\"",
+            description:
+              'The mathematical expression to evaluate, e.g. "2 + 2"',
           },
         },
         required: ["expression"],
@@ -63,11 +66,9 @@ const tools = [
 const proxyUrl = "http://localhost:3100/v1/chat/completions";
 
 async function runJsonRequest(title, body) {
-  console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log(`📋 ${title}`);
-  console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
+  console.log(`${title}`);
 
-  console.log("📤 Request:", JSON.stringify(body, null, 2));
+  console.log("Request:", JSON.stringify(body, null, 2));
 
   try {
     const response = await fetch(proxyUrl, {
@@ -80,28 +81,31 @@ async function runJsonRequest(title, body) {
 
     const data = await response.json();
 
-    console.log("\n📥 Response Status:", response.status);
-    console.log("📥 Response Body:", JSON.stringify(data, null, 2));
+    console.log("\nResponse Status:", response.status);
+    console.log("Response Body:", JSON.stringify(data, null, 2));
 
     if (data.choices && data.choices[0]) {
       const message = data.choices[0].message;
-      console.log("\n✅ Response Message:");
+      console.log("\nResponse Message:");
       console.log("   Role:", message.role);
       console.log("   Content:", message.content || "(empty)");
 
       if (message.tool_calls && message.tool_calls.length > 0) {
-        console.log("\n🔧 Tool Calls Detected:");
+        console.log("\nTool Calls Detected:");
         message.tool_calls.forEach((tool, idx) => {
           console.log(`   ${idx + 1}. ${tool.function.name}`);
           console.log("      Arguments:", tool.function.arguments);
         });
-        console.log("\n✅ SUCCESS: Tool calling is working!");
+        console.log("\nSUCCESS: Tool calling is working!");
       } else {
-        console.log("\n⚠️  No tool calls in response");
+        console.log("\nNo tool calls in response");
       }
     }
   } catch (error) {
-    console.error("\n❌ Error:", error instanceof Error ? error.message : String(error));
+    console.error(
+      "\nError:",
+      error instanceof Error ? error.message : String(error),
+    );
     process.exit(1);
   }
 }
@@ -131,7 +135,7 @@ await runJsonRequest("Test 2: Request with Tools (Math Calculation)", {
 });
 
 console.log("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-console.log("📋 Test 3: Streaming Request with Tools");
+console.log("Test 3: Streaming Request with Tools");
 console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
 
 const streamRequest = {
@@ -147,7 +151,7 @@ const streamRequest = {
   stream: true,
 };
 
-console.log("📤 Request:", JSON.stringify(streamRequest, null, 2));
+console.log("Request:", JSON.stringify(streamRequest, null, 2));
 
 try {
   const response = await fetch(proxyUrl, {
@@ -158,8 +162,8 @@ try {
     body: JSON.stringify(streamRequest),
   });
 
-  console.log("\n📥 Response Status:", response.status);
-  console.log("📥 Streaming response...\n");
+  console.log("\nResponse Status:", response.status);
+  console.log("Streaming response...\n");
 
   const reader = response.body?.getReader();
   if (!reader) {
@@ -197,7 +201,9 @@ try {
               if (delta?.tool_calls && delta.tool_calls.length > 0) {
                 toolCallsDetected = true;
                 delta.tool_calls.forEach((tool, idx) => {
-                  console.log(`   🔧 Streaming tool call ${idx + 1}: ${tool.function?.name}`);
+                  console.log(
+                    `   Streaming tool call ${idx + 1}: ${tool.function?.name}`,
+                  );
                   console.log("      Arguments:", tool.function?.arguments);
                 });
               }
@@ -214,11 +220,14 @@ try {
   }
 
   if (toolCallsDetected) {
-    console.log("\n✅ SUCCESS: Streaming tool calls detected!");
+    console.log("\nSUCCESS: Streaming tool calls detected!");
   } else {
-    console.log("\n⚠️  No streaming tool calls detected");
+    console.log("\nNo streaming tool calls detected");
   }
 } catch (error) {
-  console.error("\n❌ Error:", error instanceof Error ? error.message : String(error));
+  console.error(
+    "\nError:",
+    error instanceof Error ? error.message : String(error),
+  );
   process.exit(1);
 }

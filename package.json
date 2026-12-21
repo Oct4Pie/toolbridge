@@ -1,7 +1,7 @@
 {
   "name": "toolbridge",
   "version": "1.0.0",
-  "description": "OpenAI- and Ollama-compatible proxy that adds tool/function calling to any LLM",
+  "description": "OpenAI- and Ollama-compatible tool-calling proxy and gateway, with diagnostics for local inference servers",
   "license": "MIT",
   "author": "oct4pie",
   "repository": {
@@ -29,7 +29,7 @@
     "start:ts": "ts-node --esm src/index.ts",
     "start:translation-demo": "ts-node --esm src/server/translationDemoServer.ts",
     "test": "npm run build && mocha \"dist/src/test/{unit,parser,streaming}/**/*.test.js\"",
-    "test:all": "npm run build && node dist/src/test/runners/run-all-tests.js",
+    "test:all": "npm run build && mocha \"dist/src/test/**/*.test.js\"",
     "test:sequential": "npm run build && node dist/src/test/runners/run-integration-sequential.js",
     "test:integration": "npm run build && mocha \"dist/src/test/integration/*.test.js\"",
     "test:xml": "npm run build && mocha \"dist/src/test/parser/xml/*.test.js\"",
@@ -58,19 +58,34 @@
     "scripts:check-models": "node scripts/check-models.js",
     "scripts:test-ollama-proxy": "node scripts/manual/test-ollama-proxy.mjs",
     "scripts:test-all-features": "ts-node --esm scripts/manual/test-all-features.ts",
-    "scripts:test-comprehensive-tools": "ts-node --esm scripts/manual/test-comprehensive-tool-calling.ts"
+    "scripts:test-comprehensive-tools": "ts-node --esm scripts/manual/test-comprehensive-tool-calling.ts",
+    "test:gateway": "npm run build && mocha \"dist/src/test/gateway/**/*.test.js\"",
+    "doctor:matrix": "node scripts/doctor-matrix.mjs",
+    "doctor:site": "bash scripts/doctor-local.sh site",
+    "verify": "bash scripts/doctor-local.sh test",
+    "prepack": "npm run build"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1185.0",
+    "@aws-sdk/lib-dynamodb": "^3.1185.0",
+    "@opentelemetry/api": "~1.9.0",
+    "@opentelemetry/context-async-hooks": "~2.8.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.219.0",
+    "@opentelemetry/resources": "~2.8.0",
+    "@opentelemetry/sdk-trace-node": "~2.8.0",
     "axios": "^1.11.0",
     "chalk": "^5.3.0",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
     "fast-xml-parser": "^5.2.0",
-    "http-proxy-middleware": "^3.0.5",
+    "http-proxy-middleware": "^3.0.11",
+    "ioredis": "^6.1.1",
     "node-fetch": "^3.3.2",
     "oboe": "^2.1.7",
     "ollama": "^0.6.2",
     "openai": "^4.104.0",
+    "pg": "^8.23.1",
+    "prom-client": "^15.1.3",
     "string-width": "^7.2.0"
   },
   "devDependencies": {
@@ -80,9 +95,10 @@
     "@types/express": "^5.0.3",
     "@types/mocha": "^10.0.10",
     "@types/node": "^24.3.0",
+    "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.41.0",
     "@typescript-eslint/parser": "^8.41.0",
-    "c8": "^9.1.0",
+    "c8": "^12.0.0",
     "chai": "^5.2.0",
     "eslint": "^9.25.1",
     "eslint-plugin-import": "^2.32.0",
@@ -91,6 +107,7 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^61.0.2",
     "eslint-plugin-unused-imports": "^4.3.0",
+    "fast-check": "^4.11.0",
     "globals": "^16.0.0",
     "jscpd": "^4.0.5",
     "madge": "^8.0.0",
@@ -99,6 +116,29 @@
     "ts-node": "^10.9.2",
     "ts-unused-exports": "^9.0.5",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.2"
-  }
+    "typescript": "^5.9.2",
+    "wrangler": "^4.171.0"
+  },
+  "overrides": {
+    "mocha": {
+      "glob": "^15.0.0",
+      "minimatch": "^11.0.10"
+    },
+    "test-exclude": {
+      "glob": "^15.0.0",
+      "minimatch": "^11.0.10"
+    },
+    "filing-cabinet": {
+      "module-lookup-amd": "^10.0.1"
+    }
+  },
+  "bin": {
+    "toolbridge": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "!dist/src/test",
+    "dist/index.js",
+    "config.json"
+  ]
 }

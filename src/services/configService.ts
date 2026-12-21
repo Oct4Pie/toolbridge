@@ -1,5 +1,3 @@
-/** Configuration access. Environment variables are read once at startup. */
-
 import {
   BACKEND_LLM_BASE_URL,
   BACKEND_LLM_API_KEY,
@@ -17,9 +15,9 @@ import {
   PASS_TOOLS_HEADER,
   SERVING_MODE,
   parseBooleanFlag,
-} from '../config.js';
+} from "../config.js";
 
-import type { ConfigService } from './contracts.js';
+import type { ConfigService } from "./contracts.js";
 
 class ConfigServiceImpl implements ConfigService {
   getBackendUrl(): string {
@@ -30,13 +28,11 @@ class ConfigServiceImpl implements ConfigService {
     return BACKEND_LLM_API_KEY;
   }
 
-  getBackendMode(): 'openai' | 'ollama' {
-    // Backend mode is always explicitly set, validated at startup
+  getBackendMode(): "openai" | "ollama" {
     return BACKEND_MODE;
   }
 
-  getServingMode(): 'openai' | 'ollama' {
-    // Serving mode is always explicitly set, validated at startup
+  getServingMode(): "openai" | "ollama" {
     return SERVING_MODE;
   }
 
@@ -48,13 +44,7 @@ class ConfigServiceImpl implements ConfigService {
     return OLLAMA_BACKEND_URL;
   }
 
-  /**
-   * Get the explicitly configured backend for this deployment.
-   * Backend mode is NEVER 'auto' - it must be explicitly set by the operator.
-   * Returns the configured backend; no auto-detection is performed.
-   */
-  detectBackendForModel(): 'openai' | 'ollama' {
-    // Backend mode is explicitly set, always return it
+  detectBackendForModel(): "openai" | "ollama" {
     return this.getBackendMode();
   }
 
@@ -70,16 +60,21 @@ class ConfigServiceImpl implements ConfigService {
     return DEBUG_MODE;
   }
 
-  shouldPassTools(headers?: Record<string, string | string[] | undefined>): boolean {
+  shouldPassTools(
+    headers?: Record<string, string | string[] | undefined>,
+  ): boolean {
     const header = headers?.[PASS_TOOLS_HEADER];
-    return parseBooleanFlag(typeof header === 'string' ? header : undefined) ?? PASS_TOOLS;
+    return (
+      parseBooleanFlag(typeof header === "string" ? header : undefined) ??
+      PASS_TOOLS
+    );
   }
 
   getToolReinjectionConfig(): {
     enabled: boolean;
     messageCount: number;
     tokenCount: number;
-    type: 'system' | 'user';
+    type: "system" | "user";
   } {
     return {
       enabled: ENABLE_TOOL_REINJECTION,

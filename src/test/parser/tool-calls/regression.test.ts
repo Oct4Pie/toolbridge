@@ -16,7 +16,7 @@ describe("Tool Call Extraction Regression Tests", function () {
   ];
 
   describe("HTML Content Preservation", function () {
-    it("should preserve HTML content in tool parameters", function () {
+    it("preserve HTML content in tool parameters", function () {
       const content = `<insert_edit_into_file>
         <explanation>Add a responsive navbar</explanation>
         <filePath>/path/to/index.html</filePath>
@@ -47,25 +47,42 @@ describe("Tool Call Extraction Regression Tests", function () {
         </code>
       </insert_edit_into_file>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.equal(null);
       const toolCall = result as ExtractedToolCall;
       expect(toolCall.name).to.equal("insert_edit_into_file");
-      expect(toolCall.arguments).to.have.property("explanation", "Add a responsive navbar");
-      expect(toolCall.arguments).to.have.property("filePath", "/path/to/index.html");
+      expect(toolCall.arguments).to.have.property(
+        "explanation",
+        "Add a responsive navbar",
+      );
+      expect(toolCall.arguments).to.have.property(
+        "filePath",
+        "/path/to/index.html",
+      );
       expect(toolCall.arguments).to.have.property("code");
 
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include('class="navbar-brand"');
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include('aria-expanded="false"');
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include('class="navbar-brand"');
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include('aria-expanded="false"');
 
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include('<ul class="navbar-nav">');
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include("</ul>");
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include('<ul class="navbar-nav">');
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include("</ul>");
     });
   });
 
   describe("Code with XML-like tokens", function () {
-    it("should correctly parse JavaScript with comparison operators", function () {
+    it("parse JavaScript with comparison operators", function () {
       const content = `<run_code>
         <language>javascript</language>
         <code>
@@ -88,7 +105,10 @@ describe("Tool Call Extraction Regression Tests", function () {
         </code>
       </run_code>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.equal(null);
       const toolCall = result as ExtractedToolCall;
@@ -96,13 +116,15 @@ describe("Tool Call Extraction Regression Tests", function () {
       expect(toolCall.arguments).to.have.property("language", "javascript");
       expect(toolCall.arguments).to.have.property("code");
 
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include("age >= 18 && age < 65");
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include(
-        "income > 30000 && income <= 100000",
-      );
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include("age >= 18 && age < 65");
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include("income > 30000 && income <= 100000");
     });
 
-    it("should correctly parse TypeScript with generic types", function () {
+    it("parse TypeScript with generic types", function () {
       const content = `<run_code>
         <language>typescript</language>
         <code>
@@ -140,7 +162,10 @@ describe("Tool Call Extraction Regression Tests", function () {
         </code>
       </run_code>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.equal(null);
       const toolCall = result as ExtractedToolCall;
@@ -148,16 +173,20 @@ describe("Tool Call Extraction Regression Tests", function () {
       expect(toolCall.arguments).to.have.property("language", "typescript");
       expect(toolCall.arguments).to.have.property("code");
 
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include("interface Dictionary<T>");
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include("class Repository<T>");
-      expect((toolCall.arguments as Record<string, unknown>)['code']).to.include(
-        "const userRepo = new Repository<User>()",
-      );
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include("interface Dictionary<T>");
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include("class Repository<T>");
+      expect(
+        (toolCall.arguments as Record<string, unknown>)["code"],
+      ).to.include("const userRepo = new Repository<User>()");
     });
   });
 
   describe("Complex Tool Calls", function () {
-    it("should correctly parse apply_patch tool with diff", function () {
+    it("parse apply_patch tool with diff", function () {
       const content = `<apply_patch>
         <input>*** Begin Patch
 *** Update File: /path/to/file.js
@@ -173,23 +202,38 @@ describe("Tool Call Extraction Regression Tests", function () {
 *** End Patch</input>
       </apply_patch>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.be.null;
       expect((result as ExtractedToolCall).name).to.equal("apply_patch");
       expect((result as ExtractedToolCall).arguments).to.have.property("input");
 
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['input']).to.include("*** Begin Patch");
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['input']).to.include("*** Update File:");
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['input']).to.include(
-        "-        return this.num1 + this.num2;",
-      );
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['input']).to.include(
-        "+        // Add validation before calculation",
-      );
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "input"
+        ],
+      ).to.include("*** Begin Patch");
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "input"
+        ],
+      ).to.include("*** Update File:");
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "input"
+        ],
+      ).to.include("-        return this.num1 + this.num2;");
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "input"
+        ],
+      ).to.include("+        // Add validation before calculation");
     });
 
-    it("should correctly parse complex nested analyze tool", function () {
+    it("parse complex nested analyze tool", function () {
       const content = `<analyze>
         <thoughts>
           <issue>
@@ -214,16 +258,21 @@ describe("Tool Call Extraction Regression Tests", function () {
         </thoughts>
       </analyze>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.be.null;
       expect((result as ExtractedToolCall).name).to.equal("analyze");
-      expect((result as ExtractedToolCall).arguments).to.have.property("thoughts");
+      expect((result as ExtractedToolCall).arguments).to.have.property(
+        "thoughts",
+      );
 
-      // thoughts is a complex nested object, verify it exists and has content
-      const thoughts = ((result as ExtractedToolCall).arguments as Record<string, unknown>)['thoughts'];
+      const thoughts = (
+        (result as ExtractedToolCall).arguments as Record<string, unknown>
+      )["thoughts"];
       expect(thoughts).to.not.be.null;
-      // Convert to string for content matching
       const thoughtsStr = JSON.stringify(thoughts);
       expect(thoughtsStr).to.include("Performance Bottleneck");
       expect(thoughtsStr).to.include("Database queries are not optimized");
@@ -231,7 +280,7 @@ describe("Tool Call Extraction Regression Tests", function () {
   });
 
   describe("Multi-line Tool Handling", function () {
-    it("should preserve line breaks in multi-line parameters", function () {
+    it("preserve line breaks in multi-line parameters", function () {
       const content = `<analyze>
         <thoughts>This is a multi-line thought.
         
@@ -244,23 +293,40 @@ Second paragraph of the thought.
 Final paragraph with conclusion.</thoughts>
       </analyze>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.be.null;
       expect((result as ExtractedToolCall).name).to.equal("analyze");
-      expect((result as ExtractedToolCall).arguments).to.have.property("thoughts");
+      expect((result as ExtractedToolCall).arguments).to.have.property(
+        "thoughts",
+      );
 
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['thoughts']).to.include(
-        "This is a multi-line thought.",
-      );
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['thoughts']).to.include("Second paragraph");
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['thoughts']).to.include("- Item 1");
-      expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['thoughts']).to.include(
-        "Final paragraph with conclusion.",
-      );
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "thoughts"
+        ],
+      ).to.include("This is a multi-line thought.");
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "thoughts"
+        ],
+      ).to.include("Second paragraph");
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "thoughts"
+        ],
+      ).to.include("- Item 1");
+      expect(
+        ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+          "thoughts"
+        ],
+      ).to.include("Final paragraph with conclusion.");
     });
 
-    it("should handle excessive whitespace in tool parameters", function () {
+    it("handle excessive whitespace in tool parameters", function () {
       const content = `<search>
         
         
@@ -274,15 +340,20 @@ Final paragraph with conclusion.</thoughts>
         
       </search>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(content, knownToolNames);
+      const result: ExtractedToolCall | null = extractToolCall(
+        content,
+        knownToolNames,
+      );
 
       expect(result).to.not.be.null;
       expect((result as ExtractedToolCall).name).to.equal("search");
       expect((result as ExtractedToolCall).arguments).to.have.property("query");
 
       {
-        const q = ((result as ExtractedToolCall).arguments as Record<string, unknown>)['query'];
-        const qs = typeof q === 'string' ? q.trim() : String(q ?? '');
+        const q = (
+          (result as ExtractedToolCall).arguments as Record<string, unknown>
+        )["query"];
+        const qs = typeof q === "string" ? q.trim() : String(q ?? "");
         expect(qs).to.equal("search term with lots of whitespace");
       }
     });

@@ -74,8 +74,11 @@ describe("Edge Case Tests", function () {
   const partialToolInXmlCodeBlock =
     "```xml\n<thin>This is similar to a tool but not exact match</thin>\n```";
 
-  it("should handle empty content", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(emptyContent, knownToolNames);
+  it("handle empty content", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      emptyContent,
+      knownToolNames,
+    );
     expect(result).to.deep.include({
       isPotential: false,
       mightBeToolCall: false,
@@ -84,31 +87,40 @@ describe("Edge Case Tests", function () {
     });
   });
 
-  it("should handle very large tool calls", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(veryLargeToolCall, knownToolNames);
+  it("handle very large tool calls", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      veryLargeToolCall,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle deeply nested XML", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(deeplyNestedXml, knownToolNames);
+  it("handle deeply nested XML", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      deeplyNestedXml,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle Unicode characters in XML", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(unicodeXml, knownToolNames);
+  it("handle Unicode characters in XML", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      unicodeXml,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle invalid syntax in tool calls", function () {
+  it("handle invalid syntax in tool calls", function () {
     const result: ToolCallDetectionResult = detectPotentialToolCall(
       invalidSyntaxToolCall,
       knownToolNames,
@@ -117,30 +129,39 @@ describe("Edge Case Tests", function () {
     expect(result.isCompletedXml).to.be.false;
   });
 
-  it("should detect the first tool in multiple tool tags", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(multipleToolTags, knownToolNames);
+  it("detect the first tool in multiple tool tags", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      multipleToolTags,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle empty tool calls", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(emptyToolCall, knownToolNames);
+  it("handle empty tool calls", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      emptyToolCall,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle case-sensitive tool names", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(wrongCaseToolCall, knownToolNames);
+  it("handle case-sensitive tool names", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      wrongCaseToolCall,
+      knownToolNames,
+    );
     expect(result.isPotential).to.be.false;
     expect(result.mightBeToolCall).to.be.false;
     expect(result.rootTagName).to.equal("ANALYZE");
   });
 
-  it("should not detect tool names that are partially matched", function () {
+  it("not detect tool names that are partially matched", function () {
     const result: ToolCallDetectionResult = detectPotentialToolCall(
       extraContentToolName,
       knownToolNames,
@@ -149,35 +170,47 @@ describe("Edge Case Tests", function () {
     expect(result.mightBeToolCall).to.be.false;
   });
 
-  it("should handle empty tool list", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(emptyToolCall, emptyToolList);
+  it("handle empty tool list", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      emptyToolCall,
+      emptyToolList,
+    );
     expect(result.isPotential).to.be.false;
     expect(result.mightBeToolCall).to.be.false;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle XML with comments", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(xmlWithComments, knownToolNames);
+  it("handle XML with comments", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      xmlWithComments,
+      knownToolNames,
+    );
     expect(result).to.not.be.null;
     expect(result.isPotential).to.be.true;
     expect(result.mightBeToolCall).to.be.true;
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle malformed closing tags", function () {
-    const result: ToolCallDetectionResult = detectPotentialToolCall(malformedClosingTag, knownToolNames);
+  it("handle malformed closing tags", function () {
+    const result: ToolCallDetectionResult = detectPotentialToolCall(
+      malformedClosingTag,
+      knownToolNames,
+    );
     expect(result.isPotential).to.be.true;
     expect(result.isCompletedXml).to.be.false;
   });
 
-  it("should handle XML in code blocks", function () {
+  it("handle XML in code blocks", function () {
     const result1: ToolCallDetectionResult = detectPotentialToolCall(
       normalXmlInCodeBlock,
       knownToolNames,
     );
     expect(result1.isPotential).to.be.false;
 
-    const result2: ToolCallDetectionResult = detectPotentialToolCall(toolInXmlCodeBlock, knownToolNames);
+    const result2: ToolCallDetectionResult = detectPotentialToolCall(
+      toolInXmlCodeBlock,
+      knownToolNames,
+    );
     expect(result2).to.not.be.null;
     expect(result2.isPotential).to.be.true;
     expect(result2.mightBeToolCall).to.be.true;

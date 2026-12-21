@@ -10,7 +10,6 @@ import type { IncomingMessage } from "http";
 
 dotenv.config();
 
-// Type definitions
 interface OpenAIMessage {
   role: string;
   content: string;
@@ -81,15 +80,16 @@ interface TestResults {
   details: TestResult[];
 }
 
-// Test configuration
-const PROXY_PORT: number = process.env.PROXY_PORT ? parseInt(process.env.PROXY_PORT, 10) : TEST_CONFIG.PROXY_PORT;
+const PROXY_PORT: number = process.env.PROXY_PORT
+  ? parseInt(process.env.PROXY_PORT, 10)
+  : TEST_CONFIG.PROXY_PORT;
 const PROXY_HOST: string = process.env.PROXY_HOST ?? TEST_CONFIG.PROXY_HOST;
 const PROXY_URL: string = `http://${PROXY_HOST}:${PROXY_PORT}`;
-const TEST_MODEL: string = process.env['TEST_MODEL'] ?? "deepseek/deepseek-r1-0528:free";
+const TEST_MODEL: string =
+  process.env["TEST_MODEL"] ?? "deepseek/deepseek-r1-0528:free";
 const API_KEY: string | undefined = process.env.BACKEND_LLM_API_KEY;
 const DEBUG: boolean = process.env.DEBUG_MODE === "true";
 
-// Test results tracking
 const testResults: TestResults = {
   totalTests: 0,
   passed: 0,
@@ -100,12 +100,14 @@ const testResults: TestResults = {
 function log(message: string, data: unknown = null): void {
   if (DEBUG) {
     console.log(`[TEST] ${message}`);
-    if (data) {console.log(JSON.stringify(data, null, 2));}
+    if (data) {
+      console.log(JSON.stringify(data, null, 2));
+    }
   }
 }
 
 describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
-  this.timeout(60000); // 60 seconds per test for real API calls
+  this.timeout(60000);
   const serverLifecycle = createServerLifecycle({
     baseUrl: PROXY_URL,
     readinessPath: "/v1/models",
@@ -114,28 +116,29 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
   });
 
   before(async function () {
-    console.log("\n🚀 Starting ToolBridge proxy server...");
+    console.log("\nStarting ToolBridge proxy server...");
     await serverLifecycle.start();
-    
-    console.log(`✅ Proxy running on port ${PROXY_PORT}`);
-    console.log(`📍 Using model: ${TEST_MODEL}`);
-    console.log(`🔑 API Key: ${API_KEY ? "Configured" : "Missing!"}`);
+
+    console.log(`Proxy running on port ${PROXY_PORT}`);
+    console.log(`Using model: ${TEST_MODEL}`);
+    console.log(`API Key: ${API_KEY ? "Configured" : "Missing!"}`);
   });
 
   after(async function () {
-    console.log("\n🛑 Stopping proxy server...");
+    console.log("\nStopping proxy server...");
     await serverLifecycle.stop();
 
-    // Print test summary
     console.log("\n" + "=".repeat(60));
-    console.log("📊 TEST RESULTS SUMMARY");
+    console.log("TEST RESULTS SUMMARY");
     console.log("=".repeat(60));
     console.log(`Total Tests: ${testResults.totalTests}`);
-    console.log(`✅ Passed: ${testResults.passed}`);
-    console.log(`❌ Failed: ${testResults.failed}`);
-    console.log(`Success Rate: ${((testResults.passed / testResults.totalTests) * 100).toFixed(1)}%`);
-    
-    console.log("\n📋 Detailed Results:");
+    console.log(`Passed: ${testResults.passed}`);
+    console.log(`Failed: ${testResults.failed}`);
+    console.log(
+      `Success Rate: ${((testResults.passed / testResults.totalTests) * 100).toFixed(1)}%`,
+    );
+
+    console.log("\nDetailed Results:");
     testResults.details.forEach((result, i) => {
       const icon = result.passed ? "✅" : "❌";
       console.log(`${icon} Test ${i + 1}: ${result.name}`);
@@ -145,11 +148,11 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
     });
   });
 
-  describe("1️⃣ Basic Tool Detection", function () {
-    it("should detect and extract a simple search tool call", async function () {
+  describe("Basic Tool Detection", function () {
+    it("detect and extract a simple search tool call", async function () {
       testResults.totalTests++;
       const testName = "Simple search tool";
-      
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -158,11 +161,13 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "system",
-                content: "You are a helpful assistant with access to tools. Respond to requests by using the appropriate tools.",
+                content:
+                  "You are a helpful assistant with access to tools. Respond to requests by using the appropriate tools.",
               },
               {
                 role: "user",
-                content: "Search for information about TypeScript generics. Use the search tool.",
+                content:
+                  "Search for information about TypeScript generics. Use the search tool.",
               },
             ],
             tools: [
@@ -189,49 +194,54 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               "Content-Type": "application/json",
               Authorization: `Bearer ${API_KEY}`,
             },
-          }
+          },
         );
 
         log("Response received", response.data);
 
-        // Check if model used XML format internally
-      const message = response.data.choices?.[0]?.message;
-      if (!message) {
-        log("No message in response", response.data);
-        testResults.failed++;
-        return;
-      }
-      const content = message.content ?? "";
-      const hasXMLToolCall = content.includes("<search>");
-      const hasToolCallField = !!(message.tool_calls && message.tool_calls.length > 0);
+        const message = response.data.choices?.[0]?.message;
+        if (!message) {
+          log("No message in response", response.data);
+          testResults.failed++;
+          return;
+        }
+        const content = message.content ?? "";
+        const hasXMLToolCall = content.includes("<search>");
+        const hasToolCallField = !!(
+          message.tool_calls && message.tool_calls.length > 0
+        );
 
-    expect(response.data).to.have.property("choices");
-    expect(hasXMLToolCall || hasToolCallField).to.be.true;
+        expect(response.data).to.have.property("choices");
+        expect(hasXMLToolCall || hasToolCallField).to.be.true;
 
         testResults.passed++;
         testResults.details.push({ name: testName, passed: true });
-        
-        console.log(`✅ ${testName}: Model generated tool call`);
-        if (hasXMLToolCall) {console.log("   Format: XML in content");}
-        if (hasToolCallField) {console.log("   Format: Native tool_calls field");}
-        
+
+        console.log(`${testName}: Model generated tool call`);
+        if (hasXMLToolCall) {
+          console.log("   Format: XML in content");
+        }
+        if (hasToolCallField) {
+          console.log("   Format: Native tool_calls field");
+        }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
 
-    it("should handle multiple tool calls in sequence", async function () {
+    it("handle multiple tool calls in sequence", async function () {
       testResults.totalTests++;
       const testName = "Multiple sequential tools";
-      
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -240,7 +250,8 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "user",
-                content: "First search for 'React hooks', then search for 'Vue composition API'. Use the search tool for both.",
+                content:
+                  "First search for 'React hooks', then search for 'Vue composition API'. Use the search tool for both.",
               },
             ],
             tools: [
@@ -267,27 +278,29 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               "Content-Type": "application/json",
               Authorization: `Bearer ${API_KEY}`,
             },
-          }
+          },
         );
 
-            const message = response.data.choices?.[0]?.message;
-            if (!message) {
-              log("No message in multiple tools response", response.data);
-              testResults.failed++;
-              return;
-            }
-            const content = message.content ?? "";
-            const searchCount = (content.match(/<search>/g) ?? []).length;
-            const toolCalls = message.tool_calls ?? [];
+        const message = response.data.choices?.[0]?.message;
+        if (!message) {
+          log("No message in multiple tools response", response.data);
+          testResults.failed++;
+          return;
+        }
+        const content = message.content ?? "";
+        const searchCount = (content.match(/<search>/g) ?? []).length;
+        const toolCalls = message.tool_calls ?? [];
 
         log("Multiple tools response", { content, toolCalls });
 
         const hasMultipleTools = searchCount >= 2 || toolCalls.length >= 2;
-        
+
         if (hasMultipleTools) {
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Found ${Math.max(searchCount, toolCalls.length)} tool calls`);
+          console.log(
+            `${testName}: Found ${Math.max(searchCount, toolCalls.length)} tool calls`,
+          );
         } else {
           testResults.failed++;
           testResults.details.push({
@@ -295,27 +308,30 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             passed: false,
             reason: `Only found ${Math.max(searchCount, toolCalls.length)} tool call(s)`,
           });
-          console.log(`⚠️  ${testName}: Only ${Math.max(searchCount, toolCalls.length)} tool call(s) found`);
+          console.log(
+            `${testName}: Only ${Math.max(searchCount, toolCalls.length)} tool call(s) found`,
+          );
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
   });
 
-  describe("2️⃣ Complex Tool Parameters", function () {
-    it("should handle tools with nested object parameters", async function () {
+  describe("Complex Tool Parameters", function () {
+    it("handle tools with nested object parameters", async function () {
       testResults.totalTests++;
       const testName = "Nested object parameters";
-      
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -324,7 +340,8 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "user",
-                content: "Create a user profile for John Doe, email john@example.com, age 30, with dark theme preference.",
+                content:
+                  "Create a user profile for John Doe, email john@example.com, age 30, with dark theme preference.",
               },
             ],
             tools: [
@@ -365,25 +382,27 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               "Content-Type": "application/json",
               Authorization: `Bearer ${API_KEY}`,
             },
-          }
+          },
         );
 
-                const message = response.data.choices?.[0]?.message;
-                if (!message) {
-                  log("No message in nested objects response", response.data);
-                  testResults.failed++;
-                  return;
-                }
-                const content = message.content ?? "";
-                const hasCreateUser = content.includes("<create_user>") ||
-                                     (message.tool_calls?.some(tc =>
-                                       tc.function.name === "create_user"
-                                     ) ?? false);
+        const message = response.data.choices?.[0]?.message;
+        if (!message) {
+          log("No message in nested objects response", response.data);
+          testResults.failed++;
+          return;
+        }
+        const content = message.content ?? "";
+        const hasCreateUser =
+          content.includes("<create_user>") ||
+          (message.tool_calls?.some(
+            (tc) => tc.function.name === "create_user",
+          ) ??
+            false);
 
         if (hasCreateUser) {
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Model handled nested objects`);
+          console.log(`${testName}: Model handled nested objects`);
         } else {
           testResults.failed++;
           testResults.details.push({
@@ -391,25 +410,26 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             passed: false,
             reason: "No create_user tool call found",
           });
-          console.log(`❌ ${testName}: No tool call generated`);
+          console.log(`${testName}: No tool call generated`);
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
 
-    it("should handle HTML content in tool parameters", async function () {
+    it("handle HTML content in tool parameters", async function () {
       testResults.totalTests++;
       const testName = "HTML content in parameters";
-      
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -418,7 +438,8 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "user",
-                content: "Insert this HTML into a file: <div class='container'><h1>Hello World</h1></div>. Use the insert_code tool.",
+                content:
+                  "Insert this HTML into a file: <div class='container'><h1>Hello World</h1></div>. Use the insert_code tool.",
               },
             ],
             tools: [
@@ -431,7 +452,10 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
                     type: "object",
                     properties: {
                       filename: { type: "string" },
-                      code: { type: "string", description: "Code content to insert" },
+                      code: {
+                        type: "string",
+                        description: "Code content to insert",
+                      },
                     },
                     required: ["code"],
                   },
@@ -446,28 +470,31 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               "Content-Type": "application/json",
               Authorization: `Bearer ${API_KEY}`,
             },
-          }
+          },
         );
 
-  const message = response.data.choices?.[0]?.message;
-  if (!message) {
-    log("No message in HTML preservation response", response.data);
-    testResults.failed++;
-    return;
-  }
-  const content = message.content ?? "";
-        const hasInsertCode = content.includes("<insert_code>") ||
-                             (message.tool_calls?.some(tc =>
-                               tc.function.name === "insert_code"
-                             ) ?? false);
-        
-        // Check if HTML is preserved
+        const message = response.data.choices?.[0]?.message;
+        if (!message) {
+          log("No message in HTML preservation response", response.data);
+          testResults.failed++;
+          return;
+        }
+        const content = message.content ?? "";
+        const hasInsertCode =
+          content.includes("<insert_code>") ||
+          (message.tool_calls?.some(
+            (tc) => tc.function.name === "insert_code",
+          ) ??
+            false);
+
         const hasHTML = content.includes("<div") || content.includes("<h1");
 
         if (hasInsertCode) {
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Tool call with HTML ${hasHTML ? "preserved" : "encoded"}`);
+          console.log(
+            `${testName}: Tool call with HTML ${hasHTML ? "preserved" : "encoded"}`,
+          );
         } else {
           testResults.failed++;
           testResults.details.push({
@@ -475,27 +502,28 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             passed: false,
             reason: "No insert_code tool call found",
           });
-          console.log(`❌ ${testName}: No tool call generated`);
+          console.log(`${testName}: No tool call generated`);
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
   });
 
-  describe("3️⃣ Streaming Tool Calls", function () {
-    it("should handle tool calls in streaming mode", async function () {
+  describe("Streaming Tool Calls", function () {
+    it("handle tool calls in streaming mode", async function () {
       testResults.totalTests++;
       const testName = "Streaming with tools";
-      
+
       try {
         const response: AxiosResponse<IncomingMessage> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -504,7 +532,8 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "user",
-                content: "Search for 'JavaScript promises'. Use the search tool.",
+                content:
+                  "Search for 'JavaScript promises'. Use the search tool.",
               },
             ],
             tools: [
@@ -533,7 +562,7 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               Authorization: `Bearer ${API_KEY}`,
             },
             responseType: "stream",
-          }
+          },
         );
 
         let _fullContent = "";
@@ -545,13 +574,18 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             chunks++;
             const chunkStr = chunk.toString();
             _fullContent += chunkStr;
-            
-            if (chunkStr.includes("<search>") || chunkStr.includes("tool_calls")) {
+
+            if (
+              chunkStr.includes("<search>") ||
+              chunkStr.includes("tool_calls")
+            ) {
               hasToolCall = true;
             }
-            
+
             if (DEBUG && chunks <= 5) {
-              console.log(`   Chunk ${chunks}: ${chunkStr.substring(0, 100)}...`);
+              console.log(
+                `   Chunk ${chunks}: ${chunkStr.substring(0, 100)}...`,
+              );
             }
           });
 
@@ -559,8 +593,10 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             if (chunks > 0) {
               testResults.passed++;
               testResults.details.push({ name: testName, passed: true });
-              console.log(`✅ ${testName}: Received ${chunks} chunks`);
-              if (hasToolCall) {console.log("   Tool call detected in stream");}
+              console.log(`${testName}: Received ${chunks} chunks`);
+              if (hasToolCall) {
+                console.log("   Tool call detected in stream");
+              }
             } else {
               testResults.failed++;
               testResults.details.push({
@@ -568,7 +604,7 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
                 passed: false,
                 reason: "No chunks received",
               });
-              console.log(`❌ ${testName}: No streaming chunks`);
+              console.log(`${testName}: No streaming chunks`);
             }
             resolve();
           });
@@ -580,29 +616,30 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               passed: false,
               reason: err.message,
             });
-            console.log(`❌ ${testName}: Stream error - ${err.message}`);
+            console.log(`${testName}: Stream error - ${err.message}`);
             reject(err);
           });
         });
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
   });
 
-  describe("4️⃣ Error Recovery & Edge Cases", function () {
-    it("should handle when model doesn't generate tool calls", async function () {
+  describe("Error Recovery & Edge Cases", function () {
+    it("handle when model doesn't generate tool calls", async function () {
       testResults.totalTests++;
       const testName = "No tool generation";
-      
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -638,23 +675,23 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               "Content-Type": "application/json",
               Authorization: `Bearer ${API_KEY}`,
             },
-          }
+          },
         );
 
-  const message = response.data.choices?.[0]?.message;
-  if (!message) {
-    log("No message in no tools response", response.data);
-    testResults.failed++;
-    return;
-  }
-  const content = message.content ?? "";
-        const hasNoToolCall = !content.includes("<search>") && 
-                              !message.tool_calls;
+        const message = response.data.choices?.[0]?.message;
+        if (!message) {
+          log("No message in no tools response", response.data);
+          testResults.failed++;
+          return;
+        }
+        const content = message.content ?? "";
+        const hasNoToolCall =
+          !content.includes("<search>") && !message.tool_calls;
 
         if (hasNoToolCall) {
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Correctly didn't use tools`);
+          console.log(`${testName}: Correctly didn't use tools`);
         } else {
           testResults.failed++;
           testResults.details.push({
@@ -662,25 +699,26 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             passed: false,
             reason: "Unexpected tool call generated",
           });
-          console.log(`⚠️  ${testName}: Unexpected tool usage`);
+          console.log(`${testName}: Unexpected tool usage`);
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
 
-    it("should handle malformed tool instructions gracefully", async function () {
+    it("handle malformed tool instructions gracefully", async function () {
       testResults.totalTests++;
       const testName = "Malformed instructions";
-      
+
       try {
         await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -689,7 +727,8 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "user",
-                content: "Use the search tool but <search>don't close it properly and add <invalid>tags</invalid> in between",
+                content:
+                  "Use the search tool but <search>don't close it properly and add <invalid>tags</invalid> in between",
               },
             ],
             tools: [
@@ -717,45 +756,56 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               Authorization: `Bearer ${API_KEY}`,
             },
             timeout: 30000,
-          }
+          },
         );
 
-        // If we get here, the system handled it gracefully
         testResults.passed++;
         testResults.details.push({ name: testName, passed: true });
-        console.log(`✅ ${testName}: Handled gracefully`);
-        
+        console.log(`${testName}: Handled gracefully`);
       } catch (error: unknown) {
-        const isAxiosError = error && typeof error === 'object' && 'code' in error;
-        const hasResponse = error && typeof error === 'object' && 'response' in error;
-        
-        if ((isAxiosError && (error as { code: string }).code === "ECONNABORTED") || 
-            (hasResponse && (error as { response?: { status: number } }).response?.status && (error as { response: { status: number } }).response.status >= 500)) {
+        const isAxiosError =
+          error && typeof error === "object" && "code" in error;
+        const hasResponse =
+          error && typeof error === "object" && "response" in error;
+
+        if (
+          (isAxiosError &&
+            (error as { code: string }).code === "ECONNABORTED") ||
+          (hasResponse &&
+            (error as { response?: { status: number } }).response?.status &&
+            (error as { response: { status: number } }).response.status >= 500)
+        ) {
           testResults.failed++;
-          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+          const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
           testResults.details.push({
             name: testName,
             passed: false,
             reason: `Server error: ${errorMessage}`,
           });
-          console.log(`❌ ${testName}: Server couldn't handle malformed input`);
+          console.log(`${testName}: Server couldn't handle malformed input`);
         } else {
-          // Other errors might be expected
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          const responseStatus = hasResponse ? (error as { response?: { status: number } }).response?.status : null;
-          const errorCode = isAxiosError ? (error as { code: string }).code : null;
-          console.log(`✅ ${testName}: Failed safely with: ${responseStatus ?? errorCode}`);
+          const responseStatus = hasResponse
+            ? (error as { response?: { status: number } }).response?.status
+            : null;
+          const errorCode = isAxiosError
+            ? (error as { code: string }).code
+            : null;
+          console.log(
+            `${testName}: Failed safely with: ${responseStatus ?? errorCode}`,
+          );
         }
       }
     });
 
-    it("should handle very long tool parameters", async function () {
+    it("handle very long tool parameters", async function () {
       testResults.totalTests++;
       const testName = "Long parameters";
-      
-      const longText = "Lorem ipsum ".repeat(500); // ~6000 chars
-      
+
+      const longText = "Lorem ipsum ".repeat(500);
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -777,7 +827,10 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
                     type: "object",
                     properties: {
                       text: { type: "string", description: "Text to analyze" },
-                      mode: { type: "string", enum: ["summary", "sentiment", "keywords"] },
+                      mode: {
+                        type: "string",
+                        enum: ["summary", "sentiment", "keywords"],
+                      },
                     },
                     required: ["text", "mode"],
                   },
@@ -793,7 +846,7 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               Authorization: `Bearer ${API_KEY}`,
             },
             timeout: 45000,
-          }
+          },
         );
 
         const message = response.data.choices?.[0]?.message;
@@ -802,39 +855,40 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
           testResults.failed++;
           return;
         }
-        const hasAnalyzeCall = (message.content?.includes("<analyze>") === true) ||
-                               (message.tool_calls?.some(tc =>
-                                 tc.function.name === "analyze"
-                               ) ?? false);
+        const hasAnalyzeCall =
+          message.content?.includes("<analyze>") === true ||
+          (message.tool_calls?.some((tc) => tc.function.name === "analyze") ??
+            false);
 
         if (hasAnalyzeCall) {
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Handled long text parameters`);
+          console.log(`${testName}: Handled long text parameters`);
         } else {
-          testResults.passed++; // Still pass if no tool call
+          testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Completed without tool call`);
+          console.log(`${testName}: Completed without tool call`);
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });
   });
 
-  describe("5️⃣ Tool Choice Behavior", function () {
-    it("should respect when specific tool usage is requested", async function () {
+  describe("Tool Choice Behavior", function () {
+    it("respect when specific tool usage is requested", async function () {
       testResults.totalTests++;
       const testName = "Forced tool usage";
-      
+
       try {
         const response: AxiosResponse<CompletionResponse> = await axios.post(
           `${PROXY_URL}/v1/chat/completions`,
@@ -843,7 +897,8 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
             messages: [
               {
                 role: "system",
-                content: "You must use the calculate tool for any math questions.",
+                content:
+                  "You must use the calculate tool for any math questions.",
               },
               {
                 role: "user",
@@ -859,7 +914,10 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
                   parameters: {
                     type: "object",
                     properties: {
-                      expression: { type: "string", description: "Math expression to evaluate" },
+                      expression: {
+                        type: "string",
+                        description: "Math expression to evaluate",
+                      },
                     },
                     required: ["expression"],
                   },
@@ -874,32 +932,31 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               "Content-Type": "application/json",
               Authorization: `Bearer ${API_KEY}`,
             },
-          }
+          },
         );
 
-  const message = response.data.choices?.[0]?.message;
-  if (!message) {
-    log("No message in calculate response", response.data);
-    testResults.failed++;
-    return;
-  }
-  const content = message.content ?? "";
-        const hasCalculate = content.includes("<calculate>") ||
-                            (message.tool_calls?.some(tc => 
-                              tc.function.name === "calculate"
-                            ) ?? false);
+        const message = response.data.choices?.[0]?.message;
+        if (!message) {
+          log("No message in calculate response", response.data);
+          testResults.failed++;
+          return;
+        }
+        const content = message.content ?? "";
+        const hasCalculate =
+          content.includes("<calculate>") ||
+          (message.tool_calls?.some((tc) => tc.function.name === "calculate") ??
+            false);
 
         if (hasCalculate) {
           testResults.passed++;
           testResults.details.push({ name: testName, passed: true });
-          console.log(`✅ ${testName}: Used requested tool`);
+          console.log(`${testName}: Used requested tool`);
         } else {
-          // Model might just answer directly
           const hasAnswer = content.includes("62") || content.includes("sixty");
           if (hasAnswer) {
             testResults.passed++;
             testResults.details.push({ name: testName, passed: true });
-            console.log(`⚠️  ${testName}: Answered directly without tool`);
+            console.log(`${testName}: Answered directly without tool`);
           } else {
             testResults.failed++;
             testResults.details.push({
@@ -907,18 +964,19 @@ describe("🔬 Real LLM Integration Tests with Tool Calling", function () {
               passed: false,
               reason: "No tool usage or direct answer",
             });
-            console.log(`❌ ${testName}: No appropriate response`);
+            console.log(`${testName}: No appropriate response`);
           }
         }
       } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const errorMessage =
+          error instanceof Error ? error.message : "Unknown error";
         testResults.failed++;
         testResults.details.push({
           name: testName,
           passed: false,
           reason: errorMessage,
         });
-        console.log(`❌ ${testName}: ${errorMessage}`);
+        console.log(`${testName}: ${errorMessage}`);
         throw error;
       }
     });

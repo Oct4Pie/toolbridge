@@ -32,7 +32,10 @@ describe("Streaming XML Detection Tests", function () {
 
     for (const chunk of chunks) {
       buffer += chunk;
-      const result: ToolCallDetectionResult = detectPotentialToolCall(buffer, knownToolNames);
+      const result: ToolCallDetectionResult = detectPotentialToolCall(
+        buffer,
+        knownToolNames,
+      );
 
       if (result.isPotential && result.mightBeToolCall) {
         detected = true;
@@ -51,7 +54,7 @@ describe("Streaming XML Detection Tests", function () {
     };
   }
 
-  it("should detect tool call in streamed chunks", function () {
+  it("detect tool call in streamed chunks", function () {
     const toolCallChunks: string[] = [
       "<ana",
       "lyze>\n  I need to analyze ",
@@ -66,7 +69,7 @@ describe("Streaming XML Detection Tests", function () {
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should not detect HTML as tool calls", function () {
+  it("not detect HTML as tool calls", function () {
     const htmlChunks: string[] = [
       "<!DOCTYPE html>\n<ht",
       "ml>\n<head>\n  <title>Test</title>\n</head>\n<bo",
@@ -78,7 +81,7 @@ describe("Streaming XML Detection Tests", function () {
     expect(result.detected).to.be.false;
   });
 
-  it("should detect tool call in mixed content", function () {
+  it("detect tool call in mixed content", function () {
     const mixedChunks: string[] = [
       "I need to analyze this:\n\n<ana",
       "lyze>\n  This code has several issues:\n  1. Performance problems\n  ",
@@ -93,7 +96,7 @@ describe("Streaming XML Detection Tests", function () {
     expect(result.rootTagName).to.equal("analyze");
   });
 
-  it("should handle malformed XML in streams", function () {
+  it("handle malformed XML in streams", function () {
     const malformedChunks: string[] = [
       "<ana",
       "lyze>\n  This is incomplete XML with < illegal characters\n  and missing ",
@@ -106,7 +109,7 @@ describe("Streaming XML Detection Tests", function () {
     expect(result.mightBeToolCall).to.be.true;
   });
 
-  it("should handle nested tags in streamed content", function () {
+  it("handle nested tags in streamed content", function () {
     const nestedChunks: string[] = [
       "<insert_edit_into_file>\n  <explan",
       "ation>Add HTML</explanation>\n  <filePath>/path.html</filePath>\n  <co",
@@ -121,7 +124,7 @@ describe("Streaming XML Detection Tests", function () {
     expect(result.rootTagName).to.equal("insert_edit_into_file");
   });
 
-  it("should handle unicode characters in streamed content", function () {
+  it("handle unicode characters in streamed content", function () {
     const unicodeChunks: string[] = [
       "<ana",
       "lyze>\n  Unicode: 你好, こんにちは, Привет\n  Emojis: 😀🚀💻\n</ana",

@@ -1,6 +1,9 @@
-export async function readNdjsonStream(response: Response): Promise<{ lines: string[]; done: boolean }>
-{
-  const reader = (response.body as unknown as ReadableStream<Uint8Array> | null)?.getReader();
+export async function readNdjsonStream(
+  response: Response,
+): Promise<{ lines: string[]; done: boolean }> {
+  const reader = (
+    response.body as unknown as ReadableStream<Uint8Array> | null
+  )?.getReader();
   if (!reader) {
     return { lines: [], done: false };
   }
@@ -14,7 +17,7 @@ export async function readNdjsonStream(response: Response): Promise<{ lines: str
         break;
       }
       const text = decoder.decode(value, { stream: true });
-      const parsedLines = text.split("\n").filter(line => line.trim());
+      const parsedLines = text.split("\n").filter((line) => line.trim());
       for (const line of parsedLines) {
         lines.push(line);
         try {
@@ -22,9 +25,7 @@ export async function readNdjsonStream(response: Response): Promise<{ lines: str
           if (json?.done === true) {
             doneFlag = true;
           }
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     }
   } finally {

@@ -10,7 +10,7 @@ interface Tool {
   function: {
     name: string;
     description: string;
-    parameters: { type: 'object'; properties: Record<string, unknown> };
+    parameters: { type: "object"; properties: Record<string, unknown> };
   };
 }
 
@@ -30,7 +30,7 @@ class MockResponse {
     return true;
   }
 
-  setHeader(_name: string, _value: string): void { }
+  setHeader(_name: string, _value: string): void {}
 
   end(): void {
     this.ended = true;
@@ -43,24 +43,30 @@ class MockResponse {
 }
 
 describe("Text Duplication Test", function () {
-  it("should handle text duplication properly", function () {
+  it("handle text duplication", function () {
     const mockRes = new MockResponse();
-    const processor = new OpenAISSEStreamProcessor(mockRes as unknown as Response);
+    const processor = new OpenAISSEStreamProcessor(
+      mockRes as unknown as Response,
+    );
     processor.setTools([
       {
         type: "function",
-        function: { name: "test_tool", description: "Test tool", parameters: { type: 'object', properties: {} } },
+        function: {
+          name: "test_tool",
+          description: "Test tool",
+          parameters: { type: "object", properties: {} },
+        },
       } as Tool,
     ]);
 
     // Send valid SSE chunks with OpenAI structure
     const chunk1 = {
       id: "123",
-      choices: [{ delta: { content: "Test content" } }]
+      choices: [{ delta: { content: "Test content" } }],
     };
     const chunk2 = {
       id: "124",
-      choices: [{ delta: { content: "More content" } }]
+      choices: [{ delta: { content: "More content" } }],
     };
 
     processor.processChunk(Buffer.from(`data: ${JSON.stringify(chunk1)}\n\n`));

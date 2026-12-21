@@ -1,31 +1,19 @@
-/**
- * Low-level XML parsing utilities
- */
-
-/**
- * Check if a character is a valid XML name character
- */
 export const isNameChar = (ch: string): boolean => /[A-Za-z0-9_.:-]/.test(ch);
 
-/**
- * Extract local name from a qualified name (strip namespace prefix)
- */
 export const getLocalName = (qName: string): string => {
   const idx = qName.lastIndexOf(":");
   return idx >= 0 ? qName.slice(idx + 1) : qName;
 };
 
-/**
- * Read text until a terminator string is found
- */
-export const readUntil = (text: string, start: number, terminator: string): number => {
+export const readUntil = (
+  text: string,
+  start: number,
+  terminator: string,
+): number => {
   const end = text.indexOf(terminator, start);
   return end >= 0 ? end + terminator.length : text.length;
 };
 
-/**
- * Skip over a tag's body (handles quotes properly)
- */
 export const skipTagBody = (text: string, start: number): number => {
   let inQuote: '"' | "'" | null = null;
   for (let i = start; i < text.length; i++) {
@@ -40,19 +28,19 @@ export const skipTagBody = (text: string, start: number): number => {
       inQuote = char;
       continue;
     }
-    if (char === '>') {
+    if (char === ">") {
       return i + 1;
     }
   }
   return text.length;
 };
 
-/**
- * Parse tag name from text at given position
- */
-const parseTagName = (text: string, startPointer: number): { name: string; endPointer: number } | null => {
+const parseTagName = (
+  text: string,
+  startPointer: number,
+): { name: string; endPointer: number } | null => {
   let pointer = startPointer;
-  let name = '';
+  let name = "";
   while (pointer < text.length) {
     const char = text[pointer];
     if (!char || !isNameChar(char)) {
@@ -67,9 +55,6 @@ const parseTagName = (text: string, startPointer: number): { name: string; endPo
   return { name, endPointer: pointer };
 };
 
-/**
- * Parse a start tag from text at a given index
- */
 export type StartTag = {
   name: string;
   local: string;
@@ -85,7 +70,7 @@ export const parseStartTag = (text: string, index: number): StartTag | null => {
   }
 
   const next = text[pointer];
-  if (next === '/' || next === '!' || next === '?') {
+  if (next === "/" || next === "!" || next === "?") {
     return null;
   }
 
@@ -109,16 +94,16 @@ export const parseStartTag = (text: string, index: number): StartTag | null => {
   };
 };
 
-/**
- * Parse an end tag from text at a given index
- */
-export const parseEndTag = (text: string, index: number): { name: string; local: string; end: number } | null => {
+export const parseEndTag = (
+  text: string,
+  index: number,
+): { name: string; local: string; end: number } | null => {
   const parsed = parseTagName(text, index + 2);
   if (!parsed) {
     return null;
   }
   let { name, endPointer: pointer } = parsed;
-  while (pointer < text.length && text[pointer] !== '>') {
+  while (pointer < text.length && text[pointer] !== ">") {
     pointer++;
   }
   return {

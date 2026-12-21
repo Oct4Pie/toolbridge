@@ -15,7 +15,7 @@ describe("Complex XML Nesting Tests", function () {
     "get_errors",
   ];
 
-  it("should handle deeply nested XML structures", function () {
+  it("handle deeply nested XML structures", function () {
     const deeplyNestedXml = `
     <search>
       <query>
@@ -31,14 +31,21 @@ describe("Complex XML Nesting Tests", function () {
       </query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(deeplyNestedXml, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      deeplyNestedXml,
+      knownToolNames,
+    );
 
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("search");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['query']).to.exist;
+    expect((result as ExtractedToolCall).name).to.equal("search");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "query"
+      ],
+    ).to.exist;
   });
 
-  it("should handle XML with mixed content and CDATA sections", function () {
+  it("handle XML with mixed content and CDATA sections", function () {
     const mixedContentXml = `
     <run_code>
       <language>javascript</language>
@@ -56,33 +63,51 @@ describe("Complex XML Nesting Tests", function () {
       ]]></code>
     </run_code>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(mixedContentXml, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      mixedContentXml,
+      knownToolNames,
+    );
 
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("run_code");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['language']).to.equal("javascript");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['code']).to.include("function parseXml");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['code']).to.include(
-      "<root><child>value</child></root>",
-    );
+    expect((result as ExtractedToolCall).name).to.equal("run_code");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "language"
+      ],
+    ).to.equal("javascript");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "code"
+      ],
+    ).to.include("function parseXml");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "code"
+      ],
+    ).to.include("<root><child>value</child></root>");
   });
 
-  it("should handle XML with special characters and entities", function () {
+  it("handle XML with special characters and entities", function () {
     const specialCharsXml = `
     <search>
       <query>How to handle &lt;div&gt; &amp; &quot;quotes&quot; in HTML &apos;safely&apos;</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(specialCharsXml, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      specialCharsXml,
+      knownToolNames,
+    );
 
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("search");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['query']).to.include(
-      "<div> & \"quotes\" in HTML 'safely'",
-    );
+    expect((result as ExtractedToolCall).name).to.equal("search");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "query"
+      ],
+    ).to.include("<div> & \"quotes\" in HTML 'safely'");
   });
 
-  it("should extract first valid tool call when multiple are present", function () {
+  it("extract first valid tool call when multiple are present", function () {
     const multipleToolCallsXml = `
     <analyze>
       <thoughts>First I need to think about the problem</thoughts>
@@ -97,26 +122,35 @@ describe("Complex XML Nesting Tests", function () {
     );
 
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("analyze");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['thoughts']).to.equal(
-      "First I need to think about the problem",
-    );
+    expect((result as ExtractedToolCall).name).to.equal("analyze");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "thoughts"
+      ],
+    ).to.equal("First I need to think about the problem");
   });
 
-  it("should handle XML with attributes", function () {
+  it("handle XML with attributes", function () {
     const xmlWithAttributes = `
     <search type="web" limit="10">
       <query language="en">best practices for API design</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(xmlWithAttributes, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      xmlWithAttributes,
+      knownToolNames,
+    );
 
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("search");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['query']).to.equal("best practices for API design");
+    expect((result as ExtractedToolCall).name).to.equal("search");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "query"
+      ],
+    ).to.equal("best practices for API design");
   });
 
-  it("should handle escaped XML within parameters", function () {
+  it("handle escaped XML within parameters", function () {
     const escapedXmlInParams = `
     <run_code>
       <language>html</language>
@@ -133,16 +167,31 @@ describe("Complex XML Nesting Tests", function () {
       </code>
     </run_code>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(escapedXmlInParams, knownToolNames);
+    const result: ExtractedToolCall | null = extractToolCall(
+      escapedXmlInParams,
+      knownToolNames,
+    );
 
     expect(result).to.exist;
-  expect((result as ExtractedToolCall).name).to.equal("run_code");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['language']).to.equal("html");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['code']).to.include("<!DOCTYPE html>");
-    expect(((result as ExtractedToolCall).arguments as Record<string, unknown>)['code']).to.include("<html>");
+    expect((result as ExtractedToolCall).name).to.equal("run_code");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "language"
+      ],
+    ).to.equal("html");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "code"
+      ],
+    ).to.include("<!DOCTYPE html>");
+    expect(
+      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
+        "code"
+      ],
+    ).to.include("<html>");
   });
 
-  it("should handle namespace-like prefixes in XML", function () {
+  it("handle namespace-like prefixes in XML", function () {
     const xmlWithNamespaceLikePrefixes = `
     <tool:search xmlns:tool="http://example.org/tools">
       <tool:query>how to use namespaces in XML</tool:query>
@@ -155,7 +204,7 @@ describe("Complex XML Nesting Tests", function () {
       );
 
       if (result?.name) {
-  expect((result).name).to.include("search");
+        expect(result.name).to.include("search");
       }
     } catch (_err: unknown) {
       console.log(

@@ -2,6 +2,7 @@
 .github
 node_modules
 dist
+.cache
 coverage
 .nyc_output
 infra
@@ -15,3 +16,13 @@ deploy
 *.log
 .vscode
 .idea
+
+docs
+data
+datasets
+models
+weights
+.venv
+venv
+**/*.gguf
+**/*.safetensors

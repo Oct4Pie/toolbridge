@@ -70,7 +70,8 @@ app.get("/", (_req, res) => {
   res.json({
     name: "ToolBridge Translation Demo Server",
     version: "1.0.0",
-    description: "Demonstrates the translation service without running the full proxy stack.",
+    description:
+      "Demonstrates the translation service without running the full proxy stack.",
     endpoints: {
       translate: {
         method: "POST",
@@ -100,28 +101,39 @@ app.get("/", (_req, res) => {
   });
 });
 
-app.post("/translate", async (req: Request<{}, unknown, TranslateRequestBody>, res: Response) => {
-  const { from, to, request, tools } = req.body;
+app.post(
+  "/translate",
+  async (req: Request<{}, unknown, TranslateRequestBody>, res: Response) => {
+    const { from, to, request, tools } = req.body;
 
-  if (!from || !to || typeof request === "undefined") {
-    res.status(400).json({
-      success: false,
-      error: "Body must include 'from', 'to', and 'request' fields.",
-    });
-    return;
-  }
+    if (!from || !to || typeof request === "undefined") {
+      res.status(400).json({
+        success: false,
+        error: "Body must include 'from', 'to', and 'request' fields.",
+      });
+      return;
+    }
 
-  const toolNames = extractToolNames(tools);
+    const toolNames = extractToolNames(tools);
 
-  try {
-    const translated = await translationService.translateRequest(request, from, to, toolNames);
-    res.json({ success: true, data: translated });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown translation error";
-    logger.error(`[translation-demo] Request translation failed: ${describeError(error)}`);
-    res.status(500).json({ success: false, error: message });
-  }
-});
+    try {
+      const translated = await translationService.translateRequest(
+        request,
+        from,
+        to,
+        toolNames,
+      );
+      res.json({ success: true, data: translated });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unknown translation error";
+      logger.error(
+        `[translation-demo] Request translation failed: ${describeError(error)}`,
+      );
+      res.status(500).json({ success: false, error: message });
+    }
+  },
+);
 
 app.post(
   "/translate-response",
@@ -139,22 +151,37 @@ app.post(
     const toolNames = extractToolNames(tools);
 
     try {
-      const translated = await translationService.translateResponse(response, from, to, toolNames);
+      const translated = await translationService.translateResponse(
+        response,
+        from,
+        to,
+        toolNames,
+      );
       res.json({ success: true, data: translated });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown translation error";
-      logger.error(`[translation-demo] Response translation failed: ${describeError(error)}`);
+      const message =
+        error instanceof Error ? error.message : "Unknown translation error";
+      logger.error(
+        `[translation-demo] Response translation failed: ${describeError(error)}`,
+      );
       res.status(500).json({ success: false, error: message });
     }
   },
 );
 
-app.use((error: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
-  logger.error(`[translation-demo] Unhandled error: ${describeError(error)}`);
-  res.status(500).json({ success: false, error: "Internal server error" });
-});
+app.use(
+  (
+    error: unknown,
+    _req: Request,
+    res: Response,
+    _next: express.NextFunction,
+  ) => {
+    logger.error(`[translation-demo] Unhandled error: ${describeError(error)}`);
+    res.status(500).json({ success: false, error: "Internal server error" });
+  },
+);
 
 app.listen(port, () => {
-  logger.info(`🌉 Translation demo server listening on http://localhost:${port}`);
-  logger.info(`📚 Docs: http://localhost:${port}/`);
+  logger.info(`Translation demo server listening on http://localhost:${port}`);
+  logger.info(`Docs: http://localhost:${port}/`);
 });

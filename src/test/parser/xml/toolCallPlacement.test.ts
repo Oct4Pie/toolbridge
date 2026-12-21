@@ -10,7 +10,6 @@ import type { PartialToolCallState } from "../../../types/index.js";
 
 const names = ["search", "lookup", "write_file"];
 
-// Feeds chunks the way the stream processors do: the buffer is dropped once it is not a tool call.
 const feed = (chunks: string[]): { calls: string[]; text: string } => {
   let buffer = "";
   let state: PartialToolCallState | null = null;
@@ -35,17 +34,31 @@ const feed = (chunks: string[]): { calls: string[]; text: string } => {
 };
 
 describe("Tool calls inside an unclosed think block", () => {
-  const wrapper = "<toolbridge_calls><search><query>x</query></search></toolbridge_calls>";
+  const wrapper =
+    "<toolbridge_calls><search><query>x</query></search></toolbridge_calls>";
 
   it("does not extract a call from an open think block in one buffer", () => {
-    const result = attemptPartialToolCallExtraction(`<think>I could call ${wrapper}`, names, null);
+    const result = attemptPartialToolCallExtraction(
+      `<think>I could call ${wrapper}`,
+      names,
+      null,
+    );
     expect(result.complete).to.equal(false);
   });
 
   it("does not extract a call when the think opener arrived in an earlier chunk", () => {
-    const { calls, text } = feed(["<think>", "I could call ", wrapper, " but no.", "</think>", "Done."]);
+    const { calls, text } = feed([
+      "<think>",
+      "I could call ",
+      wrapper,
+      " but no.",
+      "</think>",
+      "Done.",
+    ]);
     expect(calls).to.deep.equal([]);
-    expect(text).to.equal(`<think>I could call ${wrapper} but no.</think>Done.`);
+    expect(text).to.equal(
+      `<think>I could call ${wrapper} but no.</think>Done.`,
+    );
   });
 
   it("does not extract a call when the think opener is split across chunks", () => {

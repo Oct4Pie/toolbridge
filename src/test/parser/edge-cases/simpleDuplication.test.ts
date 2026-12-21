@@ -12,7 +12,7 @@ describe("Simple Duplication Test", function () {
     capturedChunks = [];
   });
 
-  it("should properly capture chunks", function () {
+  it("properly capture chunks", function () {
     const mockResponse: MockResponse = {
       write: (chunk: string) => {
         capturedChunks.push(chunk);

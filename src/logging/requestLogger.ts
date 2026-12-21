@@ -24,10 +24,18 @@ function formatMethod(method: string): string {
 }
 
 function getStatusColor(status: number): typeof chalk.red {
-  if (status >= 500) {return chalk.red;}
-  if (status >= 400) {return chalk.yellow;}
-  if (status >= 300) {return chalk.cyan;}
-  if (status >= 200) {return chalk.green;}
+  if (status >= 500) {
+    return chalk.red;
+  }
+  if (status >= 400) {
+    return chalk.yellow;
+  }
+  if (status >= 300) {
+    return chalk.cyan;
+  }
+  if (status >= 200) {
+    return chalk.green;
+  }
   return chalk.white;
 }
 
@@ -53,21 +61,23 @@ export function logRequest(req: Request, routeName: string): void {
   const method = formatMethod(req.method);
   const endpoint = chalk.cyan(req.originalUrl);
 
-  logger.info(`${chalk.blue("➤")} ${chalk.dim(timestamp)} ${method} ${endpoint} ${chalk.yellow(routeName)}`);
+  logger.info(
+    `${chalk.blue("➤")} ${chalk.dim(timestamp)} ${method} ${endpoint} ${chalk.yellow(routeName)}`,
+  );
 
   if (
     routeName.includes("CHAT COMPLETIONS") &&
     req.body &&
-    (req.body as Record<string, unknown>)['stream'] === true
+    (req.body as Record<string, unknown>)["stream"] === true
   ) {
     logger.info(`  ${chalk.dim("stream:")} ${chalk.yellow("enabled")}`);
   }
 }
 
 export function logResponse(
-  status: number, 
-  routeName: string, 
-  duration?: number
+  status: number,
+  routeName: string,
+  duration?: number,
 ): void {
   const statusColor = getStatusColor(status);
   const statusText = statusColor(`${status} ${getStatusText(status)}`);

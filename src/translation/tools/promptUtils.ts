@@ -1,6 +1,10 @@
 import { isRecord } from "../utils/typeGuards.js";
 
-import type { OpenAIFunction, OpenAITool, OpenAIMessage } from "../../types/index.js";
+import type {
+  OpenAIFunction,
+  OpenAITool,
+  OpenAIMessage,
+} from "../../types/index.js";
 import type { GenericTool } from "../types/index.js";
 
 interface ToolParameter {
@@ -9,27 +13,31 @@ interface ToolParameter {
   [key: string]: unknown;
 }
 
-// removed bulky example struct in favor of compact guidance
-
 function normalizeGenericTools(tools: GenericTool[] = []): OpenAITool[] {
-  if (!Array.isArray(tools) || tools.length === 0) { return []; }
+  if (!Array.isArray(tools) || tools.length === 0) {
+    return [];
+  }
 
   return tools
-    .filter((tool): tool is GenericTool => Boolean(tool?.type === 'function' && tool.function?.name))
+    .filter((tool): tool is GenericTool =>
+      Boolean(tool?.type === "function" && tool.function?.name),
+    )
     .map((tool) => {
       const rawParams = tool.function.parameters;
-      let parameters: OpenAIFunction['parameters'] = {
-        type: 'object',
+      let parameters: OpenAIFunction["parameters"] = {
+        type: "object",
         properties: {},
       };
 
       if (isRecord(rawParams)) {
-        const properties = (rawParams as Record<string, unknown>)['properties'];
-        const required = (rawParams as Record<string, unknown>)['required'];
+        const properties = (rawParams as Record<string, unknown>)["properties"];
+        const required = (rawParams as Record<string, unknown>)["required"];
 
         parameters = {
-          type: 'object',
-          properties: isRecord(properties) ? (properties as Record<string, unknown>) : {},
+          type: "object",
+          properties: isRecord(properties)
+            ? (properties as Record<string, unknown>)
+            : {},
         };
 
         if (Array.isArray(required)) {
@@ -45,64 +53,79 @@ function normalizeGenericTools(tools: GenericTool[] = []): OpenAITool[] {
         parameters,
       };
 
-      if (typeof tool.function.description === 'string' && tool.function.description.trim().length > 0) {
+      if (
+        typeof tool.function.description === "string" &&
+        tool.function.description.trim().length > 0
+      ) {
         openaiFunction.description = tool.function.description;
       }
 
       return {
-        type: 'function',
+        type: "function",
         function: openaiFunction,
       } satisfies OpenAITool;
     });
 }
 
 function formatToolsForBackendPromptXML(tools: OpenAITool[] = []): string {
-  if (tools.length === 0) { return ""; }
+  if (tools.length === 0) {
+    return "";
+  }
 
-  // 1. Build Strict XML Schema for Tools
-  const toolDefinitions = tools.map((tool) => {
-    const { name, description, parameters } = tool.function;
-    const props = parameters.properties as Record<string, ToolParameter>;
-    const required = new Set(parameters.required ?? []);
+  const toolDefinitions = tools
+    .map((tool) => {
+      const { name, description, parameters } = tool.function;
+      const props = parameters.properties as Record<string, ToolParameter>;
+      const required = new Set(parameters.required ?? []);
 
-    // Build parameter list
-    const paramLines = Object.entries(props).map(([pName, pSchema]) => {
-      const isReq = required.has(pName) ? "true" : "false";
-      // Sanitized description for XML attribute
-      const safeDesc = (pSchema.description ?? "No description")
-        .replace(/"/g, "&quot;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-      const type = pSchema.type ?? "string";
+      const paramLines = Object.entries(props)
+        .map(([pName, pSchema]) => {
+          const isReq = required.has(pName) ? "true" : "false";
+          const safeDesc = (pSchema.description ?? "No description")
+            .replace(/"/g, "&quot;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+          const type = pSchema.type ?? "string";
 
-      return `      <parameter name="${pName}" type="${type}" required="${isReq}">
+          return `      <parameter name="${pName}" type="${type}" required="${isReq}">
         <description>${safeDesc}</description>
       </parameter>`;
-    }).join("\n");
+        })
+        .join("\n");
 
-    return `  <tool_definition>
+      return `  <tool_definition>
     <name>${name}</name>
     <description>${description ?? "No description"}</description>
     <parameters>
 ${paramLines}
     </parameters>
   </tool_definition>`;
-  }).join("\n");
+    })
+    .join("\n");
 
-  // 2. Generate Contextual Example
   const firstTool = tools[0]?.function;
   let exampleUsage = "";
 
   if (firstTool) {
-    const props = firstTool.parameters.properties as Record<string, ToolParameter>;
-    const entries = Object.entries(props).slice(0, 3); // Max 3 params for example
+    const props = firstTool.parameters.properties as Record<
+      string,
+      ToolParameter
+    >;
+    const entries = Object.entries(props).slice(0, 3);
 
     let innerXML = "";
     if (entries.length > 0) {
-      innerXML = entries.map(([key, schema]) => {
-        const val = schema.type === "number" ? "42" : schema.type === "boolean" ? "true" : "example_value";
-        return `    <${key}>${val}</${key}>`;
-      }).join("\n");
+      innerXML = entries
+        .map(([key, schema]) => {
+          const val =
+            schema.type === "number"
+              ? "42"
+              : schema.type === "boolean"
+                ? "true"
+                : "example_value";
+          return `    <${key}>${val}</${key}>`;
+        })
+        .join("\n");
     } else {
       innerXML = `    <!-- No parameters -->`;
     }
@@ -113,12 +136,9 @@ ${innerXML}
   </${firstTool.name}>
 </toolbridge_calls>`;
   } else {
-    // Fallback if no tools (shouldn't happen given check above)
     exampleUsage = `<toolbridge_calls><tool>...</tool></toolbridge_calls>`;
   }
 
-  // 3. Assemble The System Prompt
-  // 3. Assemble The System Prompt - Optimized for XML Strictness and Conciseness
   return `<tool_code>
 You are an intelligent agent equipped with tools. You must use them to fulfill the user's request.
 
@@ -146,17 +166,19 @@ ${exampleUsage}
 </tool_code>`;
 }
 
-function buildXMLToolInstructionsFromGeneric(tools: GenericTool[] = []): string {
+function buildXMLToolInstructionsFromGeneric(
+  tools: GenericTool[] = [],
+): string {
   const normalized = normalizeGenericTools(tools);
   return formatToolsForBackendPromptXML(normalized);
 }
 
 function createToolReminderMessage(tools: OpenAITool[] = []): string {
-  if (tools.length === 0) { return ""; }
+  if (tools.length === 0) {
+    return "";
+  }
 
-  const toolNames = tools
-    .map((t) => t.function.name) // All tools are function tools
-    .join(", ");
+  const toolNames = tools.map((t) => t.function.name).join(", ");
 
   return `REMINDER: Tools available: ${toolNames}.
 STRICT FORMAT REQUIRED:
@@ -166,7 +188,9 @@ NO Markdown. RAW XML only.`;
 
 function estimateTokenCount(message: OpenAIMessage): number {
   const content = message.content ?? "";
-  if (content.length === 0) { return 0; }
+  if (content.length === 0) {
+    return 0;
+  }
   return Math.ceil(content.length / 4);
 }
 
@@ -175,7 +199,9 @@ function needsToolReinjection(
   tokenCount = 0,
   messageCount = 0,
 ): boolean {
-  if (messages.length === 0) { return false; }
+  if (messages.length === 0) {
+    return false;
+  }
 
   let msgCount = 0;
   let tokCount = 0;
@@ -183,7 +209,9 @@ function needsToolReinjection(
 
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
-    if (!msg) { continue; }
+    if (!msg) {
+      continue;
+    }
 
     if (msg.role === "system") {
       foundSystemMsg = true;

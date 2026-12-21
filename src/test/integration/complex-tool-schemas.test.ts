@@ -1,29 +1,17 @@
-/**
- * COMPLEX TOOL SCHEMAS END-TO-END TEST
- *
- * Tests ToolBridge's ability to handle complex tool schemas with:
- * - Deeply nested objects and arrays
- * - Large raw content preservation (HTML, code, markdown)
- * - Complex parameters (JSON strings, operations)
- * - Streaming with complex tools
- *
- * Validates XML parser and tool call conversion across all complexity levels.
- */
-
 import { expect } from "chai";
 import { before, after, describe, it } from "mocha";
 import OpenAI from "openai";
 
-import { setupTestServer, type TestServerSetup } from "../utils/testServerHelpers.js";
+import {
+  setupTestServer,
+  type TestServerSetup,
+} from "../utils/testServerHelpers.js";
 import { isRateLimitError, retryWithBackoff } from "../utils/retryHelpers.js";
 import { TEST_MODEL_OPENAI_COMPATIBLE } from "../utils/testConfig.js";
 
 const RUN_REAL_BACKEND_TESTS = process.env["RUN_REAL_BACKEND_TESTS"] === "true";
 const describeReal = RUN_REAL_BACKEND_TESTS ? describe : describe.skip;
 
-// SECTION 1: DEEPLY NESTED STRUCTURES
-
-// Type definitions for plan_trip
 interface PlanTripArgs {
   traveler: {
     name: string;
@@ -35,7 +23,11 @@ interface PlanTripArgs {
   };
   destination: { city: string; country?: string };
   dates: { start: string; end: string };
-  activities?: Array<{ type: string; cost?: number; options?: Record<string, unknown> }>;
+  activities?: Array<{
+    type: string;
+    cost?: number;
+    options?: Record<string, unknown>;
+  }>;
   notes?: string;
 }
 
@@ -102,7 +94,8 @@ const ingestDatasetTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
     name: "ingest_dataset",
-    description: "Ingest complex dataset with nested objects, arrays, and metadata",
+    description:
+      "Ingest complex dataset with nested objects, arrays, and metadata",
     parameters: {
       type: "object",
       properties: {
@@ -112,7 +105,13 @@ const ingestDatasetTool: OpenAI.Chat.ChatCompletionTool = {
             name: { type: "string" },
             version: { type: "string" },
             tags: { type: "array", items: { type: "string" } },
-            flags: { type: "object", properties: { dryRun: { type: "boolean" }, upsert: { type: "boolean" } } },
+            flags: {
+              type: "object",
+              properties: {
+                dryRun: { type: "boolean" },
+                upsert: { type: "boolean" },
+              },
+            },
           },
           required: ["name"],
         },
@@ -135,8 +134,6 @@ const ingestDatasetTool: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
-// SECTION 2: LARGE RAW CONTENT PRESERVATION
-
 interface GenerateDocArgs {
   title: string;
   markdown?: string;
@@ -154,7 +151,8 @@ const renderReportTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
     name: "render_report",
-    description: "Render a large report with raw HTML/markdown/code. Preserve raw content.",
+    description:
+      "Render a large report with raw HTML/markdown/code. Preserve raw content.",
     parameters: {
       type: "object",
       properties: {
@@ -172,7 +170,8 @@ const generateDocumentTool: OpenAI.Chat.ChatCompletionTool = {
   type: "function",
   function: {
     name: "generate_document",
-    description: "Generate a document; large raw payloads allowed in markdown/code/html",
+    description:
+      "Generate a document; large raw payloads allowed in markdown/code/html",
     parameters: {
       type: "object",
       properties: {
@@ -186,10 +185,8 @@ const generateDocumentTool: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
-// SECTION 3: COMPLEX PARAMETERS
-
 interface TransformDataArgs {
-  json: string; // raw JSON string
+  json: string;
   operations?: string[];
 }
 
@@ -215,8 +212,6 @@ const transformDataTool: OpenAI.Chat.ChatCompletionTool = {
   },
 };
 
-// FUNCTION IMPLEMENTATIONS
-
 type AvailableFn =
   | ((a: PlanTripArgs) => Promise<PlanTripResult>)
   | ((a: GenerateDocArgs) => Promise<GenerateDocResult>)
@@ -225,7 +220,10 @@ type AvailableFn =
 const functions: Record<string, AvailableFn> = {
   plan_trip: async (args: PlanTripArgs): Promise<PlanTripResult> => {
     const activities = args.activities ?? [];
-    const estimate = activities.reduce((sum, a) => sum + (typeof a.cost === "number" ? a.cost : 0), 0);
+    const estimate = activities.reduce(
+      (sum, a) => sum + (typeof a.cost === "number" ? a.cost : 0),
+      0,
+    );
     await Promise.resolve();
     return {
       itinerary_id: `it_${Date.now()}`,
@@ -235,7 +233,9 @@ const functions: Record<string, AvailableFn> = {
     };
   },
 
-  generate_document: async (args: GenerateDocArgs): Promise<GenerateDocResult> => {
+  generate_document: async (
+    args: GenerateDocArgs,
+  ): Promise<GenerateDocResult> => {
     await Promise.resolve();
     return {
       document_id: `doc_${Date.now()}`,
@@ -248,10 +248,14 @@ const functions: Record<string, AvailableFn> = {
     };
   },
 
-  transform_data: async (args: TransformDataArgs): Promise<TransformDataResult> => {
+  transform_data: async (
+    args: TransformDataArgs,
+  ): Promise<TransformDataResult> => {
     await Promise.resolve();
     let obj: Record<string, unknown> = {};
-    try { obj = JSON.parse(args.json); } catch { /* keep empty */ }
+    try {
+      obj = JSON.parse(args.json);
+    } catch {}
     return {
       ok: true,
       keys: Object.keys(obj),
@@ -259,8 +263,6 @@ const functions: Record<string, AvailableFn> = {
     };
   },
 };
-
-// TEST SUITES
 
 describeReal("🧪 Complex Tool Schemas E2E", function () {
   this.timeout(120000);
@@ -270,7 +272,10 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
   const TEST_MODEL = TEST_MODEL_OPENAI_COMPATIBLE;
   const API_KEY = process.env.BACKEND_LLM_API_KEY ?? "sk-test";
 
-  const runWithRetry = async <T>(fn: () => Promise<T>, maxRetries = 5): Promise<T> => {
+  const runWithRetry = async <T>(
+    fn: () => Promise<T>,
+    maxRetries = 5,
+  ): Promise<T> => {
     return retryWithBackoff(fn, {
       maxRetries,
       baseDelayMs: 1000,
@@ -278,7 +283,9 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
       shouldRetry: (error) => isRateLimitError(error),
       onRetry: (error, attempt, delayMs) => {
         if (isRateLimitError(error)) {
-          console.warn(`   ⏳  429 on attempt ${attempt + 1}, retrying after ${delayMs}ms...`);
+          console.warn(
+            `   429 on attempt ${attempt + 1}, retrying after ${delayMs}ms...`,
+          );
         }
       },
     });
@@ -292,12 +299,12 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
         maxDelayMs: 800,
         shouldRetry: (error) => isRateLimitError(error),
         onRetry: () => {
-          console.warn("   ⏳  429 encountered, retrying after 800ms...");
+          console.warn("   429 encountered, retrying after 800ms...");
         },
       });
     } catch (error: unknown) {
       if (isRateLimitError(error)) {
-        console.warn("   ⚠️  Persistent backend 429 rate limit; neutral pass.");
+        console.warn("   Persistent backend 429 rate limit; neutral pass.");
         return null;
       }
       if (error instanceof Error) {
@@ -318,37 +325,49 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
     await server.cleanup();
   });
 
-  // SECTION 1: DEEPLY NESTED STRUCTURES
-
-  describe("1️⃣ Deeply Nested Structures", () => {
+  describe("Deeply Nested Structures", () => {
     it("handles nested/array-heavy plan_trip tool call end-to-end", async function () {
       const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-        { role: "user", content: "Plan a 10-day Tokyo trip for Jane Doe. Include a food tour and a museum visit." },
+        {
+          role: "user",
+          content:
+            "Plan a 10-day Tokyo trip for Jane Doe. Include a food tour and a museum visit.",
+        },
       ];
 
-      const resp = await callOrNeutral(async () => openai.chat.completions.create({
-        model: TEST_MODEL,
-        messages,
-        tools: [planTripTool],
-        temperature: 0.1,
-        max_tokens: 600
-      }));
-      if (!resp) { return; }
+      const resp = await callOrNeutral(async () =>
+        openai.chat.completions.create({
+          model: TEST_MODEL,
+          messages,
+          tools: [planTripTool],
+          temperature: 0.1,
+          max_tokens: 600,
+        }),
+      );
+      if (!resp) {
+        return;
+      }
       const msg = resp.choices?.[0]?.message;
-      if (!msg) { return; }
+      if (!msg) {
+        return;
+      }
 
-      // Proxy must convert XML to tool_calls - if content has XML, proxy failed
       if (!msg.tool_calls || msg.tool_calls.length === 0) {
-        if (typeof msg.content === "string" && msg.content.includes("<plan_trip>")) {
-          throw new Error("Proxy returned XML in content instead of tool_calls - translation layer failed");
+        if (
+          typeof msg.content === "string" &&
+          msg.content.includes("<plan_trip>")
+        ) {
+          throw new Error(
+            "Proxy returned XML in content instead of tool_calls - translation layer failed",
+          );
         }
-        console.warn("   ℹ️  No tool call generated. Neutral.");
+        console.warn("   No tool call generated. Neutral.");
         return;
       }
 
       const toolCall = msg.tool_calls[0];
       if (!toolCall?.function) {
-        console.warn("   ℹ️  Tool call missing function. Neutral.");
+        console.warn("   Tool call missing function. Neutral.");
         return;
       }
 
@@ -358,21 +377,41 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
       expect(fnName).to.equal("plan_trip");
       expect(args).to.not.equal(null);
 
-      // Normalize potential shapes for activities
-      const normalizeActivities = (v: unknown): Array<{ type: string; cost?: number; options?: Record<string, unknown> }> => {
-        if (!v) {return [];}
+      const normalizeActivities = (
+        v: unknown,
+      ): Array<{
+        type: string;
+        cost?: number;
+        options?: Record<string, unknown>;
+      }> => {
+        if (!v) {
+          return [];
+        }
         if (Array.isArray(v)) {
-          return v.filter(item =>
-            typeof item === 'object' &&
-            item !== null &&
-            'type' in item &&
-            typeof (item as Record<string, unknown>)['type'] === 'string'
-          ).map(item => item as { type: string; cost?: number; options?: Record<string, unknown> });
+          return v
+            .filter(
+              (item) =>
+                typeof item === "object" &&
+                item !== null &&
+                "type" in item &&
+                typeof (item as Record<string, unknown>)["type"] === "string",
+            )
+            .map(
+              (item) =>
+                item as {
+                  type: string;
+                  cost?: number;
+                  options?: Record<string, unknown>;
+                },
+            );
         }
         if (typeof v === "object") {
           const o = v as Record<string, unknown>;
-          const inner = o['item'] ?? o['activity'] ?? o['items'] ?? o['entries'] ?? null;
-          if (!inner) {return [];}
+          const inner =
+            o["item"] ?? o["activity"] ?? o["items"] ?? o["entries"] ?? null;
+          if (!inner) {
+            return [];
+          }
           return normalizeActivities(inner);
         }
         return [];
@@ -380,23 +419,27 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
 
       const argsObj = args as unknown as Record<string, unknown>;
       const normalized: PlanTripArgs = {
-        traveler: argsObj['traveler'] as PlanTripArgs['traveler'],
-        destination: argsObj['destination'] as PlanTripArgs['destination'],
-        dates: argsObj['dates'] as PlanTripArgs['dates'],
-        activities: normalizeActivities(argsObj['activities']),
+        traveler: argsObj["traveler"] as PlanTripArgs["traveler"],
+        destination: argsObj["destination"] as PlanTripArgs["destination"],
+        dates: argsObj["dates"] as PlanTripArgs["dates"],
+        activities: normalizeActivities(argsObj["activities"]),
       };
 
-      const notes = argsObj['notes'] as string | undefined;
+      const notes = argsObj["notes"] as string | undefined;
       if (notes !== undefined) normalized.notes = notes;
 
       expect(normalized.destination?.city?.toLowerCase?.()).to.include("tokyo");
 
-      const result = await (functions["plan_trip"] as (a: PlanTripArgs) => Promise<PlanTripResult>)(normalized);
+      const result = await (
+        functions["plan_trip"] as (a: PlanTripArgs) => Promise<PlanTripResult>
+      )(normalized);
       expect(result.itinerary_id).to.be.a("string");
       expect(result.summary.toLowerCase()).to.include("tokyo");
 
       if (result.activities_planned === 0) {
-        console.warn(`[WARN] No activities were planned - likely a model variation`);
+        console.warn(
+          `[WARN] No activities were planned - likely a model variation`,
+        );
       } else {
         expect(result.activities_planned).to.be.greaterThan(0);
       }
@@ -415,27 +458,36 @@ describeReal("🧪 Complex Tool Schemas E2E", function () {
 </tool_name>
 </toolbridge_calls>
 
-This wrapper format is REQUIRED for the system to detect and execute your tool calls properly.`
+This wrapper format is REQUIRED for the system to detect and execute your tool calls properly.`,
         },
         {
           role: "user",
-          content: "Ingest dataset named 'customers' v1 with two records and dryRun=true; include tags A,B"
+          content:
+            "Ingest dataset named 'customers' v1 with two records and dryRun=true; include tags A,B",
         },
       ];
 
       let resp;
       try {
-        resp = await runWithRetry(async () => openai.chat.completions.create({
-          model: TEST_MODEL,
-          messages,
-          tools: [ingestDatasetTool],
-          temperature: 0.1,
-          max_tokens: 400
-        }), 3);
+        resp = await runWithRetry(
+          async () =>
+            openai.chat.completions.create({
+              model: TEST_MODEL,
+              messages,
+              tools: [ingestDatasetTool],
+              temperature: 0.1,
+              max_tokens: 400,
+            }),
+          3,
+        );
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes("429") || /rate limit/i.test(msg) || msg.includes("Exceeded maximum retries")) {
-          console.warn(`   ⚠️  Skipping test due to rate limiting: ${msg}`);
+        if (
+          msg.includes("429") ||
+          /rate limit/i.test(msg) ||
+          msg.includes("Exceeded maximum retries")
+        ) {
+          console.warn(`   Skipping test due to rate limiting: ${msg}`);
           this.skip();
           return;
         }
@@ -443,22 +495,27 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       }
       const msg = resp.choices?.[0]?.message;
       if (!msg) {
-        console.warn("   ℹ️  No response message received. Neutral.");
+        console.warn("   No response message received. Neutral.");
         return;
       }
 
-      // Proxy must convert XML to tool_calls
       if (!msg.tool_calls || msg.tool_calls.length === 0) {
-        if (msg.content && typeof msg.content === "string" && msg.content.includes("<ingest_dataset>")) {
-          throw new Error("Proxy returned XML in content instead of tool_calls - translation layer failed");
+        if (
+          msg.content &&
+          typeof msg.content === "string" &&
+          msg.content.includes("<ingest_dataset>")
+        ) {
+          throw new Error(
+            "Proxy returned XML in content instead of tool_calls - translation layer failed",
+          );
         }
-        console.warn("   ℹ️  No tool call generated. Neutral.");
+        console.warn("   No tool call generated. Neutral.");
         return;
       }
 
       const tc = msg.tool_calls[0];
       if (!tc?.function) {
-        console.warn("   ℹ️  Tool call missing function. Neutral.");
+        console.warn("   Tool call missing function. Neutral.");
         return;
       }
 
@@ -467,57 +524,92 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       const toolName = tc.function.name;
 
       if (toolUsed) {
-        expect(toolName, "ToolBridge must detect the correct tool name").to.equal("ingest_dataset");
-        expect(parsedArgs, "ToolBridge must parse tool arguments").to.not.be.null;
-        expect(typeof parsedArgs, "ToolBridge must extract structured arguments").to.equal("object");
+        expect(
+          toolName,
+          "ToolBridge must detect the correct tool name",
+        ).to.equal("ingest_dataset");
+        expect(parsedArgs, "ToolBridge must parse tool arguments").to.not.be
+          .null;
+        expect(
+          typeof parsedArgs,
+          "ToolBridge must extract structured arguments",
+        ).to.equal("object");
       } else {
-        expect(msg.content && typeof msg.content === "string", "Assistant should return a valid textual response when not using tools").to.be.true;
-        expect((msg.content as string).length, "Textual response should not be empty").to.be.greaterThan(0);
+        expect(
+          msg.content && typeof msg.content === "string",
+          "Assistant should return a valid textual response when not using tools",
+        ).to.be.true;
+        expect(
+          (msg.content as string).length,
+          "Textual response should not be empty",
+        ).to.be.greaterThan(0);
       }
 
       if (toolUsed && parsedArgs !== null && typeof parsedArgs === "object") {
         const argsObj = parsedArgs as Record<string, unknown>;
-        if (argsObj['meta'] && typeof argsObj['meta'] === "object") {
-          expect(typeof argsObj['meta'], "ToolBridge must preserve nested meta object structure").to.equal("object");
+        if (argsObj["meta"] && typeof argsObj["meta"] === "object") {
+          expect(
+            typeof argsObj["meta"],
+            "ToolBridge must preserve nested meta object structure",
+          ).to.equal("object");
         }
-        if (argsObj['records']) {
-          const records = Array.isArray(argsObj['records']) ? argsObj['records'] : [argsObj['records']];
-          expect(records.length, "ToolBridge must preserve all record structures").to.be.greaterThan(0);
-          expect(records.every((r: unknown) => typeof r === "object" && r !== null), "All records must be valid objects").to.be.true;
+        if (argsObj["records"]) {
+          const records = Array.isArray(argsObj["records"])
+            ? argsObj["records"]
+            : [argsObj["records"]];
+          expect(
+            records.length,
+            "ToolBridge must preserve all record structures",
+          ).to.be.greaterThan(0);
+          expect(
+            records.every((r: unknown) => typeof r === "object" && r !== null),
+            "All records must be valid objects",
+          ).to.be.true;
         }
       }
     });
   });
 
-  // SECTION 2: LARGE RAW CONTENT PRESERVATION
-
-  describe("2️⃣ Large Raw Content Preservation", () => {
+  describe("Large Raw Content Preservation", () => {
     it("handles raw HTML/code/markdown in generate_document", async function () {
-      const largeHtml = '<!DOCTYPE html><html><head><script>if(a<3){console.log(1)}</script></head><body><div>Ok</div></body></html>';
-      const largeCode = 'function x(a,b){return a+b} // '.repeat(50);
-      const largeMd = '# Title\n\n**Bold** _Italics_'.repeat(20);
+      const largeHtml =
+        "<!DOCTYPE html><html><head><script>if(a<3){console.log(1)}</script></head><body><div>Ok</div></body></html>";
+      const largeCode = "function x(a,b){return a+b} // ".repeat(50);
+      const largeMd = "# Title\n\n**Bold** _Italics_".repeat(20);
       const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-        { role: "user", content: "Generate a document titled 'Q4 Report' including markdown summary, code sample, and HTML preview." },
+        {
+          role: "user",
+          content:
+            "Generate a document titled 'Q4 Report' including markdown summary, code sample, and HTML preview.",
+        },
       ];
 
-      async function getFirstToolCall(): Promise<{ fnName: string | null; args: GenerateDocArgs | null; msg: OpenAI.Chat.Completions.ChatCompletionMessage }> {
+      async function getFirstToolCall(): Promise<{
+        fnName: string | null;
+        args: GenerateDocArgs | null;
+        msg: OpenAI.Chat.Completions.ChatCompletionMessage;
+      }> {
         const r = await openai.chat.completions.create({
           model: TEST_MODEL,
           messages,
           tools: [generateDocumentTool],
           temperature: 0.1,
-          max_tokens: 600
+          max_tokens: 600,
         });
         const m = r.choices?.[0]?.message;
         if (!m) {
-          throw new Error('No message received');
+          throw new Error("No message received");
         }
         let fnName: string | null = null;
         let args: GenerateDocArgs | null = null;
-        // Integration test: Proxy MUST convert XML → tool_calls
         if (!m.tool_calls || m.tool_calls.length === 0) {
-          if (typeof m.content === "string" && m.content.includes("<generate_document>")) {
-            throw new Error("PROXY FAILURE: Returned XML in content instead of tool_calls - translation layer not working");
+          if (
+            typeof m.content === "string" &&
+            m.content.includes("<generate_document>")
+          ) {
+            throw new Error(
+              "PROXY FAILURE: Returned XML in content instead of tool_calls - translation layer not working",
+            );
           }
           return { fnName: null, args: null, msg: m };
         }
@@ -531,7 +623,9 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
         try {
           args = JSON.parse(toolCall.function.arguments) as GenerateDocArgs;
         } catch (e) {
-          console.warn(`[WARN] Failed to parse tool call arguments: ${e instanceof Error ? e.message : String(e)}`);
+          console.warn(
+            `[WARN] Failed to parse tool call arguments: ${e instanceof Error ? e.message : String(e)}`,
+          );
           args = null;
         }
 
@@ -540,7 +634,11 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
 
       let { fnName, args } = await getFirstToolCall();
       if (fnName !== "generate_document" || !args) {
-        messages.unshift({ role: "system", content: "Reminder: if a tool is suitable, call generate_document using the XML wrapper as instructed." });
+        messages.unshift({
+          role: "system",
+          content:
+            "Reminder: if a tool is suitable, call generate_document using the XML wrapper as instructed.",
+        });
         ({ fnName, args } = await getFirstToolCall());
       }
 
@@ -552,7 +650,11 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       args.code = args.code ?? largeCode;
       args.markdown = args.markdown ?? largeMd;
 
-      const result = await (functions["generate_document"] as (a: GenerateDocArgs) => Promise<GenerateDocResult>)(args);
+      const result = await (
+        functions["generate_document"] as (
+          a: GenerateDocArgs,
+        ) => Promise<GenerateDocResult>
+      )(args);
       expect(result.document_id).to.be.a("string");
       expect(result.title.toLowerCase()).to.include("q4");
     });
@@ -570,27 +672,36 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
 </tool_name>
 </toolbridge_calls>
 
-This wrapper format is REQUIRED for the system to detect and execute your tool calls properly.`
+This wrapper format is REQUIRED for the system to detect and execute your tool calls properly.`,
         },
         {
           role: "user",
-          content: "Render a report named 'Complex Q4'. Include raw HTML with <script>, markdown, and a code block."
+          content:
+            "Render a report named 'Complex Q4'. Include raw HTML with <script>, markdown, and a code block.",
         },
       ];
 
       let resp;
       try {
-        resp = await runWithRetry(async () => openai.chat.completions.create({
-          model: TEST_MODEL,
-          messages,
-          tools: [renderReportTool],
-          temperature: 0.1,
-          max_tokens: 600
-        }), 3);
+        resp = await runWithRetry(
+          async () =>
+            openai.chat.completions.create({
+              model: TEST_MODEL,
+              messages,
+              tools: [renderReportTool],
+              temperature: 0.1,
+              max_tokens: 600,
+            }),
+          3,
+        );
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes("429") || /rate limit/i.test(msg) || msg.includes("Exceeded maximum retries")) {
-          console.warn(`   ⚠️  Skipping test due to rate limiting: ${msg}`);
+        if (
+          msg.includes("429") ||
+          /rate limit/i.test(msg) ||
+          msg.includes("Exceeded maximum retries")
+        ) {
+          console.warn(`   Skipping test due to rate limiting: ${msg}`);
           this.skip();
           return;
         }
@@ -598,7 +709,7 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       }
       const msg = resp.choices?.[0]?.message;
       if (!msg) {
-        console.warn("   ℹ️  No response message received. Neutral.");
+        console.warn("   No response message received. Neutral.");
         return;
       }
 
@@ -606,18 +717,23 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       let parsedArgs: unknown = null;
       let toolName: string | null = null;
 
-      // Integration test: Proxy MUST convert XML → tool_calls
       if (!msg.tool_calls || msg.tool_calls.length === 0) {
-        if (msg.content && typeof msg.content === "string" && msg.content.includes("<render_report>")) {
-          throw new Error("PROXY FAILURE: Returned XML in content instead of tool_calls - translation layer not working");
+        if (
+          msg.content &&
+          typeof msg.content === "string" &&
+          msg.content.includes("<render_report>")
+        ) {
+          throw new Error(
+            "PROXY FAILURE: Returned XML in content instead of tool_calls - translation layer not working",
+          );
         }
-        console.warn("   ℹ️  No tool call generated. Neutral.");
+        console.warn("   No tool call generated. Neutral.");
         return;
       }
 
       const tc = msg.tool_calls[0];
       if (!tc?.function) {
-        console.warn("   ℹ️  Tool call missing function. Neutral.");
+        console.warn("   Tool call missing function. Neutral.");
         return;
       }
 
@@ -625,8 +741,12 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       try {
         parsedArgs = JSON.parse(tc.function.arguments);
       } catch (e) {
-        console.warn(`   ⚠️  Failed to parse tool call arguments: ${e instanceof Error ? e.message : String(e)}`);
-        console.warn(`   Arguments string: ${tc.function.arguments?.substring(0, 200)}...`);
+        console.warn(
+          `   Failed to parse tool call arguments: ${e instanceof Error ? e.message : String(e)}`,
+        );
+        console.warn(
+          `   Arguments string: ${tc.function.arguments?.substring(0, 200)}...`,
+        );
         return;
       }
       toolName = tc.function.name;
@@ -634,29 +754,40 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       if (toolUsed) {
         expect(toolName).to.equal("render_report");
         expect(parsedArgs).to.not.be.null;
-        if (parsedArgs !== null && typeof parsedArgs === 'object') {
+        if (parsedArgs !== null && typeof parsedArgs === "object") {
           const argsObj = parsedArgs as Record<string, unknown>;
-          if (argsObj['html']) {
-            const htmlStr = typeof argsObj['html'] === "string" ? argsObj['html'] : JSON.stringify(argsObj['html']);
-            const hasRawHtml = /<!DOCTYPE\s+html|<html\b|<body\b|<div\b|<script\b|<style\b/i.test(htmlStr) || htmlStr.includes("<![CDATA[");
-            expect(hasRawHtml, `ToolBridge should preserve raw HTML; got: ${htmlStr.substring(0, 120)}...`).to.be.true;
+          if (argsObj["html"]) {
+            const htmlStr =
+              typeof argsObj["html"] === "string"
+                ? argsObj["html"]
+                : JSON.stringify(argsObj["html"]);
+            const hasRawHtml =
+              /<!DOCTYPE\s+html|<html\b|<body\b|<div\b|<script\b|<style\b/i.test(
+                htmlStr,
+              ) || htmlStr.includes("<![CDATA[");
+            expect(
+              hasRawHtml,
+              `ToolBridge should preserve raw HTML; got: ${htmlStr.substring(0, 120)}...`,
+            ).to.be.true;
             expect(htmlStr).to.not.include("&lt;div&gt;");
           }
         }
       } else {
         const content = msg.content ?? "";
         expect(typeof content).to.equal("string");
-        expect((content).length).to.be.greaterThan(0);
+        expect(content.length).to.be.greaterThan(0);
       }
     });
   });
 
-  // SECTION 3: COMPLEX PARAMETERS
-
-  describe("3️⃣ Complex Parameters (JSON strings, operations)", () => {
+  describe("Complex Parameters (JSON strings, operations)", () => {
     it("handles transform_data with operations array and JSON payload", async function () {
       const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
-        { role: "user", content: "Normalize and dedupe this record: {\"name\":\"ACME\",\"count\":3}" },
+        {
+          role: "user",
+          content:
+            'Normalize and dedupe this record: {"name":"ACME","count":3}',
+        },
       ];
 
       const tryOnce = async () => {
@@ -665,18 +796,22 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
           messages,
           tools: [transformDataTool],
           temperature: 0.1,
-          max_tokens: 400
+          max_tokens: 400,
         });
         const msg = resp.choices?.[0]?.message;
         if (!msg) {
-          throw new Error('No message received');
+          throw new Error("No message received");
         }
         let fnName: string | null = null;
         let args: TransformDataArgs | null = null;
-        // Integration test: Proxy MUST convert XML → tool_calls
         if (!msg.tool_calls || msg.tool_calls.length === 0) {
-          if (typeof msg.content === "string" && msg.content.includes("<transform_data>")) {
-            throw new Error("PROXY FAILURE: Returned XML in content instead of tool_calls - translation layer not working");
+          if (
+            typeof msg.content === "string" &&
+            msg.content.includes("<transform_data>")
+          ) {
+            throw new Error(
+              "PROXY FAILURE: Returned XML in content instead of tool_calls - translation layer not working",
+            );
           }
           return { fnName: null, args: null, msg };
         }
@@ -692,10 +827,20 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
         return { fnName, args, msg };
       };
 
-      let { fnName, args } = await callOrNeutral(tryOnce) ?? { fnName: null as string | null, args: null as TransformDataArgs | null };
+      let { fnName, args } = (await callOrNeutral(tryOnce)) ?? {
+        fnName: null as string | null,
+        args: null as TransformDataArgs | null,
+      };
       if (fnName !== "transform_data" || !args) {
-        messages.unshift({ role: "system", content: "If using a tool is suitable, call transform_data using the XML wrapper as instructed." });
-        ({ fnName, args } = (await callOrNeutral(tryOnce)) ?? { fnName: null as string | null, args: null as TransformDataArgs | null });
+        messages.unshift({
+          role: "system",
+          content:
+            "If using a tool is suitable, call transform_data using the XML wrapper as instructed.",
+        });
+        ({ fnName, args } = (await callOrNeutral(tryOnce)) ?? {
+          fnName: null as string | null,
+          args: null as TransformDataArgs | null,
+        });
       }
 
       if (fnName !== "transform_data" || !args) {
@@ -703,15 +848,17 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       }
 
       args.operations ??= ["normalize", "dedupe"];
-      const result = await (functions["transform_data"] as (a: TransformDataArgs) => Promise<TransformDataResult>)(args);
+      const result = await (
+        functions["transform_data"] as (
+          a: TransformDataArgs,
+        ) => Promise<TransformDataResult>
+      )(args);
       expect(result.ok).to.equal(true);
       expect(result.keys.length).to.be.greaterThan(0);
     });
   });
 
-  // SECTION 4: STREAMING WITH COMPLEX TOOLS
-
-  describe("4️⃣ Streaming with Complex Tools", () => {
+  describe("Streaming with Complex Tools", () => {
     it("streams tool calls and wrapper-aware processor converts to tool_calls", async function () {
       const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
         {
@@ -725,27 +872,35 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
 </tool_name>
 </toolbridge_calls>
 
-This wrapper format is REQUIRED for the system to detect and execute your tool calls properly.`
+This wrapper format is REQUIRED for the system to detect and execute your tool calls properly.`,
         },
         {
           role: "user",
-          content: "Create a minimal render_report call for title 'Mini'"
+          content: "Create a minimal render_report call for title 'Mini'",
         },
       ];
 
       let stream;
       try {
-        stream = await runWithRetry(async () => openai.chat.completions.create({
-          model: TEST_MODEL,
-          messages,
-          tools: [renderReportTool],
-          stream: true,
-          temperature: 0.1
-        }), 3);
+        stream = await runWithRetry(
+          async () =>
+            openai.chat.completions.create({
+              model: TEST_MODEL,
+              messages,
+              tools: [renderReportTool],
+              stream: true,
+              temperature: 0.1,
+            }),
+          3,
+        );
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
-        if (msg.includes("429") || /rate limit/i.test(msg) || msg.includes("Exceeded maximum retries")) {
-          console.warn(`   ⚠️  Skipping test due to rate limiting: ${msg}`);
+        if (
+          msg.includes("429") ||
+          /rate limit/i.test(msg) ||
+          msg.includes("Exceeded maximum retries")
+        ) {
+          console.warn(`   Skipping test due to rate limiting: ${msg}`);
           this.skip();
           return;
         }
@@ -760,7 +915,10 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       try {
         const streamTimeout = 30000;
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("Stream consumption timeout")), streamTimeout)
+          setTimeout(
+            () => reject(new Error("Stream consumption timeout")),
+            streamTimeout,
+          ),
         );
 
         const consumeStream = async () => {
@@ -772,8 +930,12 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
               const tcs = delta.tool_calls;
               if (tcs) {
                 for (const d of tcs) {
-                  if (d.function?.name) {toolName = d.function.name;}
-                  if (d.function?.arguments) {argBuf += d.function.arguments;}
+                  if (d.function?.name) {
+                    toolName = d.function.name;
+                  }
+                  if (d.function?.arguments) {
+                    argBuf += d.function.arguments;
+                  }
                 }
               }
 
@@ -786,11 +948,21 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
 
         await Promise.race([consumeStream(), timeoutPromise]);
       } catch (streamError: unknown) {
-        const msg = streamError instanceof Error ? streamError.message : String(streamError);
-        console.error(`   ❌  Stream error: ${msg}`);
+        const msg =
+          streamError instanceof Error
+            ? streamError.message
+            : String(streamError);
+        console.error(`   Stream error: ${msg}`);
 
-        if (msg.includes("timeout") || msg.includes("Socket") || msg.includes("ETIMEDOUT") || msg.includes("ECONNRESET")) {
-          console.warn(`   ⚠️  Skipping test due to stream timeout/connection issue`);
+        if (
+          msg.includes("timeout") ||
+          msg.includes("Socket") ||
+          msg.includes("ETIMEDOUT") ||
+          msg.includes("ECONNRESET")
+        ) {
+          console.warn(
+            `   Skipping test due to stream timeout/connection issue`,
+          );
           this.skip();
           return;
         }
@@ -798,30 +970,43 @@ This wrapper format is REQUIRED for the system to detect and execute your tool c
       }
 
       if (process.env.DEBUG_MODE === "true") {
-        console.log(`   📊  Chunks: ${chunkCount}, Tool: ${toolName}, Content length: ${contentBuf.length}`);
-        if (contentBuf) console.log(`   📄  Content: ${contentBuf.substring(0, 50)}...`);
+        console.log(
+          `   Chunks: ${chunkCount}, Tool: ${toolName}, Content length: ${contentBuf.length}`,
+        );
+        if (contentBuf)
+          console.log(`   Content: ${contentBuf.substring(0, 50)}...`);
       }
 
       let parsedArgs: unknown = null;
       let toolUsed = false;
 
-      // Integration test: Proxy MUST convert XML → tool_calls in streaming
       if (toolName && argBuf) {
         parsedArgs = JSON.parse(argBuf);
         toolUsed = true;
       } else if (contentBuf?.includes("<render_report>")) {
-        throw new Error("PROXY FAILURE: Stream returned XML in content instead of tool_calls - translation layer not working");
+        throw new Error(
+          "PROXY FAILURE: Stream returned XML in content instead of tool_calls - translation layer not working",
+        );
       }
 
       if (toolUsed) {
-        expect(toolName, "Tool name should be present when tools are used").to.be.oneOf(["render_report", "ingest_dataset"]);
-        expect(parsedArgs, "Arguments should be an object when tools are used").to.be.an("object");
+        expect(
+          toolName,
+          "Tool name should be present when tools are used",
+        ).to.be.oneOf(["render_report", "ingest_dataset"]);
+        expect(
+          parsedArgs,
+          "Arguments should be an object when tools are used",
+        ).to.be.an("object");
         if (argBuf) {
           const args = JSON.parse(argBuf);
           expect(args).to.be.an("object");
         }
       } else {
-        expect(chunkCount, "Stream should yield at least one chunk").to.be.greaterThan(0);
+        expect(
+          chunkCount,
+          "Stream should yield at least one chunk",
+        ).to.be.greaterThan(0);
       }
     });
   });

@@ -1,37 +1,21 @@
-/**
- * Provider Capabilities Map
- *
- * Centralized definition of which advanced features each upstream provider supports.
- * This enables feature-gating and safe field dropping before forwarding requests.
- */
+import { logger } from "../../logging/index.js";
 
-import { logger } from '../../logging/index.js';
-
-import type { OpenAIRequest } from '../../types/openai.js';
+import type { OpenAIRequest } from "../../types/openai.js";
 
 export interface ProviderCapabilities {
-  /** Supports response_format with JSON schema */
   supportsJsonSchema: boolean;
-  /** Supports stream_options.include_usage for final usage chunk */
   supportsStreamUsageChunk: boolean;
-  /** Supports logprobs field */
   supportsLogprobs: boolean;
-  /** Supports seed for deterministic output */
   supportsSeed: boolean;
-  /** Supports n (number of completions) */
   supportsN: boolean;
-  /** Supports frequency_penalty */
   supportsFrequencyPenalty: boolean;
-  /** Supports presence_penalty */
   supportsPresencePenalty: boolean;
-  /** Supports top_logprobs */
   supportsTopLogprobs: boolean;
-  /** Supports user field for user tracking */
   supportsUser: boolean;
 }
 
 export const CAPABILITIES: Record<string, ProviderCapabilities> = {
-  'openai': {
+  openai: {
     supportsJsonSchema: true,
     supportsStreamUsageChunk: true,
     supportsLogprobs: true,
@@ -42,9 +26,9 @@ export const CAPABILITIES: Record<string, ProviderCapabilities> = {
     supportsTopLogprobs: true,
     supportsUser: true,
   },
-  'ollama-native': {
-    supportsJsonSchema: false, // Ollama native uses `format` field, not response_format
-    supportsStreamUsageChunk: false, // Not in line-JSON format
+  "ollama-native": {
+    supportsJsonSchema: false,
+    supportsStreamUsageChunk: false,
     supportsLogprobs: false,
     supportsSeed: false,
     supportsN: false,
@@ -53,9 +37,8 @@ export const CAPABILITIES: Record<string, ProviderCapabilities> = {
     supportsTopLogprobs: false,
     supportsUser: false,
   },
-  'ollama-compat': {
-    // Ollama's OpenAI-compat mode; most fields experimental
-    supportsJsonSchema: false, // Uses format field
+  "ollama-compat": {
+    supportsJsonSchema: false,
     supportsStreamUsageChunk: false,
     supportsLogprobs: false,
     supportsSeed: false,
@@ -67,25 +50,20 @@ export const CAPABILITIES: Record<string, ProviderCapabilities> = {
   },
 };
 
-/**
- * Filter an OpenAI request to remove unsupported fields for the target provider.
- * @param request Original OpenAI request
- * @param provider Provider key (e.g., 'openai', 'ollama-native')
- * @returns Filtered request with unsupported fields removed
- */
 export function filterRequestByCapabilities(
   request: OpenAIRequest,
   provider: string,
 ): OpenAIRequest {
   const caps = CAPABILITIES[provider];
   if (!caps) {
-    logger.warn(`[CAPABILITIES] Unknown provider: ${provider}. Passing request as-is.`);
+    logger.warn(
+      `[CAPABILITIES] Unknown provider: ${provider}. Passing request as-is.`,
+    );
     return request;
   }
 
   const filtered: OpenAIRequest = { ...request };
 
-  // Feature-gate response_format
   if (!caps.supportsJsonSchema && filtered.response_format !== undefined) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support response_format. Removing.`,
@@ -93,8 +71,10 @@ export function filterRequestByCapabilities(
     delete filtered.response_format;
   }
 
-  // Feature-gate stream_options.include_usage
-  if (!caps.supportsStreamUsageChunk && filtered.stream_options?.include_usage) {
+  if (
+    !caps.supportsStreamUsageChunk &&
+    filtered.stream_options?.include_usage
+  ) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support stream_options.include_usage. Removing.`,
     );
@@ -106,7 +86,6 @@ export function filterRequestByCapabilities(
     }
   }
 
-  // Feature-gate logprobs
   if (!caps.supportsLogprobs && filtered.logprobs !== undefined) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support logprobs. Removing.`,
@@ -114,7 +93,6 @@ export function filterRequestByCapabilities(
     delete filtered.logprobs;
   }
 
-  // Feature-gate top_logprobs
   if (!caps.supportsTopLogprobs && filtered.top_logprobs !== undefined) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support top_logprobs. Removing.`,
@@ -122,7 +100,6 @@ export function filterRequestByCapabilities(
     delete filtered.top_logprobs;
   }
 
-  // Feature-gate seed
   if (!caps.supportsSeed && filtered.seed !== undefined) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support seed. Removing.`,
@@ -130,7 +107,6 @@ export function filterRequestByCapabilities(
     delete filtered.seed;
   }
 
-  // Feature-gate n (number of completions)
   if (!caps.supportsN && filtered.n !== undefined) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support n. Removing.`,
@@ -138,23 +114,26 @@ export function filterRequestByCapabilities(
     delete filtered.n;
   }
 
-  // Feature-gate frequency_penalty
-  if (!caps.supportsFrequencyPenalty && filtered.frequency_penalty !== undefined) {
+  if (
+    !caps.supportsFrequencyPenalty &&
+    filtered.frequency_penalty !== undefined
+  ) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support frequency_penalty. Removing.`,
     );
     delete filtered.frequency_penalty;
   }
 
-  // Feature-gate presence_penalty
-  if (!caps.supportsPresencePenalty && filtered.presence_penalty !== undefined) {
+  if (
+    !caps.supportsPresencePenalty &&
+    filtered.presence_penalty !== undefined
+  ) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support presence_penalty. Removing.`,
     );
     delete filtered.presence_penalty;
   }
 
-  // Feature-gate user field
   if (!caps.supportsUser && filtered.user !== undefined) {
     logger.debug(
       `[CAPABILITIES] Provider ${provider} does not support user field. Removing.`,

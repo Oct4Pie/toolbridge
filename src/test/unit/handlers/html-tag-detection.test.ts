@@ -7,10 +7,14 @@ import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
 import type { ToolCallDetectionResult } from "../../../types/index.js";
 
 describe("HTML Tag Detection Tests", () => {
-  const knownTools: string[] = ["insert_edit_into_file", "search", "run_in_terminal"];
+  const knownTools: string[] = [
+    "insert_edit_into_file",
+    "search",
+    "run_in_terminal",
+  ];
 
   describe("Common HTML Tag Detection", () => {
-    it("should immediately reject common HTML opening tags", () => {
+    it("immediately reject common HTML opening tags", () => {
       const htmlTags: string[] = [
         "div",
         "span",
@@ -26,7 +30,10 @@ describe("HTML Tag Detection Tests", () => {
 
       htmlTags.forEach((tag: string) => {
         const content: string = `<${tag}>Some content`;
-        const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownTools);
+        const result: ToolCallDetectionResult = detectPotentialToolCall(
+          content,
+          knownTools,
+        );
 
         assert.strictEqual(
           result.mightBeToolCall,
@@ -41,12 +48,15 @@ describe("HTML Tag Detection Tests", () => {
       });
     });
 
-    it("should immediately reject common HTML closing tags", () => {
+    it("immediately reject common HTML closing tags", () => {
       const htmlTags: string[] = ["div", "span", "p", "h1", "style", "script"];
 
       htmlTags.forEach((tag: string) => {
         const content: string = `</${tag}>`;
-        const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownTools);
+        const result: ToolCallDetectionResult = detectPotentialToolCall(
+          content,
+          knownTools,
+        );
 
         assert.strictEqual(
           result.mightBeToolCall,
@@ -56,9 +66,12 @@ describe("HTML Tag Detection Tests", () => {
       });
     });
 
-    it("should reject HTML tags with attributes", () => {
+    it("reject HTML tags with attributes", () => {
       const content: string = '<div class="container" id="main">Content</div>';
-      const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownTools);
+      const result: ToolCallDetectionResult = detectPotentialToolCall(
+        content,
+        knownTools,
+      );
 
       assert.strictEqual(
         result.mightBeToolCall,
@@ -72,12 +85,15 @@ describe("HTML Tag Detection Tests", () => {
       );
     });
 
-    it("should reject self-closing HTML tags", () => {
+    it("reject self-closing HTML tags", () => {
       const tags: string[] = ["img", "br", "hr", "input", "meta"];
 
       tags.forEach((tag: string) => {
         const content: string = `<${tag} />`;
-        const result: ToolCallDetectionResult = detectPotentialToolCall(content, knownTools);
+        const result: ToolCallDetectionResult = detectPotentialToolCall(
+          content,
+          knownTools,
+        );
 
         assert.strictEqual(
           result.mightBeToolCall,
@@ -89,13 +105,19 @@ describe("HTML Tag Detection Tests", () => {
   });
 
   describe("HTML vs Tool Call Differentiation", () => {
-    it("should correctly differentiate HTML from tool calls", () => {
+    it("differentiate HTML from tool calls", () => {
       const htmlContent: string = "<div>This is HTML content</div>";
-      const htmlResult: ToolCallDetectionResult = detectPotentialToolCall(htmlContent, knownTools);
+      const htmlResult: ToolCallDetectionResult = detectPotentialToolCall(
+        htmlContent,
+        knownTools,
+      );
 
       const toolContent: string =
         "<insert_edit_into_file><explanation>Test</explanation></insert_edit_into_file>";
-      const toolResult: ToolCallDetectionResult = detectPotentialToolCall(toolContent, knownTools);
+      const toolResult: ToolCallDetectionResult = detectPotentialToolCall(
+        toolContent,
+        knownTools,
+      );
 
       assert.strictEqual(
         htmlResult.mightBeToolCall,
@@ -109,15 +131,26 @@ describe("HTML Tag Detection Tests", () => {
       );
     });
 
-    it("should not reject valid tool calls that happen to start with HTML tag names", () => {
-      const customTools: string[] = [...knownTools, "div_creator", "style_formatter"];
+    it("not reject valid tool calls that happen to start with HTML tag names", () => {
+      const customTools: string[] = [
+        ...knownTools,
+        "div_creator",
+        "style_formatter",
+      ];
 
-      const content1: string = "<div_creator><param>value</param></div_creator>";
+      const content1: string =
+        "<div_creator><param>value</param></div_creator>";
       const content2: string =
         "<style_formatter><param>value</param></style_formatter>";
 
-      const result1: ToolCallDetectionResult = detectPotentialToolCall(content1, customTools);
-      const result2: ToolCallDetectionResult = detectPotentialToolCall(content2, customTools);
+      const result1: ToolCallDetectionResult = detectPotentialToolCall(
+        content1,
+        customTools,
+      );
+      const result2: ToolCallDetectionResult = detectPotentialToolCall(
+        content2,
+        customTools,
+      );
 
       assert.strictEqual(
         result1.mightBeToolCall,

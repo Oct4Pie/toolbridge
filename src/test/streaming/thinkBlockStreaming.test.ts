@@ -18,20 +18,27 @@ class MockResponse extends EventEmitter {
   end(): void {
     this.writableEnded = true;
   }
-  setHeader(): void { /* no-op */ }
+  setHeader(): void {}
 }
 
 const tools: OpenAITool[] = [
-  { type: "function", function: { name: "search", parameters: { type: "object", properties: {} } } },
+  {
+    type: "function",
+    function: {
+      name: "search",
+      parameters: { type: "object", properties: {} },
+    },
+  },
 ];
 
-const sse = (content: string): string => `data: ${JSON.stringify({
-  id: "c1",
-  object: "chat.completion.chunk",
-  created: 1,
-  model: "m",
-  choices: [{ index: 0, delta: { content }, finish_reason: null }],
-})}\n\n`;
+const sse = (content: string): string =>
+  `data: ${JSON.stringify({
+    id: "c1",
+    object: "chat.completion.chunk",
+    created: 1,
+    model: "m",
+    choices: [{ index: 0, delta: { content }, finish_reason: null }],
+  })}\n\n`;
 
 describe("Streaming: think blocks", () => {
   it("does not emit a call written inside an open think block", () => {

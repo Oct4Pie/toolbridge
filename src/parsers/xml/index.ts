@@ -11,7 +11,6 @@ export {
 
 export { detectPotentialToolCall } from "./utils/toolCallDetection.js";
 
-// Unified extraction functions - prefer these over wrapper-only or direct-only extraction
 export {
   extractToolCallUnified,
   extractToolCallsUnified,
