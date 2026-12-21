@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import { createLogger } from "./logging/configLogger.js";
+import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
 
 type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
@@ -391,10 +392,15 @@ const sanitizedBackendBaseUrl = BACKEND_LLM_BASE_URL.replace(/\/+$/, "");
 const normalizedChatPath = BACKEND_LLM_CHAT_PATH.startsWith("/")
   ? BACKEND_LLM_CHAT_PATH
   : `/${BACKEND_LLM_CHAT_PATH}`;
-export const CHAT_COMPLETIONS_FULL_URL =
-  sanitizedBackendBaseUrl === ""
+export const OPENAI_CHAT_URL = resolveOpenAIChatUrl(
+  OPENAI_BACKEND_URL,
+  BACKEND_LLM_CHAT_PATH,
+);
+export const CHAT_COMPLETIONS_FULL_URL = IS_OLLAMA_MODE
+  ? sanitizedBackendBaseUrl === ""
     ? ""
-    : `${sanitizedBackendBaseUrl}${normalizedChatPath}`;
+    : `${sanitizedBackendBaseUrl}${normalizedChatPath}`
+  : OPENAI_CHAT_URL;
 
 export function validateConfig(): void {
   const errors: string[] = [];

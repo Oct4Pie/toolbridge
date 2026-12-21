@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import axios, { type AxiosError, type AxiosResponse } from "axios";
 
 import { config } from "../config.js";
-import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from "../constants/endpoints.js";
+import { OLLAMA_ENDPOINTS } from "../constants/endpoints.js";
 import { FORMAT_OLLAMA } from "../handlers/formatDetector.js";
 import { logger } from "../logging/index.js";
 import { upstreamErrorMessage } from "../utils/http/errorResponseHandler.js";
@@ -197,19 +197,7 @@ class BackendServiceImpl implements BackendService {
       apiUrl = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
       endpointPath = OLLAMA_ENDPOINTS.CHAT;
     } else {
-      let baseUrl = configService.getOpenAIBackendUrl();
-      baseUrl = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
-
-      if (
-        baseUrl.endsWith("/chat/completions") ||
-        baseUrl.endsWith(OPENAI_ENDPOINTS.CHAT_COMPLETIONS)
-      ) {
-        apiUrl = baseUrl;
-      } else if (baseUrl.endsWith("/v1")) {
-        apiUrl = `${baseUrl}/chat/completions`;
-      } else {
-        apiUrl = `${baseUrl}${OPENAI_ENDPOINTS.CHAT_COMPLETIONS}`;
-      }
+      apiUrl = configService.getOpenAIChatUrl();
     }
 
     if (!apiUrl) {
