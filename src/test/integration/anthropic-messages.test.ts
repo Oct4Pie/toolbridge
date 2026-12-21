@@ -83,6 +83,10 @@ function mockBackend(seen: Seen): Server {
       res.setHeader("Content-Type", "text/event-stream");
       res.write(chunk({ role: "assistant", content: "" }));
       res.write(chunk({ content }));
+      if (data.includes("cut short")) {
+        res.end();
+        return;
+      }
       res.write(chunk({}, "stop"));
       res.end(
         `data: ${JSON.stringify({ id: "chatcmpl-mock", object: "chat.completion.chunk", created: 1, model: "mock", choices: [], usage })}\n\ndata: [DONE]\n\n`,
@@ -208,6 +212,19 @@ describe("Anthropic Messages endpoint", function () {
     expect(JSON.parse(json)).to.deep.equal({ city: "Paris" });
     expect(list.at(-2)?.data.delta.stop_reason).to.equal("tool_use");
     expect(seen.body.stream_options).to.deep.equal({ include_usage: true });
+  });
+
+  it("turns a cut backend stream into an error event", async () => {
+    const res = await post("/v1/messages", {
+      model: "mock",
+      max_tokens: 64,
+      stream: true,
+      messages: [{ role: "user", content: "cut short" }],
+    });
+    const list = parseEvents(await res.text());
+    const names = list.map((e) => e.event);
+    expect(names).to.not.include("message_stop");
+    expect(list.at(-1)?.data.error.type).to.equal("api_error");
   });
 
   it("returns Anthropic errors and counts tokens", async () => {

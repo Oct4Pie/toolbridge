@@ -86,6 +86,13 @@ export class MessageStream {
     if (this.ended) {
       return;
     }
+    if (!this.finish) {
+      // No finish_reason means the backend stream was cut; let the client retry.
+      this.fail(500, {
+        error: { message: "Backend stream ended unexpectedly" },
+      });
+      return;
+    }
     this.start();
     this.close();
     const usage = usageFrom(this.usage, this.inputEstimate);

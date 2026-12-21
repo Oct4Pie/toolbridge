@@ -352,16 +352,49 @@ describe("Anthropic Messages stream encoding", () => {
     expect(out.text).to.not.include("secret");
   });
 
-  it("finishes an empty stream and reports errors as events", () => {
+  it("ends normally once a finish_reason was seen", () => {
+    const { out, sink } = recorder();
+    const stream = new MessageStream(sink, "m", 1);
+    stream.chunk({ choices: [{ index: 0, delta: { content: "ok" } }] });
+    stream.chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+    stream.end();
+    const list = events(out.text);
+    expect(list.map((e) => e.event).slice(-2)).to.deep.equal([
+      "message_delta",
+      "message_stop",
+    ]);
+    expect(list.at(-2)?.data.delta.stop_reason).to.equal("end_turn");
+  });
+
+  it("reports a cut stream as an error so the client retries", () => {
+    const cut = recorder();
+    const stream = new MessageStream(cut.sink, "m", 1);
+    stream.chunk({ choices: [{ index: 0, delta: { content: "partial" } }] });
+    stream.end();
+    const list = events(cut.out.text);
+    expect(list.map((e) => e.event)).to.not.include("message_stop");
+    expect(list.map((e) => e.event)).to.not.include("message_delta");
+    expect(list.at(-1)).to.deep.equal({
+      event: "error",
+      data: {
+        type: "error",
+        error: {
+          type: "api_error",
+          message: "Backend stream ended unexpectedly",
+        },
+      },
+    });
+
     const empty = recorder();
     new MessageStream(empty.sink, "m", 1).end();
     expect(events(empty.out.text).map((e) => e.event)).to.deep.equal([
       "message_start",
       "ping",
-      "message_delta",
-      "message_stop",
+      "error",
     ]);
+  });
 
+  it("reports upstream error chunks as error events", () => {
     const failed = recorder();
     const stream = new MessageStream(failed.sink, "m", 1);
     stream.chunk({ error: { message: "upstream died" } });
@@ -389,6 +422,9 @@ describe("Anthropic Messages stream encoding", () => {
           },
         },
       ],
+    });
+    stream.chunk({
+      choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
     });
     stream.end();
     const starts = events(out.text).filter(
