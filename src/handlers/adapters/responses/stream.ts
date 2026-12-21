@@ -11,6 +11,7 @@ import {
   newId,
   reasoningItem,
   reasoningOf,
+  STREAM_CUT_MESSAGE,
   streamErrorOf,
   statusFor,
   textPart,
@@ -79,6 +80,10 @@ export class ResponsesStream {
     if (this.ended) {
       return;
     }
+    if (this.finishReason === undefined) {
+      this.fail(STREAM_CUT_MESSAGE);
+      return;
+    }
     this.start();
     this.closeAll();
     const { status, incomplete_details } = statusFor(this.finishReason);
@@ -92,7 +97,8 @@ export class ResponsesStream {
         usage: toUsage(this.usage),
       },
     });
-    this.finish();
+    this.ended = true;
+    this.out.end();
   }
 
   fail(message: string, code: string | null = null): void {
@@ -108,10 +114,6 @@ export class ResponsesStream {
         usage: toUsage(this.usage),
       },
     });
-    this.finish();
-  }
-
-  private finish(): void {
     this.ended = true;
     this.out.end();
   }
@@ -242,9 +244,6 @@ export class ResponsesStream {
       { ...(callId ? { id: callId } : {}), name, arguments: "" },
       "in_progress",
     );
-    if (item["type"] === "custom_tool_call") {
-      item["input"] = "";
-    }
     const open = { index: this.nextIndex++, callId, name, args: "", item };
     this.emit("response.output_item.added", { output_index: open.index, item });
     return open;

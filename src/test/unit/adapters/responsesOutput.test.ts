@@ -170,6 +170,7 @@ describe("Responses output", () => {
         ],
       }),
     );
+    stream.chunk(chunk({}, "tool_calls"));
     stream.done();
     const types = events.map((e) => e.type);
     expect(types).to.include.members([
@@ -182,6 +183,25 @@ describe("Responses output", () => {
       call_id: "c1",
       input: "abc",
     });
+  });
+
+  it("fails a stream that ends without a finish reason", () => {
+    const { out, events, ended } = collect();
+    const stream = new ResponsesStream(newContext({ model: "m" }, tools), out);
+    stream.chunk(chunk({ content: "partial" }));
+    stream.done();
+    const types = events.map((e) => e.type);
+    expect(types.slice(-2)).to.deep.equal([
+      "response.output_item.done",
+      "response.failed",
+    ]);
+    expect(types).to.not.include("response.completed");
+    const response = events.at(-1)?.["response"] as Record<string, unknown>;
+    expect(response["error"]).to.deep.equal({
+      code: "server_error",
+      message: "Backend stream ended unexpectedly",
+    });
+    expect(ended()).to.equal(true);
   });
 
   it("fails the response on a stream error", () => {

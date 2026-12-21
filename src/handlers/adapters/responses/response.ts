@@ -8,6 +8,8 @@ import {
 
 import type { ToolMap } from "./tools.js";
 
+export const STREAM_CUT_MESSAGE = "Backend stream ended unexpectedly";
+
 export interface ResponseContext {
   id: string;
   createdAt: number;
