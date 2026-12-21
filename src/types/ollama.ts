@@ -33,8 +33,7 @@ import type {
 export type OllamaResponse = ChatResponse | GenerateResponse;
 export type OllamaEndpoint = "chat" | "generate";
 export type OllamaStreamChunk =
-  | ChatStreamChunk
-  | (GenerateResponse & { done: boolean });
+  ChatStreamChunk | (GenerateResponse & { done: boolean });
 
 // Helper type for converters that need to access both message and response fields
 // This is needed because the union type doesn't allow direct access to fields that only exist on one type
@@ -104,7 +103,9 @@ export interface OllamaRequest {
     num_ctx?: number;
     num_predict?: number;
     stop?: string | string[];
+    [key: string]: unknown;
   };
+  think?: boolean | string;
   template?: string;
   context?: number[];
   raw?: boolean;

@@ -19,6 +19,21 @@ import type {
   ConversionContext,
 } from "../../types/index.js";
 
+function chunkThinking(chunk: Partial<OllamaStreamChunkFields>): string {
+  const value =
+    chunk.message?.thinking ?? (chunk as UnknownRecord)["thinking"] ?? "";
+  return typeof value === "string" ? value : "";
+}
+
+function doneFinishReason(
+  chunk: Partial<OllamaStreamChunkFields>,
+): "stop" | "length" | null {
+  if (chunk.done !== true) {
+    return null;
+  }
+  return chunk.done_reason === "length" ? "length" : "stop";
+}
+
 export class OllamaStreamConverter {
   async chunkToGeneric(
     chunk: unknown,
@@ -31,6 +46,7 @@ export class OllamaStreamConverter {
     }
 
     const ollamaChunk = chunk as Partial<OllamaStreamChunkFields>;
+    const thinking = chunkThinking(ollamaChunk);
 
     const usage =
       ollamaChunk.done === true
@@ -75,20 +91,16 @@ export class OllamaStreamConverter {
           index: 0,
           delta: {
             ...(role && { role }),
-            ...(typeof ollamaChunk.message?.content === "string" ||
-            typeof ollamaChunk.message?.thinking === "string"
-              ? {
-                  content:
-                    (ollamaChunk.message?.content ?? "") +
-                    (ollamaChunk.message?.thinking ?? ""),
-                }
+            ...(typeof ollamaChunk.message?.content === "string"
+              ? { content: ollamaChunk.message.content }
               : typeof ollamaChunk.response === "string"
                 ? { content: ollamaChunk.response }
                 : ollamaChunk.choices?.[0]?.delta?.content !== undefined
                   ? { content: ollamaChunk.choices[0].delta.content }
                   : {}),
+            ...(thinking !== "" && { reasoning_content: thinking }),
           },
-          finishReason: ollamaChunk.done === true ? "stop" : null,
+          finishReason: doneFinishReason(ollamaChunk),
         },
       ],
     };
@@ -98,10 +110,8 @@ export class OllamaStreamConverter {
     }
 
     const responseContent =
-      typeof ollamaChunk.message?.content === "string" ||
-      typeof ollamaChunk.message?.thinking === "string"
-        ? (ollamaChunk.message?.content ?? "") +
-          (ollamaChunk.message?.thinking ?? "")
+      typeof ollamaChunk.message?.content === "string"
+        ? ollamaChunk.message.content
         : typeof ollamaChunk.response === "string"
           ? ollamaChunk.response
           : (ollamaChunk.choices?.[0]?.delta?.content ?? "");
@@ -220,20 +230,28 @@ export class OllamaStreamConverter {
       done: isLastChunk,
     };
 
+    const thinking = choice?.delta.reasoning_content;
     if (
       choice !== undefined &&
-      (choice.delta.content !== undefined || choice.delta.role !== undefined)
+      (choice.delta.content !== undefined ||
+        choice.delta.role !== undefined ||
+        thinking !== undefined)
     ) {
       ollamaChunk["message"] = {
         role: choice.delta.role ?? "assistant",
         content: choice.delta.content ?? "",
+        ...(thinking !== undefined && { thinking }),
       };
     }
     if (choice?.delta.content !== undefined && choice.delta.content !== null) {
       ollamaChunk["response"] = choice.delta.content;
     }
+    if (isLastChunk) {
+      ollamaChunk["done_reason"] =
+        choice.finishReason === "length" ? "length" : "stop";
+    }
 
-    if (isLastChunk && chunk.usage !== undefined) {
+    if (chunk.usage !== undefined) {
       ollamaChunk["eval_count"] = chunk.usage.completionTokens;
       ollamaChunk["prompt_eval_count"] = chunk.usage.promptTokens;
     }

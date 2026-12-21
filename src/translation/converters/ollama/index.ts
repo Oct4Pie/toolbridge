@@ -47,7 +47,9 @@ export class OllamaConverter extends BaseConverter {
       request.tools.length > 0 &&
       request.toolChoice !== "none"
     ) {
-      ollamaRequest.tools = request.tools;
+      ollamaRequest.tools = request.tools.filter(
+        (tool) => tool.type === "function",
+      );
       logTransformation(
         ctx,
         "ollama_pass_tools",
