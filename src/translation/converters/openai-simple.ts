@@ -30,19 +30,44 @@ import type {
   ProviderCapabilities,
 } from "../types/index.js";
 
-const OPENAI_EXTRA_FIELDS = [
-  "store",
-  "metadata",
-  "service_tier",
-  "reasoning_effort",
-  "modalities",
-  "audio",
-  "prediction",
-  "web_search_options",
-  "verbosity",
-  "prompt_cache_key",
-  "safety_identifier",
-] as const;
+// Fields mapped explicitly. Everything else is carried through unchanged so
+// backend-specific options (top_k, min_p, reasoning, provider, ...) survive.
+const OPENAI_MAPPED_FIELDS = new Set([
+  "model",
+  "messages",
+  "max_tokens",
+  "max_completion_tokens",
+  "temperature",
+  "top_p",
+  "presence_penalty",
+  "frequency_penalty",
+  "seed",
+  "stop",
+  "tools",
+  "tool_choice",
+  "parallel_tool_calls",
+  "response_format",
+  "stream",
+  "stream_options",
+  "logit_bias",
+  "logprobs",
+  "top_logprobs",
+  "n",
+  "user",
+  "functions",
+  "function_call",
+]);
+
+function extraFields(raw: UnknownRecord): UnknownRecord {
+  return Object.fromEntries(
+    Object.entries(raw).filter(
+      ([key, value]) =>
+        !OPENAI_MAPPED_FIELDS.has(key) &&
+        value !== undefined &&
+        !(key === "reasoning_effort" && value === null),
+    ),
+  );
+}
 
 type GenericStreamToolCall = NonNullable<
   GenericStreamChunk["choices"][number]["delta"]["tool_calls"]
@@ -94,12 +119,7 @@ export class OpenAIConverter extends BaseConverter {
     ) {
       openaiExtensions.useMaxCompletionTokens = true;
     }
-    const extra = Object.fromEntries(
-      OPENAI_EXTRA_FIELDS.filter((key) => raw[key] !== undefined).map((key) => [
-        key,
-        raw[key],
-      ]),
-    );
+    const extra = extraFields(raw);
     if (Object.keys(extra).length > 0) {
       openaiExtensions.extra = extra;
     }
@@ -131,6 +151,9 @@ export class OpenAIConverter extends BaseConverter {
       }),
       ...(typeof raw["parallel_tool_calls"] === "boolean" && {
         parallelToolCalls: raw["parallel_tool_calls"],
+      }),
+      ...(typeof raw["reasoning_effort"] === "string" && {
+        reasoningEffort: raw["reasoning_effort"],
       }),
       ...(responseFormat !== undefined && { responseFormat }),
       ...(typeof openaiReq.stream === "boolean" && {
@@ -209,6 +232,9 @@ export class OpenAIConverter extends BaseConverter {
         parallel_tool_calls: request.parallelToolCalls,
       }),
       ...(request.stream !== undefined && { stream: request.stream }),
+      ...(request.reasoningEffort !== undefined && {
+        reasoning_effort: request.reasoningEffort,
+      }),
       ...(request.logitBias !== undefined && { logit_bias: request.logitBias }),
       ...(typeof request.logprobs === "boolean" && {
         logprobs: request.logprobs,
@@ -216,7 +242,7 @@ export class OpenAIConverter extends BaseConverter {
       ...(typeof request.topLogprobs === "number" && {
         top_logprobs: request.topLogprobs,
       }),
-      ...(typeof request.n === "number" && { n: request.n }),
+      ...(typeof request.n === "number" && request.n !== 1 && { n: request.n }),
       ...(typeof openaiExtensions?.user === "string" && {
         user: openaiExtensions.user,
       }),
@@ -225,9 +251,7 @@ export class OpenAIConverter extends BaseConverter {
     const toolChoice = request.toolChoice;
     if (toolChoice !== undefined) {
       openaiRequest.tool_choice = toolChoice as
-        | "none"
-        | "auto"
-        | { type: "function"; function: { name: string } };
+        "none" | "auto" | { type: "function"; function: { name: string } };
     }
 
     if (request.responseFormat !== undefined) {
@@ -241,7 +265,8 @@ export class OpenAIConverter extends BaseConverter {
       }
     }
 
-    if (isRecord(request.streamOptions)) {
+    // vLLM rejects stream_options on non-streaming requests.
+    if (isRecord(request.streamOptions) && request.stream === true) {
       openaiRequest.stream_options =
         request.streamOptions.includeUsage !== undefined
           ? { include_usage: request.streamOptions.includeUsage }
@@ -449,6 +474,12 @@ export class OpenAIConverter extends BaseConverter {
         role: choice.delta.role,
         content: choice.delta.content ?? null,
         tool_calls: choice.delta.tool_calls,
+        ...(choice.delta.reasoning_content !== undefined && {
+          reasoning_content: choice.delta.reasoning_content,
+        }),
+        ...(choice.delta.refusal !== undefined && {
+          refusal: choice.delta.refusal,
+        }),
       },
       finish_reason: choice.finishReason,
       logprobs: choice.logprobs,
@@ -519,11 +550,7 @@ export class OpenAIConverter extends BaseConverter {
     model: string | null | undefined,
     contentDelta: string | null | undefined,
     finishReason:
-      | "stop"
-      | "length"
-      | "tool_calls"
-      | "content_filter"
-      | null = null,
+      "stop" | "length" | "tool_calls" | "content_filter" | null = null,
   ): OpenAIStreamChunk {
     const chunk: OpenAIStreamChunk = {
       id: id ?? `chatcmpl-proxy-stream-${Date.now()}`,
@@ -674,6 +701,11 @@ export class OpenAIConverter extends BaseConverter {
 
       if (typeof deltaRaw["refusal"] === "string") {
         delta.refusal = deltaRaw["refusal"] as string;
+      }
+
+      const reasoning = deltaRaw["reasoning_content"] ?? deltaRaw["reasoning"];
+      if (typeof reasoning === "string" && reasoning !== "") {
+        delta.reasoning_content = reasoning;
       }
 
       const toolCallsRaw = deltaRaw["tool_calls"];

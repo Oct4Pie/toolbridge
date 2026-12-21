@@ -28,8 +28,35 @@ export function extractOllamaExtensions(
   if (request.keep_alive !== undefined) {
     extensions["keepAlive"] = request.keep_alive;
   }
+  if (typeof request.think === "boolean" || typeof request.think === "string") {
+    extensions["think"] = request.think;
+  }
+  if (isRecord(request.options)) {
+    extensions["options"] = { ...request.options };
+  }
 
   return extensions;
+}
+
+// Same mapping Ollama's own /v1 layer uses.
+export function thinkFromEffort(effort: unknown): boolean | string | undefined {
+  if (effort === "none") {
+    return false;
+  }
+  if (effort === "minimal") {
+    return "low";
+  }
+  if (effort === "xhigh" || effort === "max") {
+    return "max";
+  }
+  return typeof effort === "string" ? effort : undefined;
+}
+
+export function effortFromThink(think: unknown): string | undefined {
+  if (think === false) {
+    return "none";
+  }
+  return typeof think === "string" ? think : undefined;
 }
 
 export function normalizeOllamaToolCalls(rawToolCalls: unknown): Array<{
