@@ -31,5 +31,21 @@ The default prompts for XML tool calls. Enable native tools with `tools.passTool
 default reminder threshold is 10 messages or roughly 3,000 tokens. The default stream
 buffer is 1 MiB and the default connection timeout is 120 seconds.
 
+`POST /v1/responses` takes OpenAI Responses API requests and runs them through the same chat path,
+so XML tools and Ollama backends work there too. It is stateless: send the full input each time, as
+Codex does. `previous_response_id` and `conversation` return 400. Custom tools such as Codex's
+`apply_patch` reach the model as a function with one `input` string. Hosted tools like `web_search`
+are dropped. To use it from Codex, add this to `~/.codex/config.toml`:
+
+```toml
+model = "qwen3"
+model_provider = "toolbridge"
+
+[model_providers.toolbridge]
+name = "ToolBridge"
+base_url = "http://localhost:3100/v1"
+wire_api = "responses"
+```
+
 [Copilot and Ollama demo](https://github.com/user-attachments/assets/1992fe23-4b41-472e-a443-836abc2f1cd9) ·
 [VPS deployment](../deploy/README.md) · [EKS reference](../infra/README.md)

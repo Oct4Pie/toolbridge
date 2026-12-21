@@ -495,6 +495,61 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(rows[0]?.completion_tokens, 5);
   });
 
+  it("serves the Responses API through the same policy and accounting", async () => {
+    const tools = [
+      {
+        type: "function",
+        name: "weather",
+        parameters: {
+          type: "object",
+          properties: { city: { type: "string" } },
+          required: ["city"],
+        },
+      },
+    ];
+    const body = { model: "demo", input: "weather", tools };
+    const response = await call(a.base, key, body, "/v1/responses");
+    assert.equal(response.status, 200);
+    const json = await response.json();
+    assert.equal(json.object, "response");
+    assert.equal(
+      json.output.find(
+        (item: { type: string }) => item.type === "function_call",
+      )?.name,
+      "weather",
+    );
+
+    const denied = await call(
+      a.base,
+      key,
+      { ...body, model: "hidden" },
+      "/v1/responses",
+    );
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).error.type, "invalid_request_error");
+
+    const streamTenant = await identity.createTenant(randomUUID());
+    const streamKey = (
+      await identity.issueKey(streamTenant, ["demo"], 200, 100000)
+    ).secret;
+    const stream = await call(
+      a.base,
+      streamKey,
+      { ...body, stream: true },
+      "/v1/responses",
+    );
+    assert.equal(stream.status, 200);
+    const text = await stream.text();
+    assert.match(text, /^event: response\.created/);
+    assert.match(text, /"type":"function_call"/);
+    assert.match(text, /event: response\.completed/);
+    const rows = await eventually(
+      () => usageStore.daily(streamTenant, usageDays(undefined, undefined)),
+      (r) => r[0]?.requests === 1,
+    );
+    assert.equal(rows[0]?.prompt_tokens, 17);
+  });
+
   it("routes to an Ollama backend with an enforced completion bound and converts its NDJSON", async () => {
     const token = (
       await identity.issueKey(tenant, ["ollama-demo"], 200, 100000)

@@ -30,4 +30,6 @@ export const OPENAI_ENDPOINTS = {
   EMBEDDINGS: "/v1/embeddings",
 
   COMPLETIONS: "/v1/completions",
+
+  RESPONSES: "/v1/responses",
 } as const;

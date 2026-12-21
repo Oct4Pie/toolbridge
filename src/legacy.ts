@@ -22,6 +22,11 @@ import {
   validateConfig,
 } from "./config.js";
 import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from "./constants/endpoints.js";
+import {
+  inputTokensHandler,
+  responsesHandler,
+  storedResponseHandler,
+} from "./handlers/adapters/responses/index.js";
 import chatCompletionsHandler from "./handlers/chatHandler.js";
 import ollamaGenerateHandler from "./handlers/ollamaGenerateHandler.js";
 import ollamaShowHandler from "./handlers/ollamaShowHandler.js";
@@ -71,6 +76,19 @@ app.post(
   express.json({ limit: "50mb" }),
   chatCompletionsHandler,
 );
+
+app.post(
+  OPENAI_ENDPOINTS.RESPONSES,
+  express.json({ limit: "50mb" }),
+  responsesHandler(chatCompletionsHandler),
+);
+app.post(
+  `${OPENAI_ENDPOINTS.RESPONSES}/input_tokens`,
+  express.json({ limit: "50mb" }),
+  inputTokensHandler,
+);
+app.get(`${OPENAI_ENDPOINTS.RESPONSES}/:id`, storedResponseHandler);
+app.delete(`${OPENAI_ENDPOINTS.RESPONSES}/:id`, storedResponseHandler);
 
 app.post(
   OLLAMA_ENDPOINTS.CHAT,
