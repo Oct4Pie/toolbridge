@@ -232,6 +232,14 @@ describe("Anthropic Messages endpoint", function () {
     expect(bad.status).to.equal(400);
     expect((await bad.json()).error.type).to.equal("invalid_request_error");
 
+    const malformed = await fetch(`${proxy.baseUrl}/v1/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    });
+    expect(malformed.status).to.equal(400);
+    expect((await malformed.json()).type).to.equal("error");
+
     const count = await post("/v1/messages/count_tokens", {
       model: "mock",
       messages: [{ role: "user", content: "Hello" }],

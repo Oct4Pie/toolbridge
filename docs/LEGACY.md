@@ -14,6 +14,9 @@ Set `BACKEND_LLM_API_KEY` for an OpenAI-compatible backend or configure an Ollam
 `http://localhost:3100/v1` for OpenAI or `http://localhost:3100` for Ollama. The
 `x-backend-format` header selects the upstream protocol for a request.
 
+Without `OLLAMA_API_KEY`, a client's own `Authorization` header is forwarded to Ollama.
+Keys checked against `TOOLBRIDGE_API_KEYS` are never forwarded.
+
 For an OpenAI-compatible gateway whose routes are not `/v1/chat/completions` and `/v1/models`
 under its base URL, set `backends.defaultChatPath` and `backends.modelsPath` in `config.json`.
 A path is appended to the base URL, and a full `https://` URL is used as is. Unset, they keep

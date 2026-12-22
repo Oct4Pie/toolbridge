@@ -496,12 +496,12 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
   });
 
   it("serves Anthropic Messages with x-api-key auth and tool use", async () => {
-    const messages = (body: object, path = "/v1/messages") =>
+    const messages = (body: object, path = "/v1/messages", apiKey = key) =>
       fetch(a.base + path, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-api-key": key,
+          "x-api-key": apiKey,
           "anthropic-version": "2023-06-01",
         },
         body: JSON.stringify(body),
@@ -539,6 +539,14 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     const error = await denied.json();
     assert.equal(error.type, "error");
     assert.equal(error.error.type, "permission_error");
+
+    for (const path of ["/v1/messages", "/v1/messages/count_tokens"]) {
+      const rejected = await messages(body, path, "wrong");
+      assert.equal(rejected.status, 401);
+      const { type, error: reason } = await rejected.json();
+      assert.equal(type, "error");
+      assert.equal(reason.type, "authentication_error");
+    }
 
     const count = await messages(body, "/v1/messages/count_tokens");
     assert.equal(count.status, 200);

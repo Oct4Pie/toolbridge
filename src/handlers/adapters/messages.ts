@@ -91,6 +91,25 @@ function encodeAnthropic(
 }
 
 /**
+ * Rewrites errors sent before the request is converted (bad key, malformed or
+ * oversized body) so Anthropic clients can read them. Mount it before auth.
+ */
+export function anthropicErrors(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const json = res.json.bind(res);
+  res.json = ((body: unknown) =>
+    json(
+      res.statusCode >= 400 && !(isRecord(body) && body["type"] === "error")
+        ? anthropicError(res.statusCode, body)
+        : body,
+    )) as Response["json"];
+  next();
+}
+
+/**
  * Converts an Anthropic Messages request in place and re-encodes the chat
  * handler's reply. Used before chatCompletionsHandler or the gateway chat route.
  */
