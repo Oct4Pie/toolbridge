@@ -24,6 +24,13 @@ interface BackendRequestHeaders {
   [key: string]: string | undefined;
 }
 
+/** For certificate errors, how to trust the backend without turning verification off. */
+function certificateHint(code: string | undefined): string {
+  return code && /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)
+    ? ". To trust the backend's certificate, set NODE_EXTRA_CA_CERTS to its certificate or CA file."
+    : "";
+}
+
 class BackendServiceImpl implements BackendService {
   private async sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -151,10 +158,12 @@ class BackendServiceImpl implements BackendService {
       );
       logger.debug("[BACKEND ERROR] Response body:", errorBody);
     } else if (error.request) {
-      errorMessage += " No response received from the backend.";
+      // The code alone (ECONNREFUSED, DEPTH_ZERO_SELF_SIGNED_CERT, ...) tells
+      // the client why without the backend address that error.message holds.
+      errorMessage += ` No response received from the backend${error.code ? ` (${error.code})` : ""}.`;
       errorStatus = 504;
       logger.error(
-        `[BACKEND ERROR] No response from ${url}: ${error.code ?? error.message}`,
+        `[BACKEND ERROR] No response from ${url}: ${error.code ?? error.message}${certificateHint(error.code)}`,
       );
     } else {
       errorMessage += ` Request setup failed: ${error.message}`;
