@@ -51,7 +51,8 @@ const KEY_VARS = [
   "OLLAMA_API_KEY",
 ];
 
-/** The Authorization header buildBackendHeaders sends to an Ollama target. */
+/** The Authorization header sent to Ollama for chat, after checking that the
+ * model routes send the same one. */
 function ollamaAuthorization(
   clientAuthHeader: string | undefined,
   ollamaApiKey?: string,
@@ -65,9 +66,11 @@ function ollamaAuthorization(
     env["OLLAMA_API_KEY"] = ollamaApiKey;
   }
   const script = `
-    const { buildBackendHeaders } = await import(${JSON.stringify(headerUtilsModule)});
-    const headers = buildBackendHeaders(${JSON.stringify(clientAuthHeader ?? null)} ?? undefined, {}, "chat", "ollama", "ollama");
-    console.log(JSON.stringify(headers.Authorization ?? null));
+    const { buildBackendHeaders, resolveOllamaAuthHeader } = await import(${JSON.stringify(headerUtilsModule)});
+    const client = ${JSON.stringify(clientAuthHeader ?? null)} ?? undefined;
+    const chat = buildBackendHeaders(client, {}, "chat", "ollama", "ollama").Authorization;
+    if (resolveOllamaAuthHeader(client) !== chat) throw new Error("model routes send another key");
+    console.log(JSON.stringify(chat ?? null));
   `;
   return JSON.parse(
     execFileSync(process.execPath, ["--input-type=module", "-e", script], {

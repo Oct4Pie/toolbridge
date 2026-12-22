@@ -34,8 +34,8 @@ export class ModelFetcher {
   async fetchOpenAIModels(authHeader?: string): Promise<UniversalModel[]> {
     const backendUrl = configService.getBackendUrl();
     const serverKey = configService.getBackendApiKey();
-    const apiKey =
-      authHeader ?? (serverKey ? `Bearer ${serverKey}` : undefined);
+    // Same order as chat: many clients must send some key, often a dummy.
+    const apiKey = serverKey ? `Bearer ${serverKey}` : authHeader;
 
     const modelsUrl = resolveOpenAIModelsUrl(
       backendUrl,
