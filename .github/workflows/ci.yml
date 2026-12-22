@@ -33,6 +33,24 @@ jobs:
             test "$sentinel" = caller-input
           }
 
+  # The gateway tests need Linux containers, so they run in the verify job only.
+  windows:
+    runs-on: windows-latest
+    env:
+      RUN_REAL_BACKEND_TESTS: "false"
+      BACKEND_LLM_API_KEY: local-test-only
+      BACKEND_LLM_BASE_URL: http://127.0.0.1:1/v1
+      OLLAMA_BASE_URL: http://127.0.0.1:1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx mocha "dist/src/test/**/*.test.js" --ignore "dist/src/test/gateway/**"
+
   doctor:
     runs-on: ubuntu-latest
     steps:

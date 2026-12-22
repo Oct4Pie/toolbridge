@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import { after, before, describe, it } from "mocha";
 
+import { stopProcess } from "../utils/stopProcess.js";
+
 const proxyEntry = join(fileURLToPath(import.meta.url), "../../../index.js");
 
 function listen(server: Server): Promise<number> {
@@ -86,7 +88,7 @@ describe("startup with a backend that does not answer", function () {
   });
 
   after(async () => {
-    proxy?.kill();
+    await stopProcess(proxy);
     backend.closeAllConnections();
     await new Promise((resolve) => backend.close(resolve));
     rmSync(dir, { recursive: true, force: true });
