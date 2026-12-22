@@ -132,7 +132,7 @@ if (SERVING_MODE === "ollama") {
     `[SERVER] Ollama translation endpoints ENABLED: ${OLLAMA_ENDPOINTS.TAGS}, ${OLLAMA_ENDPOINTS.SHOW}, ${OLLAMA_ENDPOINTS.VERSION}`,
   );
   logger.info(
-    `[SERVER]   Translation: ${BACKEND_MODE.toUpperCase()} backend → Ollama format`,
+    `[SERVER]   Translation: ${BACKEND_MODE.toUpperCase()} backend -> Ollama format`,
   );
 }
 
@@ -246,17 +246,17 @@ function startServer(): void {
     const BOX_WIDTH = 51;
 
     const BOX_CHAR = {
-      topLeft: "┌",
-      topRight: "┐",
-      bottomLeft: "└",
-      bottomRight: "┘",
-      horizontal: "─",
-      vertical: "│",
-      leftT: "├",
-      rightT: "┤",
-      topT: "┬",
-      bottomT: "┴",
-      cross: "┼",
+      topLeft: "+",
+      topRight: "+",
+      bottomLeft: "+",
+      bottomRight: "+",
+      horizontal: "-",
+      vertical: "|",
+      leftT: "+",
+      rightT: "+",
+      topT: "+",
+      bottomT: "+",
+      cross: "+",
     };
 
     function createAlignedLine(text: string): string {
@@ -297,7 +297,7 @@ function startServer(): void {
     logger.info(topBorder);
     logger.info(
       createAlignedLine(
-        chalk.bold.green("🚀 ToolBridge") +
+        chalk.bold.green("ToolBridge") +
           chalk.dim(" - LLM Function Calling Proxy"),
       ),
     );
@@ -308,21 +308,21 @@ function startServer(): void {
 
     logger.info(
       createAlignedLine(
-        chalk.yellow("➤ ") +
+        chalk.yellow("> ") +
           chalk.cyan(`Serving mode:  `) +
           chalk.green(`${SERVING_MODE.toUpperCase()}`),
       ),
     );
     logger.info(
       createAlignedLine(
-        chalk.yellow("➤ ") +
+        chalk.yellow("> ") +
           chalk.cyan(`Backend mode:  `) +
           chalk.green(`${BACKEND_MODE.toUpperCase()}`),
       ),
     );
     logger.info(
       createAlignedLine(
-        chalk.yellow("➤ ") +
+        chalk.yellow("> ") +
           chalk.cyan(`Backend URL:   `) +
           chalk.green(`${BACKEND_LLM_BASE_URL}`),
       ),
@@ -333,47 +333,47 @@ function startServer(): void {
 
     logger.info(
       createAlignedLine(
-        chalk.cyan(`  • ${OPENAI_ENDPOINTS.CHAT_COMPLETIONS} (OpenAI)`),
+        chalk.cyan(`  - ${OPENAI_ENDPOINTS.CHAT_COMPLETIONS} (OpenAI)`),
       ),
     );
     logger.info(
       createAlignedLine(
-        chalk.cyan(`  • ${OPENAI_ENDPOINTS.MODELS} (OpenAI models API)`),
+        chalk.cyan(`  - ${OPENAI_ENDPOINTS.MODELS} (OpenAI models API)`),
       ),
     );
 
     if (SERVING_MODE === "ollama") {
       logger.info(
         createAlignedLine(
-          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.CHAT} (Ollama w/ translation)`),
+          chalk.cyan(`  - ${OLLAMA_ENDPOINTS.CHAT} (Ollama w/ translation)`),
         ),
       );
       logger.info(
         createAlignedLine(
           chalk.cyan(
-            `  • ${OLLAMA_ENDPOINTS.GENERATE} (Ollama w/ translation)`,
+            `  - ${OLLAMA_ENDPOINTS.GENERATE} (Ollama w/ translation)`,
           ),
         ),
       );
       logger.info(
         createAlignedLine(
-          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.TAGS} (Ollama w/ translation)`),
+          chalk.cyan(`  - ${OLLAMA_ENDPOINTS.TAGS} (Ollama w/ translation)`),
         ),
       );
       logger.info(
         createAlignedLine(
-          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.SHOW} (Ollama w/ translation)`),
+          chalk.cyan(`  - ${OLLAMA_ENDPOINTS.SHOW} (Ollama w/ translation)`),
         ),
       );
       logger.info(
         createAlignedLine(
-          chalk.cyan(`  • ${OLLAMA_ENDPOINTS.VERSION} (Ollama)`),
+          chalk.cyan(`  - ${OLLAMA_ENDPOINTS.VERSION} (Ollama)`),
         ),
       );
 
       if (IS_OLLAMA_MODE) {
         logger.info(
-          createAlignedLine(chalk.cyan(`  • /api/* (Ollama management)`)),
+          createAlignedLine(chalk.cyan(`  - /api/* (Ollama management)`)),
         );
       }
     }
