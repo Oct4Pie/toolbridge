@@ -8,25 +8,17 @@ import {
 
 import { escapeRegExp } from "./escapeRegExp.js";
 import { parseJSONToolCall } from "./jsonFallback.js";
+import { removeFencesAroundCalls } from "./markdownFences.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
-function stripMarkdownFences(text: string): string {
-  let cleaned = text.replace(
-    /```(?:xml|json|javascript|typescript|python|bash|sh|text)?\s*\n?/gi,
-    "",
-  );
-  cleaned = cleaned.replace(/\n?```\s*$/g, "");
-  return cleaned.trim();
-}
-
-function preprocessText(text: string): string {
+function preprocessText(text: string, knownToolNames: string[]): string {
   let processed = text;
 
   processed = removeThinkingTags(processed);
 
   if (processed.includes("```")) {
-    processed = stripMarkdownFences(processed);
+    processed = removeFencesAroundCalls(processed, knownToolNames);
     logger.debug("[Unified Extraction] Stripped markdown fences from content");
   }
 
@@ -41,7 +33,7 @@ export function extractToolCallUnified(
     return null;
   }
 
-  const processedText = preprocessText(text);
+  const processedText = preprocessText(text, knownToolNames);
 
   const wrapperResult = extractToolCallFromWrapper(
     processedText,
@@ -81,7 +73,7 @@ export function extractToolCallsUnified(
     return [];
   }
 
-  const processedText = preprocessText(text);
+  const processedText = preprocessText(text, knownToolNames);
 
   const wrapperResults = extractToolCallsFromWrapper(
     processedText,

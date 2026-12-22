@@ -2,6 +2,7 @@ import { logger } from "../../../logging/index.js";
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 
 import { escapeRegExp } from "./escapeRegExp.js";
+import { firstCallIndex } from "./markdownFences.js";
 
 import type { ToolCallDetectionResult } from "../../../types/index.js";
 
@@ -44,7 +45,12 @@ export function detectPotentialToolCall(
 
   const codeBlockMatch = trimmed.match(/```(?:xml)[\s\n]?([\s\S]*?)[\s\n]?```/);
 
-  const codeBlockContent = codeBlockMatch?.[1];
+  // A code block inside a call is part of its arguments.
+  const callStart = firstCallIndex(trimmed, knownToolNames);
+  const codeBlockContent =
+    callStart >= 0 && callStart < (codeBlockMatch?.index ?? 0)
+      ? undefined
+      : codeBlockMatch?.[1];
   if (codeBlockContent?.includes("<") ?? false) {
     contentToCheck = codeBlockContent ?? contentToCheck;
     isCodeBlock = true;

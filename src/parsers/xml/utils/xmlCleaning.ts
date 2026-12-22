@@ -95,7 +95,10 @@ export const extractBetweenTags = (
     const contentStart = startIndex + startTag.length;
     const endIndex = text.indexOf(endTag, contentStart);
     if (endIndex !== -1) {
-      const content = text.substring(contentStart, endIndex).trim();
+      const content = text
+        .substring(contentStart, endIndex)
+        .trim()
+        .replace(/^```\w*\s*/, "");
       if (content.startsWith("<") && content.includes(">")) {
         return content;
       }
