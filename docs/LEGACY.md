@@ -14,6 +14,11 @@ Set `BACKEND_LLM_API_KEY` for an OpenAI-compatible backend or configure an Ollam
 `http://localhost:3100/v1` for OpenAI or `http://localhost:3100` for Ollama. The
 `x-backend-format` header selects the upstream protocol for a request.
 
+For an OpenAI-compatible gateway whose routes are not `/v1/chat/completions` and `/v1/models`
+under its base URL, set `backends.defaultChatPath` and `backends.modelsPath` in `config.json`.
+A path is appended to the base URL, and a full `https://` URL is used as is. Unset, they keep
+the `/v1` routes.
+
 ```sh
 docker build -t toolbridge .
 docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge

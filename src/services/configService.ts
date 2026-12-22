@@ -13,6 +13,7 @@ import {
   TOOL_REINJECTION_TYPE,
   PASS_TOOLS,
   PASS_TOOLS_HEADER,
+  config,
   SERVING_MODE,
   parseBooleanFlag,
 } from "../config.js";
@@ -43,6 +44,10 @@ class ConfigServiceImpl implements ConfigService {
 
   getOpenAIChatUrl(): string {
     return OPENAI_CHAT_URL;
+  }
+
+  getOpenAIModelsPath(): string | undefined {
+    return config.backends.modelsPath;
   }
 
   getOllamaBackendUrl(): string {

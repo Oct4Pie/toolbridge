@@ -19,6 +19,7 @@ interface ToolBridgeConfig {
   backends: {
     defaultMode: "openai" | "ollama";
     defaultChatPath: string;
+    modelsPath?: string;
     defaultBaseUrls?: {
       openai?: string;
       ollama?: string;
@@ -207,6 +208,9 @@ export const config: ToolBridgeConfig = {
     defaultChatPath:
       fileConfig.backends?.defaultChatPath ??
       DEFAULT_CONFIG.backends.defaultChatPath,
+    ...(fileConfig.backends?.modelsPath !== undefined && {
+      modelsPath: fileConfig.backends.modelsPath,
+    }),
     defaultBaseUrls: resolvedBaseUrls,
     ollama: {
       defaultContextLength:

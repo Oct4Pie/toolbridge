@@ -63,6 +63,7 @@ export interface ConfigService {
   getServingMode(): "openai" | "ollama";
   getOpenAIBackendUrl(): string;
   getOpenAIChatUrl(): string;
+  getOpenAIModelsPath(): string | undefined;
   getOllamaBackendUrl(): string;
   detectBackendForModel(): "openai" | "ollama";
   getProxyPort(): number;

@@ -5,7 +5,7 @@ import { logger } from "../../logging/index.js";
 import { modelConverter } from "../../translation/converters/modelConverter.js";
 import { describeError } from "../../utils/http/errorResponseHandler.js";
 import { resolveOllamaAuthHeader } from "../../utils/http/index.js";
-import { joinOpenAIApiPath } from "../../utils/url/index.js";
+import { resolveOpenAIModelsUrl } from "../../utils/url/index.js";
 import { configService } from "../configService.js";
 
 import type {
@@ -27,7 +27,10 @@ export class ModelFetcher {
     const apiKey =
       authHeader ?? (serverKey ? `Bearer ${serverKey}` : undefined);
 
-    const modelsUrl = joinOpenAIApiPath(backendUrl, "/models");
+    const modelsUrl = resolveOpenAIModelsUrl(
+      backendUrl,
+      configService.getOpenAIModelsPath(),
+    );
     logger.debug(`[ModelFetcher] Fetching OpenAI models from ${modelsUrl}`);
 
     try {
