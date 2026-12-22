@@ -1,0 +1,136 @@
+name: release
+
+# To release, set the version in package.json, merge, then tag that commit:
+#
+#   git tag -a v1.2.3 -m "What changed" && git push origin v1.2.3
+#
+# CI and a start of every bundle on its own platform must pass before the
+# GitHub release is created. Its notes are the tag's message, or GitHub's own
+# list of changes for a plain tag. Pull requests that touch the bundles, and
+# manual runs, build and test them without releasing.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release/**
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches package.json
+        run: |
+          version="v$(jq -r .version package.json)"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json says $version."
+            exit 1
+          fi
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: ./scripts/release/bundle.sh out linux-x64 macos-arm64 win-x64 win-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundles
+          path: out
+          compression-level: 0
+          if-no-files-found: error
+
+  start:
+    needs: bundle
+    name: start (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, os: ubuntu-latest }
+          - { platform: macos-arm64, os: macos-latest }
+          - { platform: win-x64, os: windows-latest }
+          - { platform: win-arm64, os: windows-11-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundles
+          path: out
+      - name: Unpack and start (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Windows' own tar, which is what people have.
+          & "$env:SystemRoot\System32\tar.exe" -xzf (Get-Item "out/*-${{ matrix.platform }}.tar.gz").FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & toolbridge\node\node.exe scripts/release/smoke.mjs toolbridge
+          exit $LASTEXITCODE
+      - name: Unpack and start
+        if: runner.os != 'Windows'
+        run: |
+          tar -xzf out/*-${{ matrix.platform }}.tar.gz
+          toolbridge/node/node scripts/release/smoke.mjs toolbridge
+
+  release:
+    if: github.event_name == 'push'
+    needs: [version, ci, start]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundles
+          path: out
+      - name: Create the release
+        run: |
+          # The checkout can leave an annotated tag without its message.
+          git fetch --quiet --force --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          version="${TAG#v}"
+          git archive --format=tar.gz --prefix="toolbridge-$version/" \
+            -o "out/toolbridge-$version-source.tar.gz" "$TAG"
+          (cd out && sha256sum -- *.tar.gz | tee SHA256SUMS.txt)
+
+          if [ "$(git cat-file -t "$TAG")" = tag ]; then
+            git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG" > notes.md
+          else
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" --jq .body > notes.md
+          fi
+          cat >> notes.md <<NOTES
+
+          ### Downloads
+
+          Each bundle includes Node.js and every dependency. Extract it and follow its README.txt.
+
+          - \`toolbridge-$version-win-x64.tar.gz\`: Windows
+          - \`toolbridge-$version-win-arm64.tar.gz\`: Windows on ARM
+          - \`toolbridge-$version-macos-arm64.tar.gz\`: macOS on Apple silicon
+          - \`toolbridge-$version-linux-x64.tar.gz\`: Linux x64
+          - \`toolbridge-$version-source.tar.gz\`: source code
+
+          \`SHA256SUMS.txt\` has their checksums.
+          NOTES
+          gh release create "$TAG" out/* --verify-tag --title "ToolBridge $version" --notes-file notes.md

@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
+import { stopProcess } from "../utils/stopProcess.js";
+
 const proxyEntry = join(fileURLToPath(import.meta.url), "../../../index.js");
 
 async function freePort(): Promise<number> {
@@ -62,7 +64,7 @@ async function startupOutput(): Promise<string> {
     }
     throw new Error("the startup banner did not appear");
   } finally {
-    proxy.kill();
+    await stopProcess(proxy);
     rmSync(dir, { recursive: true, force: true });
   }
 }

@@ -10,6 +10,7 @@ import { expect } from "chai";
 import { after, before, describe, it } from "mocha";
 
 import { modelConverter } from "../../../translation/converters/modelConverter.js";
+import { stopProcess } from "../../utils/stopProcess.js";
 
 import type {
   OllamaModel,
@@ -220,7 +221,7 @@ describe("/api/show with an Ollama backend", function () {
   });
 
   after(async () => {
-    proxy?.kill();
+    await stopProcess(proxy);
     await new Promise((resolve) => backend.close(resolve));
     rmSync(dir, { recursive: true, force: true });
   });
