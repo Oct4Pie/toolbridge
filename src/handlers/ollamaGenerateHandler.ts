@@ -18,6 +18,7 @@ import { handleNonStreamingResponse } from "./nonStreamingHandler.js";
 
 import type {
   OpenAITool,
+  OllamaMessage,
   OllamaRequest,
   OllamaResponse,
   RequestFormat,
@@ -27,6 +28,23 @@ import type { Readable } from "stream";
 
 interface GenerateRequest extends Request {
   body: OllamaRequest;
+}
+
+/** A generate request as chat messages, keeping its system prompt and images. */
+function promptToMessages(
+  prompt: string,
+  { system, images }: OllamaRequest,
+): OllamaMessage[] {
+  return [
+    ...(typeof system === "string" && system !== ""
+      ? [{ role: "system" as const, content: system }]
+      : []),
+    {
+      role: "user",
+      content: prompt,
+      ...(Array.isArray(images) && { images }),
+    },
+  ];
 }
 
 const ollamaGenerateHandler = async (
@@ -60,7 +78,7 @@ const ollamaGenerateHandler = async (
   }
 
   if (req.body.prompt && !req.body.messages) {
-    req.body.messages = [{ role: "user", content: req.body.prompt }];
+    req.body.messages = promptToMessages(req.body.prompt, req.body);
     logger.debug(
       "[FORMAT] Converted Ollama prompt to messages array for generate endpoint",
     );
