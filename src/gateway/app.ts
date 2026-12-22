@@ -6,6 +6,7 @@ import express, {
 import { Redis } from "ioredis";
 
 import {
+  anthropicErrors,
   countTokensHandler,
   prepareMessages,
 } from "../handlers/adapters/messages.js";
@@ -208,6 +209,7 @@ function messageRoutes(
   chatRoute: RequestHandler,
 ): void {
   const json = express.json({ limit: "2mb" });
+  app.use("/v1/messages", anthropicErrors);
   app.post(
     "/v1/messages",
     tracker.middleware("chat"),

@@ -23,6 +23,7 @@ import {
 } from "./config.js";
 import { OLLAMA_ENDPOINTS, OPENAI_ENDPOINTS } from "./constants/endpoints.js";
 import {
+  anthropicErrors,
   countTokensHandler,
   messagesHandler,
 } from "./handlers/adapters/messages.js";
@@ -52,6 +53,7 @@ validateConfig();
 const app = express();
 app.disable("x-powered-by");
 
+app.use("/v1/messages", anthropicErrors);
 app.use(createClientAuth(TOOLBRIDGE_API_KEYS));
 
 app.get("/healthz", (_req: Request, res: Response) => {
