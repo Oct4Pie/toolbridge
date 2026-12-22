@@ -20,6 +20,16 @@ function ollamaAuthHeaders(clientHeader?: string): Record<string, string> {
   return auth ? { Authorization: auth } : {};
 }
 
+// Anthropic's OpenAI-compatible chat endpoint takes a Bearer key, but its
+// model list also needs anthropic-version and pages at 20 models by default.
+function isAnthropic(url: string): boolean {
+  return new URL(url).hostname === "api.anthropic.com";
+}
+
+function anthropicHeaders(url: string): Record<string, string> {
+  return isAnthropic(url) ? { "anthropic-version": "2023-06-01" } : {};
+}
+
 export class ModelFetcher {
   async fetchOpenAIModels(authHeader?: string): Promise<UniversalModel[]> {
     const backendUrl = configService.getBackendUrl();
@@ -38,7 +48,9 @@ export class ModelFetcher {
         headers: {
           ...(apiKey && { Authorization: apiKey }),
           "Content-Type": "application/json",
+          ...anthropicHeaders(modelsUrl),
         },
+        params: isAnthropic(modelsUrl) ? { limit: 1000 } : undefined,
         timeout: 30000,
       });
 

@@ -3,6 +3,7 @@ import {
   type UnknownRecord,
 } from "../../../translation/utils/typeGuards.js";
 import { captureChatOutput } from "../chatCapture.js";
+import { estimateBackendTokens } from "../tokenEstimate.js";
 
 import { fromChatCompletion, toErrorBody } from "./complete.js";
 import { ResponsesRequestError, toChatRequest } from "./request.js";
@@ -90,16 +91,14 @@ export function responsesHandler(chat: ChatHandler): RequestHandler {
   };
 }
 
-export const inputTokensHandler: RequestHandler = (req, res) => {
+export const inputTokensHandler: RequestHandler = async (req, res) => {
   const conversion = convert(req, res);
   if (!conversion) {
     return;
   }
-  const { messages, tools } = conversion.body;
-  const size = JSON.stringify([messages, tools ?? []]).length;
   res.json({
     object: "response.input_tokens",
-    input_tokens: Math.ceil(size / 4),
+    input_tokens: await estimateBackendTokens(conversion.body, req.headers),
   });
 };
 
