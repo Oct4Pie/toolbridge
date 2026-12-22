@@ -1,4 +1,5 @@
 import { logger } from "../logging/index.js";
+import { toolSchemasOf } from "../parsers/xml/index.js";
 import {
   configService,
   translationService,
@@ -314,6 +315,8 @@ const chatCompletionsHandler = async (
         clientRequestFormat,
         backendTargetFormat,
         responseToolNames,
+        "chat",
+        toolSchemasOf(originalTools),
       )) as OpenAIResponse;
 
       logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);

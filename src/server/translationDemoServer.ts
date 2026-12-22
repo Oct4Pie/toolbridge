@@ -4,6 +4,7 @@ import "dotenv/config";
 import express, { type Request, type Response } from "express";
 
 import { logger } from "../logging/index.js";
+import { toolSchemasOf } from "../parsers/xml/index.js";
 import { translationService } from "../services/translationService.js";
 import { describeError } from "../utils/http/errorResponseHandler.js";
 
@@ -156,6 +157,7 @@ app.post(
         from,
         to,
         toolNames,
+        toolSchemasOf(tools ?? []),
       );
       res.json({ success: true, data: translated });
     } catch (error) {

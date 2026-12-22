@@ -1,6 +1,9 @@
 import { config } from "../../../config.js";
 import { logger } from "../../../logging/index.js";
-import { attemptPartialToolCallExtraction } from "../../../parsers/xml/index.js";
+import {
+  attemptPartialToolCallExtraction,
+  toolSchemasOf,
+} from "../../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../../translation/converters/openai-simple.js";
 import { handleStreamingBackendError } from "../../../utils/http/errorResponseHandler.js";
 import {
@@ -14,6 +17,7 @@ import type {
   PartialExtractionResult,
   PartialToolCallState,
   StreamProcessor,
+  ToolSchemas,
 } from "../../../types/toolbridge.js";
 import type { Response } from "express";
 
@@ -27,6 +31,7 @@ export interface BaseStreamState extends ToolDetectionState {
   closed: boolean;
   buffer: string;
   knownToolNames: string[];
+  toolSchemas?: ToolSchemas;
   model: string;
   includeUsage: boolean;
   chunkCount: number;
@@ -74,6 +79,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     this.state.knownToolNames = (tools ?? [])
       .map((t) => t.function.name)
       .filter((name): name is string => typeof name === "string");
+    this.state.toolSchemas = toolSchemasOf(tools ?? []);
     logger.debug(
       `[${this.processorName}] Known tool names:`,
       this.state.knownToolNames,
@@ -138,6 +144,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
       toolState.unifiedBuffer,
       this.state.knownToolNames,
       toolState.partialToolCallState,
+      { schemas: this.state.toolSchemas },
     );
 
     if (extraction.complete && extraction.toolCall) {
@@ -192,7 +199,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
       toolState.unifiedBuffer,
       this.state.knownToolNames,
       toolState.partialToolCallState,
-      { final: true },
+      { final: true, schemas: this.state.toolSchemas },
     );
 
     if (extraction.complete && extraction.toolCall) {

@@ -9,6 +9,8 @@ export {
   attemptPartialToolCallExtraction,
 } from "./toolCallParser.js";
 
+export { toolSchemasOf } from "./core/declaredTypes.js";
+
 export { detectPotentialToolCall } from "./utils/toolCallDetection.js";
 
 export {

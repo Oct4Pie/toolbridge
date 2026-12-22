@@ -9,6 +9,7 @@ import type {
   OllamaEndpoint,
   OpenAITool,
   RequestFormat,
+  ToolSchemas,
 } from "../types/index.js";
 import type { Response } from "express";
 import type { Readable } from "stream";
@@ -45,10 +46,12 @@ class TranslationServiceImpl implements TranslationService {
     from: LLMProvider,
     to: LLMProvider,
     toolNames: string[],
+    toolSchemas?: ToolSchemas,
   ): Promise<unknown> {
     const result = await translateResponse(response, from, to, {
       knownToolNames: toolNames,
       enableXMLToolParsing: toolNames.length > 0,
+      ...(toolSchemas && { toolSchemas }),
     });
 
     if (!result.success) {
