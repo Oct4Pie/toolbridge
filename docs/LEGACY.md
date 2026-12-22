@@ -38,6 +38,13 @@ For a backend with a self-signed or private-CA certificate, set `NODE_EXTRA_CA_C
 certificate or CA file in PEM format. Node then trusts it on top of the usual CAs and still verifies every
 backend. Avoid `NODE_TLS_REJECT_UNAUTHORIZED=0`, which turns verification off for all of them.
 
+Clients send an attached image again on every turn, so one image a model can't read fails every
+later message too. Set `media.policy` to `"strip"` in `config.json`, or `TOOLBRIDGE_MEDIA_POLICY=strip`,
+to retry a refused request with the attachment replaced by a short text note. ToolBridge remembers
+the refusal per model and kind of attachment until it restarts. It also adds the note for audio, video and
+files that an Ollama backend can't take. The default, `"pass"`, sends attachments unchanged and
+returns the backend's error.
+
 The default prompts for XML tool calls. Enable native tools with `tools.passTools`,
 `TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
 default reminder threshold is 10 messages or roughly 3,000 tokens. The default stream
