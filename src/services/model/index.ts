@@ -16,8 +16,14 @@ import type {
 } from "../../types/generated/openai/models-list.js";
 import type { ModelService } from "../contracts.js";
 
+/** How long a model list is served before the backend is asked again. */
+const MODEL_LIST_TTL_MS = 5 * 60_000;
+
 class ModelServiceImpl implements ModelService {
-  private readonly cache = new Map<string, UniversalModel[]>();
+  private readonly cache = new Map<
+    string,
+    { models: UniversalModel[]; expiresAt: number }
+  >();
   private readonly inFlightFetches = new Map<
     string,
     Promise<UniversalModel[]>
@@ -46,18 +52,25 @@ class ModelServiceImpl implements ModelService {
     return suffix.length > 8 ? suffix.slice(0, 8) : suffix;
   }
 
+  private store(cacheKey: string, models: UniversalModel[]): void {
+    this.cache.set(cacheKey, {
+      models,
+      expiresAt: Date.now() + MODEL_LIST_TTL_MS,
+    });
+  }
+
   private async fetchAndCacheModels(
     backendMode: "openai" | "ollama",
     authHeader?: string,
   ): Promise<UniversalModel[]> {
     const cacheKey = this.buildCacheKey(backendMode, authHeader);
 
-    const cachedModels = this.cache.get(cacheKey);
-    if (cachedModels) {
+    const cached = this.cache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
       logger.debug(
         `[ModelService] Cache hit for ${backendMode} models (key=${this.describeCacheKey(cacheKey)})`,
       );
-      return cachedModels;
+      return cached.models;
     }
 
     const pendingFetch = this.inFlightFetches.get(cacheKey);
@@ -79,11 +92,21 @@ class ModelServiceImpl implements ModelService {
             ? await this.fetcher.fetchOllamaModels(authHeader)
             : await this.fetcher.fetchOpenAIModels(authHeader);
 
-        this.cache.set(cacheKey, models);
+        this.store(cacheKey, models);
         logger.info(
           `[ModelService] Cached ${models.length} ${backendMode} models (key=${this.describeCacheKey(cacheKey)})`,
         );
         return models;
+      } catch (error: unknown) {
+        if (!cached) {
+          throw error;
+        }
+        // An older list is more use to clients than none while the backend is down.
+        this.store(cacheKey, cached.models);
+        logger.warn(
+          `[ModelService] Could not refresh ${backendMode} models, keeping the previous list: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return cached.models;
       } finally {
         this.inFlightFetches.delete(cacheKey);
       }
