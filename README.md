@@ -17,11 +17,11 @@
 </p>
 
 <p align="center">
-  <a href="#-quick-start">Quick start</a> ·
-  <a href="#-connect-a-client">Clients</a> ·
-  <a href="#-gateway">Gateway</a> ·
-  <a href="#-doctor">Doctor</a> ·
-  <a href="#-documentation">Docs</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#connect-a-client">Clients</a> ·
+  <a href="#gateway">Gateway</a> ·
+  <a href="#doctor">Doctor</a> ·
+  <a href="#documentation">Docs</a>
 </p>
 
 ---
@@ -55,15 +55,15 @@ ToolBridge sits between your client and the model. It describes the client's too
 </td></tr>
 </table>
 
-## ✨ What's inside
+## What's inside
 
-| | Use it to |
-|---|---|
-| **[Standalone proxy](#-quick-start)** | Give one backend tool calling and translate between API formats |
-| **[Gateway](#-gateway)** | Share models with a team: per-key quotas, provider failover and usage history |
-| **[Doctor](#-doctor)** | Check how well a local inference server handles tool calls |
+|                                      | Use it to                                                                     |
+| ------------------------------------ | ----------------------------------------------------------------------------- |
+| **[Standalone proxy](#quick-start)** | Give one backend tool calling and translate between API formats               |
+| **[Gateway](#gateway)**              | Share models with a team: per-key quotas, provider failover and usage history |
+| **[Doctor](#doctor)**                | Check how well a local inference server handles tool calls                    |
 
-## 🚀 Quick start
+## Quick start
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
@@ -114,18 +114,18 @@ If your model already supports tools, set `TOOLBRIDGE_PASS_TOOLS=true` to send t
 > [!IMPORTANT]
 > The proxy listens on all network interfaces by default. Set `TOOLBRIDGE_API_KEYS` before others can reach it, or anyone who can will be able to use your backend and its key.
 
-## 🔌 Connect a client
+## Connect a client
 
-| Client API | Endpoint | Point the client at |
-|---|---|---|
-| OpenAI Chat Completions | `/v1/chat/completions` | `http://localhost:3100/v1` |
-| OpenAI Responses (Codex) | `/v1/responses` | `http://localhost:3100/v1` |
-| Anthropic Messages (Claude Code) | `/v1/messages` | `http://localhost:3100` |
-| Ollama | `/api/chat`, `/api/generate` | `http://localhost:3100` |
+| Client API                       | Endpoint                     | Point the client at        |
+| -------------------------------- | ---------------------------- | -------------------------- |
+| OpenAI Chat Completions          | `/v1/chat/completions`       | `http://localhost:3100/v1` |
+| OpenAI Responses (Codex)         | `/v1/responses`              | `http://localhost:3100/v1` |
+| Anthropic Messages (Claude Code) | `/v1/messages`               | `http://localhost:3100`    |
+| Ollama                           | `/api/chat`, `/api/generate` | `http://localhost:3100`    |
 
 Each works with an OpenAI-compatible or an Ollama backend. The [proxy guide](docs/LEGACY.md) has the settings for Claude Code and Codex, Docker, authentication and private certificates.
 
-## 🏢 Gateway
+## Gateway
 
 The gateway gives each team its own keys, quotas and usage history, and moves to a backup provider when one fails.
 
@@ -139,7 +139,7 @@ Run the demo from the checkout with Node.js 24, Docker Compose and curl. It uses
 
 At 1,800 offered requests/s with local mock providers, all 18,001 requests returned a valid tool call, and gateway overhead was 22.39 ms p95. [Results](docs/RESULTS.md) · [Design](docs/DESIGN.md) · [Operations](docs/OPERATIONS.md)
 
-## 🩺 Doctor
+## Doctor
 
 `toolbridge doctor` sends tool-call probes to a local inference server and checks the returned names, arguments and stream endings. Recorded runs for Ollama, llama.cpp and vLLM Metal are in the compatibility matrix.
 
@@ -152,15 +152,15 @@ At 1,800 offered requests/s with local mock providers, all 18,001 requests retur
 
 [Doctor quick start](docs/doctor/README.md) · [Measurements](docs/doctor/RESULTS.md)
 
-## 📚 Documentation
+## Documentation
 
-| Topic | Guides |
-|---|---|
-| Standalone proxy | [Setup and settings](docs/LEGACY.md) · [VPS deployment](deploy/README.md) · [EKS reference](infra/README.md) |
-| Gateway | [Design](docs/DESIGN.md) · [Operations](docs/OPERATIONS.md) · [Results](docs/RESULTS.md) · [AWS reference](infra/gateway/README.md) · [Roadmap](docs/ROADMAP.md) |
-| Doctor | [Quick start](docs/doctor/README.md) · [Design](docs/doctor/DESIGN.md) · [Results](docs/doctor/RESULTS.md) · [Roadmap](docs/doctor/ROADMAP.md) |
+| Topic            | Guides                                                                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Standalone proxy | [Setup and settings](docs/LEGACY.md) · [VPS deployment](deploy/README.md) · [EKS reference](infra/README.md)                                                     |
+| Gateway          | [Design](docs/DESIGN.md) · [Operations](docs/OPERATIONS.md) · [Results](docs/RESULTS.md) · [AWS reference](infra/gateway/README.md) · [Roadmap](docs/ROADMAP.md) |
+| Doctor           | [Quick start](docs/doctor/README.md) · [Design](docs/doctor/DESIGN.md) · [Results](docs/doctor/RESULTS.md) · [Roadmap](docs/doctor/ROADMAP.md)                   |
 
-## 🤝 Contributing
+## Contributing
 
 Issues and pull requests are welcome. With Node.js 24 and Docker Compose, run the checks CI uses:
 
@@ -171,6 +171,6 @@ npm run lint
 
 I used AI coding tools. HTTP tests check quota enforcement and provider failover.
 
-## 📄 License
+## License
 
 [MIT](LICENSE)
