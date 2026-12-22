@@ -23,7 +23,9 @@ function ollamaAuthHeaders(clientHeader?: string): Record<string, string> {
 export class ModelFetcher {
   async fetchOpenAIModels(authHeader?: string): Promise<UniversalModel[]> {
     const backendUrl = configService.getBackendUrl();
-    const apiKey = authHeader ?? `Bearer ${configService.getBackendApiKey()}`;
+    const serverKey = configService.getBackendApiKey();
+    const apiKey =
+      authHeader ?? (serverKey ? `Bearer ${serverKey}` : undefined);
 
     const modelsUrl = joinOpenAIApiPath(backendUrl, "/models");
     logger.debug(`[ModelFetcher] Fetching OpenAI models from ${modelsUrl}`);
@@ -31,7 +33,7 @@ export class ModelFetcher {
     try {
       const response = await axios.get<OpenAIModelsResponse>(modelsUrl, {
         headers: {
-          Authorization: apiKey,
+          ...(apiKey && { Authorization: apiKey }),
           "Content-Type": "application/json",
         },
         timeout: 30000,

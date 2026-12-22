@@ -8,6 +8,7 @@ import {
   IS_OLLAMA_MODE,
   OLLAMA_API_KEY,
   OPENAI_BACKEND_API_KEY,
+  isUnsetApiKey,
 } from "../config.js";
 
 /**
@@ -91,8 +92,8 @@ export function createEnvKeySource(
         const value = fromEnvironment(name)
           ? startupEnv[name]
           : file[name]?.trim();
-        if (value) {
-          return value;
+        if (!isUnsetApiKey(value)) {
+          return value as string;
         }
       }
       return startupValue;
@@ -117,12 +118,17 @@ const envKeys = createEnvKeySource(() => {
   return resolve(process.cwd(), ".env");
 }, startupEnv);
 
+/** The key, or "" when it is blank or the placeholder. */
+function usable(key: string): string {
+  return isUnsetApiKey(key) ? "" : key.trim();
+}
+
 export function currentOpenAIBackendApiKey(): string {
-  return envKeys.read(OPENAI_KEY_NAMES, OPENAI_BACKEND_API_KEY);
+  return usable(envKeys.read(OPENAI_KEY_NAMES, OPENAI_BACKEND_API_KEY));
 }
 
 export function currentOllamaApiKey(): string {
-  return envKeys.read(OLLAMA_KEY_NAMES, OLLAMA_API_KEY);
+  return usable(envKeys.read(OLLAMA_KEY_NAMES, OLLAMA_API_KEY));
 }
 
 export function currentBackendApiKey(): string {
