@@ -20,15 +20,21 @@ function looksLikeVisionModel(modelId: string): boolean {
   return VISION_MODEL_ID.test(modelId) && !NOT_VISION_MODEL_ID.test(modelId);
 }
 
-// A backend that lists input modalities (OpenRouter-style) knows better.
+// A backend that lists input modalities (OpenRouter) or an image_input
+// capability (Anthropic) knows better.
 function declaredVision(
-  model: { architecture?: { input_modalities?: unknown } },
+  model: {
+    architecture?: { input_modalities?: unknown };
+    capabilities?: { image_input?: { supported?: unknown } };
+  },
   fallback: boolean,
 ): boolean {
   const inputModalities = model.architecture?.input_modalities;
-  return Array.isArray(inputModalities)
-    ? inputModalities.includes("image")
-    : fallback;
+  if (Array.isArray(inputModalities)) {
+    return inputModalities.includes("image");
+  }
+  const imageInput = model.capabilities?.image_input?.supported;
+  return typeof imageInput === "boolean" ? imageInput : fallback;
 }
 
 function modalities(vision: boolean): {
@@ -67,7 +73,9 @@ class ModelConverterImpl implements ModelConverter {
       name: modelAny.name ?? model.id,
       description: modelAny.description ?? `OpenAI model: ${model.id}`,
       contextLength:
-        modelAny.context_length ?? this.inferContextLength(model.id),
+        modelAny.context_length ??
+        modelAny.max_input_tokens ??
+        this.inferContextLength(model.id),
       capabilities,
       metadata: {
         ...model,

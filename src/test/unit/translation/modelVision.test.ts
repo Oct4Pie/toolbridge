@@ -103,6 +103,19 @@ describe("modelConverter vision", () => {
     expect(modelConverter.fromOpenAI(textOnly).capabilities.vision).to.be.false;
   });
 
+  it("reads image support and context size from Anthropic's model list", () => {
+    const anthropic = (id: string, supported: boolean): OpenAIModel =>
+      openAIModel(id, {
+        capabilities: { image_input: { supported } },
+        max_input_tokens: 1000000,
+      });
+    const withImage = modelConverter.fromOpenAI(anthropic("new-name", true));
+    const textOnly = modelConverter.fromOpenAI(anthropic("claude-x", false));
+    expect(withImage.capabilities.vision).to.be.true;
+    expect(textOnly.capabilities.vision).to.be.false;
+    expect(modelConverter.toOpenAI(withImage).context_length).to.equal(1000000);
+  });
+
   it("lists vision for an Ollama client", () => {
     const universal = modelConverter.fromOpenAI(openAIModel("qwen2.5-vl-7b"));
     expect(modelConverter.toOllama(universal).capabilities).to.include(
