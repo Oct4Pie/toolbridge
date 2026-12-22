@@ -120,9 +120,6 @@ export function redactHeaders(
 export function resolveOllamaAuthHeader(
   clientHeader: string | undefined,
 ): string | undefined {
-  if (clientHeader) {
-    return clientHeader;
-  }
   const ollamaKey = currentOllamaApiKey();
-  return ollamaKey ? `Bearer ${ollamaKey}` : undefined;
+  return ollamaKey ? `Bearer ${ollamaKey}` : clientHeader;
 }
