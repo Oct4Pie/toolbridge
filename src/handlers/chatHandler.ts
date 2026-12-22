@@ -251,9 +251,7 @@ const chatCompletionsHandler = async (
         res.setHeader("Server-Timing", managed.serverTiming());
       }
       backendResponseOrStream = result.body as
-        | OpenAIResponse
-        | OllamaResponse
-        | Readable;
+        OpenAIResponse | OllamaResponse | Readable;
     } else {
       let backendPayload: unknown =
         await translateForBackend(backendTargetFormat);

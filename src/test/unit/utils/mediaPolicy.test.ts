@@ -165,6 +165,25 @@ describe("media.policy", () => {
     ]);
   });
 
+  it("removes only the audio when the backend says it takes images", async () => {
+    backend((messages) =>
+      carries(messages, "input_audio")
+        ? {
+            status: 400,
+            message:
+              "Invalid 'messages[0]'. Content blocks are expected to be either text or image_url type.",
+          }
+        : "ok",
+    );
+    await ask([user(TEXT, IMAGE, AUDIO)]);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[1]?.[0]?.content, [
+      TEXT,
+      IMAGE,
+      { type: "text", text: "[1 audio clip omitted: m does not accept audio]" },
+    ]);
+  });
+
   it("does not remember when the retry fails as well", async () => {
     backend(() => NO_IMAGES);
     await assert.rejects(ask([user(IMAGE)]), /not a multimodal model/);

@@ -44,6 +44,14 @@ describe("media refusal", () => {
     [400, "This model does not support image input", ["image"]],
     [400, "m does not support vision", ["image"]],
     [400, "This endpoint only supports text", ALL],
+    // Anthropic's OpenAI-compatible endpoint
+    [400, "Audio content is not supported", ["audio"]],
+    // OpenAI names what the model takes, so everything else was refused.
+    [
+      400,
+      "Invalid 'messages[0]'. Content blocks are expected to be either text or image_url type.",
+      ["audio", "video", "file"],
+    ],
   ];
   for (const [status, message, kinds] of refusals) {
     it(`${status} ${message.slice(0, 60)} -> ${kinds.join(", ")}`, () => {
@@ -93,6 +101,15 @@ describe("media refusal", () => {
       refusedKinds(400, "No image: not a multimodal model", "image", ["file"]),
       ["file"],
     );
+  });
+
+  it("keeps the kinds a backend says it takes", () => {
+    const message =
+      "Invalid 'messages[0]'. Content blocks are expected to be either text or image_url type.";
+    assert.deepEqual(refusedKinds(400, message, "m", ["image", "audio"]), [
+      "audio",
+    ]);
+    assert.deepEqual(refusedKinds(400, message, "m", ["image"]), []);
   });
 
   it("reports only kinds that were sent", () => {

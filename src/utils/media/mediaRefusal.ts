@@ -22,8 +22,9 @@ const REFUSALS: readonly RegExp[] = [
   // OpenRouter: "No endpoints found that support image input"
   new RegExp(`\\bno endpoints found that support (?:input )?${MEDIA}`, "i"),
   // llama.cpp: "image input is not supported"
+  // Anthropic's OpenAI-compatible endpoint: "Audio content is not supported"
   new RegExp(
-    `\\b${MEDIA}(?: inputs?)? (?:is|are) not (?:supported|enabled|accepted|allowed)\\b`,
+    `\\b${MEDIA}(?: inputs?| content)? (?:is|are) not (?:supported|enabled|accepted|allowed)\\b`,
     "i",
   ),
   new RegExp(
@@ -35,6 +36,10 @@ const REFUSALS: readonly RegExp[] = [
   /\bonly (?:supports?|accepts?) text\b/i,
 ];
 
+// OpenAI names what the model takes instead of what it refused: "Content blocks
+// are expected to be either text or image_url type."
+const ACCEPTED_TYPES = /\bcontent blocks are expected to be (.+?) type\b/i;
+
 // Complaints about one attachment. The model may accept the next one.
 const ABOUT_ONE_ATTACHMENT =
   /\b(?:formats?|corrupt\w*|decod\w+|download\w*|urls?|too (?:large|big|long|many)|larger|size|resolution|dimensions?)\b|\b(?:image|audio|video|application)\//i;
@@ -45,6 +50,9 @@ const KIND_WORDS: ReadonlyArray<[MediaKind, RegExp]> = [
   ["video", /video/i],
   ["file", /\bfiles?\b|document|\bpdf/i],
 ];
+
+const namedKinds = (text: string): MediaKind[] =>
+  KIND_WORDS.filter(([, word]) => word.test(text)).map(([kind]) => kind);
 
 /** A name such as meta/llama-3.2-vision says nothing about the error. */
 function withoutModelName(message: string, model: string): string {
@@ -72,20 +80,21 @@ export function refusedKinds(
   if (!status || !REFUSAL_STATUSES.has(status) || !message) {
     return [];
   }
-  // The types a backend does take say nothing about what it refused.
-  const text = withoutModelName(message, model).replace(
-    /\b(?:supported types|expected)\b.*$/is,
-    "",
-  );
+  const fullText = withoutModelName(message, model);
+  const accepted = ACCEPTED_TYPES.exec(fullText)?.[1];
+  if (accepted !== undefined) {
+    const taken = namedKinds(accepted);
+    return sent.filter((kind) => !taken.includes(kind));
+  }
+  // Elsewhere, the types a backend does take say nothing about what it refused.
+  const text = fullText.replace(/\b(?:supported types|expected)\b.*$/is, "");
   if (
     ABOUT_ONE_ATTACHMENT.test(text) ||
     !REFUSALS.some((refusal) => refusal.test(text))
   ) {
     return [];
   }
-  const named = KIND_WORDS.filter(([, word]) => word.test(text)).map(
-    ([kind]) => kind,
-  );
+  const named = namedKinds(text);
   // "not a multimodal model" names no kind, so it covers all of them.
   return named.length > 0
     ? sent.filter((kind) => named.includes(kind))
