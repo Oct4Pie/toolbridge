@@ -18,6 +18,7 @@ import type {
   OllamaResponseFields,
   OpenAIResponse,
   RequestFormat,
+  ToolSchemas,
 } from "../types/index.js";
 
 export function shapeOllamaResponse(
@@ -68,6 +69,7 @@ export function shapeOllamaResponse(
 function processOpenAIChoice(
   choice: OpenAIResponse["choices"][number],
   knownToolNames: string[],
+  toolSchemas: ToolSchemas | undefined,
 ): void {
   if (typeof choice?.message?.content !== "string" || !choice.message.content) {
     return;
@@ -78,7 +80,11 @@ function processOpenAIChoice(
   }
 
   const content = choice.message.content;
-  const extractedCalls = extractToolCallsUnified(content, knownToolNames);
+  const extractedCalls = extractToolCallsUnified(
+    content,
+    knownToolNames,
+    toolSchemas,
+  );
 
   if (extractedCalls.length > 0) {
     logger.debug(
@@ -105,19 +111,21 @@ function processOpenAIChoice(
 function processOpenAIXMLToolCalls(
   response: OpenAIResponse,
   knownToolNames: string[],
+  toolSchemas: ToolSchemas | undefined,
 ): void {
   if (knownToolNames.length === 0) {
     return;
   }
 
   for (const choice of response.choices ?? []) {
-    processOpenAIChoice(choice, knownToolNames);
+    processOpenAIChoice(choice, knownToolNames, toolSchemas);
   }
 }
 
 function processOllamaXMLToolCalls(
   response: OllamaResponse,
   knownToolNames: string[],
+  toolSchemas: ToolSchemas | undefined,
 ): void {
   if (knownToolNames.length === 0) {
     return;
@@ -136,7 +144,11 @@ function processOllamaXMLToolCalls(
     return;
   }
 
-  const extractedCalls = extractToolCallsUnified(content, knownToolNames);
+  const extractedCalls = extractToolCallsUnified(
+    content,
+    knownToolNames,
+    toolSchemas,
+  );
 
   if (extractedCalls.length > 0) {
     logger.debug(
@@ -171,6 +183,7 @@ async function convertNonStreamingResponse(
   clientFormat: RequestFormat,
   backendFormat: RequestFormat,
   knownToolNames: string[],
+  toolSchemas: ToolSchemas | undefined,
 ): Promise<unknown> {
   logger.debug(
     `[NON-STREAMING] Handling response. Backend format: ${backendFormat}, Client format: ${clientFormat}`,
@@ -184,6 +197,7 @@ async function convertNonStreamingResponse(
     processOpenAIXMLToolCalls(
       backendResponse as OpenAIResponse,
       knownToolNames,
+      toolSchemas,
     );
   }
 
@@ -200,6 +214,7 @@ async function convertNonStreamingResponse(
       processOllamaXMLToolCalls(
         backendResponse as OllamaResponse,
         knownToolNames,
+        toolSchemas,
       );
     }
 
@@ -221,6 +236,7 @@ async function convertNonStreamingResponse(
       sourceProvider,
       targetProvider,
       knownToolNames,
+      toolSchemas,
     );
 
     logger.debug("[NON-STREAMING] Translation successful.");
@@ -252,12 +268,14 @@ export async function handleNonStreamingResponse(
   backendFormat: RequestFormat = FORMAT_OPENAI,
   knownToolNames: string[] = [],
   ollamaEndpoint: OllamaEndpoint = "chat",
+  toolSchemas?: ToolSchemas,
 ): Promise<OpenAIResponse | OllamaResponse | unknown> {
   const response = await convertNonStreamingResponse(
     backendResponse,
     clientFormat,
     backendFormat,
     knownToolNames,
+    toolSchemas,
   );
   return clientFormat === FORMAT_OLLAMA
     ? shapeOllamaResponse(ollamaEndpoint, response)

@@ -168,6 +168,7 @@ export class OllamaResponseConverter {
         const extractedCalls = extractToolCallsUnified(
           responseContent,
           knownToolNames,
+          context.toolSchemas,
         );
         if (extractedCalls.length > 0) {
           firstChoice.message.tool_calls = extractedCalls.map(

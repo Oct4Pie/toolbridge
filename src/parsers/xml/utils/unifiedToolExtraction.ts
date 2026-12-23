@@ -10,7 +10,7 @@ import { escapeRegExp } from "./escapeRegExp.js";
 import { parseJSONToolCall } from "./jsonFallback.js";
 import { removeFencesAroundCalls } from "./markdownFences.js";
 
-import type { ExtractedToolCall } from "../../../types/index.js";
+import type { ExtractedToolCall, ToolSchemas } from "../../../types/index.js";
 
 function preprocessText(text: string, knownToolNames: string[]): string {
   let processed = text;
@@ -28,6 +28,7 @@ function preprocessText(text: string, knownToolNames: string[]): string {
 export function extractToolCallUnified(
   text: string | null | undefined,
   knownToolNames: string[] = [],
+  schemas?: ToolSchemas,
 ): ExtractedToolCall | null {
   if (!text || typeof text !== "string") {
     return null;
@@ -38,6 +39,7 @@ export function extractToolCallUnified(
   const wrapperResult = extractToolCallFromWrapper(
     processedText,
     knownToolNames,
+    schemas,
   );
   if (wrapperResult) {
     logger.debug(
@@ -46,7 +48,7 @@ export function extractToolCallUnified(
     return wrapperResult;
   }
 
-  const directResult = extractToolCall(processedText, knownToolNames);
+  const directResult = extractToolCall(processedText, knownToolNames, schemas);
   if (directResult) {
     logger.debug(
       `[Unified Extraction] Successfully extracted tool call "${directResult.name}" via direct extraction (no wrapper)`,
@@ -68,6 +70,7 @@ export function extractToolCallUnified(
 export function extractToolCallsUnified(
   text: string | null | undefined,
   knownToolNames: string[] = [],
+  schemas?: ToolSchemas,
 ): ExtractedToolCall[] {
   if (!text || typeof text !== "string") {
     return [];
@@ -78,6 +81,7 @@ export function extractToolCallsUnified(
   const wrapperResults = extractToolCallsFromWrapper(
     processedText,
     knownToolNames,
+    schemas,
   );
   if (wrapperResults.length > 0) {
     logger.debug(
@@ -96,7 +100,7 @@ export function extractToolCallsUnified(
 
     for (const match of processedText.matchAll(pattern)) {
       if (match[0]) {
-        const extracted = extractToolCall(match[0], knownToolNames);
+        const extracted = extractToolCall(match[0], knownToolNames, schemas);
         if (extracted) {
           const isDuplicate = directResults.some(
             (existing) =>
@@ -124,7 +128,7 @@ export function extractToolCallsUnified(
     return [jsonResult];
   }
 
-  const singleResult = extractToolCall(processedText, knownToolNames);
+  const singleResult = extractToolCall(processedText, knownToolNames, schemas);
   if (singleResult) {
     logger.debug(
       `[Unified Extraction] Successfully extracted single tool call "${singleResult.name}" via direct extraction`,

@@ -1,3 +1,5 @@
+import type { ToolSchemas } from "../../types/toolbridge.js";
+
 export type LLMProvider = "openai" | "ollama";
 
 export type GenericMessageRole =
@@ -274,6 +276,7 @@ export interface ConversionContext {
   strictMode?: boolean;
 
   knownToolNames?: string[];
+  toolSchemas?: ToolSchemas;
   enableXMLToolParsing?: boolean;
 
   passTools?: boolean;

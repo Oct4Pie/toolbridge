@@ -3,6 +3,8 @@ import { escapeRegExp } from "../utils/escapeRegExp.js";
 import { decodeCdataAndEntities } from "../utils/xmlCleaning.js";
 import { extractNestedObject, parseValue } from "../utils/xmlValueParsing.js";
 
+import { DeclaredTypeReader } from "./declaredTypes.js";
+
 const RAW_TEXT_PARAMS = new Set([
   "code",
   "html",
@@ -12,14 +14,49 @@ const RAW_TEXT_PARAMS = new Set([
   "content",
 ]);
 
+interface ArgumentOptions {
+  rawToolNames?: Set<string>;
+  rootToolName?: string;
+  /** The tool's declared parameters. Without them, values are guessed. */
+  schema?: Record<string, unknown> | undefined;
+}
+
+const guessValue = (
+  name: string,
+  raw: string,
+  options: ArgumentOptions,
+): unknown => {
+  const lowerName = name.toLowerCase();
+  if (RAW_TEXT_PARAMS.has(lowerName)) {
+    return decodeCdataAndEntities(raw);
+  }
+  if (
+    options.rawToolNames?.has(lowerName) ||
+    (options.rootToolName === "think" &&
+      (lowerName === "points" || lowerName === "thoughts"))
+  ) {
+    return raw;
+  }
+  if (raw.includes("<![CDATA[")) {
+    return decodeCdataAndEntities(raw);
+  }
+  if (!raw.includes("<") || !raw.includes(">")) {
+    return parseValue(raw);
+  }
+  const nested = extractNestedObject(raw);
+  const keys = Object.keys(nested);
+  if (keys.length === 0) {
+    return decodeCdataAndEntities(raw);
+  }
+  return keys.length === 1 && Array.isArray(nested["item"])
+    ? nested["item"]
+    : nested;
+};
+
 export const buildArgumentsFromXml = (
   xml: string,
-  options: {
-    rawToolNames?: Set<string>;
-    rootToolName?: string;
-  } = {},
+  options: ArgumentOptions = {},
 ): Record<string, unknown> => {
-  const params: Record<string, unknown> = {};
   const rootToolName = options.rootToolName;
 
   const contentRegex = rootToolName
@@ -30,7 +67,11 @@ export const buildArgumentsFromXml = (
     : null;
 
   const contentMatch = contentRegex ? contentRegex.exec(xml) : null;
-  let content = contentMatch?.[1] ?? xml;
+  // Past the start, the tool's name is a tag inside one of its arguments.
+  const isWrapped =
+    contentMatch !== null &&
+    (!options.schema || xml.slice(0, contentMatch.index).trim() === "");
+  const content = isWrapped ? (contentMatch[1] ?? xml) : xml;
 
   const trimmedContent = content.trim();
   if (trimmedContent.startsWith("{") && trimmedContent.endsWith("}")) {
@@ -46,70 +87,7 @@ export const buildArgumentsFromXml = (
     }
   }
 
-  const paramRegex = /<([a-zA-Z0-9_.-]+)[^>]*>([\s\S]*?)<\/\1>/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = paramRegex.exec(content)) !== null) {
-    const paramName = match[1];
-    if (!paramName) {
-      continue;
-    }
-
-    let paramValue: unknown = match[2];
-    const isRawToolName = options.rawToolNames?.has(paramName.toLowerCase());
-    const shouldPreserveForThink =
-      options.rootToolName === "think" &&
-      (paramName.toLowerCase() === "points" ||
-        paramName.toLowerCase() === "thoughts");
-
-    if (RAW_TEXT_PARAMS.has(paramName.toLowerCase())) {
-      paramValue = decodeCdataAndEntities(match[2] as string);
-    } else if (isRawToolName) {
-      paramValue = match[2];
-    } else if (shouldPreserveForThink) {
-      paramValue = match[2];
-    } else if (
-      typeof paramValue === "string" &&
-      paramValue.includes("<![CDATA[")
-    ) {
-      paramValue = decodeCdataAndEntities(paramValue);
-    } else if (
-      typeof paramValue === "string" &&
-      paramValue.includes("<") &&
-      paramValue.includes(">")
-    ) {
-      const nestedObj = extractNestedObject(paramValue);
-      const hasValidChildren = Object.keys(nestedObj).length > 0;
-
-      if (hasValidChildren) {
-        const nestedKeys = Object.keys(nestedObj);
-        if (
-          nestedKeys.length === 1 &&
-          nestedKeys[0] === "item" &&
-          Array.isArray(nestedObj["item"])
-        ) {
-          paramValue = nestedObj["item"];
-        } else {
-          paramValue = nestedObj;
-        }
-      } else {
-        paramValue = decodeCdataAndEntities(paramValue);
-      }
-    } else if (typeof paramValue === "string") {
-      paramValue = parseValue(paramValue);
-    }
-
-    if (Object.prototype.hasOwnProperty.call(params, paramName)) {
-      const existing = params[paramName];
-      if (Array.isArray(existing)) {
-        existing.push(paramValue);
-      } else {
-        params[paramName] = [existing, paramValue];
-      }
-    } else {
-      params[paramName] = paramValue;
-    }
-  }
-
-  return params;
+  return new DeclaredTypeReader(options.schema, (name, raw) =>
+    guessValue(name, raw, options),
+  ).readFields(content, options.schema);
 };

@@ -3,6 +3,7 @@ import { logger } from "../../logging/index.js";
 import {
   attemptPartialToolCallExtraction,
   extractToolCallsUnified,
+  toolSchemasOf,
 } from "../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../translation/converters/openai-simple.js";
 import { translateChunk } from "../../translation/index.js";
@@ -44,6 +45,7 @@ import type {
   PartialExtractionResult,
   PartialToolCallState,
   OllamaEndpoint,
+  ToolSchemas,
 } from "../../types/index.js";
 import type { Response } from "express";
 
@@ -126,6 +128,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private toolCallAlreadySent: boolean = false;
   private xmlToolCallsSent: boolean = false;
   private knownToolNames: string[] = [];
+  private toolSchemas: ToolSchemas = new Map();
   private model: string | null = null;
   // Incomplete trailing SSE line from the previous chunk
   private sseLineRemainder: string = "";
@@ -173,6 +176,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.isPotentialToolCall = false;
     this.toolCallAlreadySent = false;
     this.knownToolNames = [];
+    this.toolSchemas = new Map();
     this.model = null;
     this.sourceProvider = formatToProvider(sourceFormat);
     this.targetProvider = formatToProvider(targetFormat);
@@ -257,11 +261,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
   setTools(tools?: OpenAITool[]): void {
     this.knownToolNames = extractToolNames(tools ?? []);
+    this.toolSchemas = toolSchemasOf(tools ?? []);
     logger.debug(
       `[STREAM PROCESSOR] FormatConverter known tool names set (${this.knownToolNames.length}):`,
       this.knownToolNames,
     );
     this.translationContext.knownToolNames = this.knownToolNames;
+    this.translationContext.toolSchemas = this.toolSchemas;
     this.translationContext.enableXMLToolParsing =
       this.knownToolNames.length > 0;
   }
@@ -325,6 +331,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
                 this.unifiedDetectionBufferOpenAI.getContent(),
                 this.knownToolNames,
                 this.partialToolCallStateOpenAI,
+                { schemas: this.toolSchemas },
               );
 
               if (extraction.complete && extraction.toolCall) {
@@ -420,6 +427,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       const toolCalls: ExtractedToolCall[] = extractToolCallsUnified(
         bufferContent,
         this.knownToolNames,
+        this.toolSchemas,
       );
 
       if (toolCalls.length === 0) {
@@ -759,6 +767,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.unifiedDetectionBuffer.getContent(),
       this.knownToolNames,
       this.partialToolCallState ?? null,
+      { schemas: this.toolSchemas },
     );
 
     if (extraction.complete && extraction.toolCall) {
@@ -791,7 +800,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         this.unifiedDetectionBuffer.getContent(),
         this.knownToolNames,
         this.partialToolCallState ?? null,
-        { final: true },
+        { final: true, schemas: this.toolSchemas },
       );
       if (finalExtraction.complete && finalExtraction.toolCall) {
         this.sendCompleteToolCallToOpenAI(finalExtraction);
@@ -1039,7 +1048,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         content,
         this.knownToolNames,
         this.partialToolCallStateOpenAI,
-        { final: true },
+        { final: true, schemas: this.toolSchemas },
       );
       if (finalExtraction.complete && finalExtraction.content) {
         const idx = Math.max(

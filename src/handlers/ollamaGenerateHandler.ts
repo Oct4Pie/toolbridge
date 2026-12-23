@@ -1,4 +1,5 @@
 import { logger } from "../logging/index.js";
+import { toolSchemasOf } from "../parsers/xml/index.js";
 import {
   backendService,
   configService,
@@ -151,6 +152,7 @@ const ollamaGenerateHandler = async (
         backendTargetFormat,
         knownToolNames,
         "generate",
+        toolSchemasOf(originalTools),
       )) as OllamaResponse;
 
       logger.debugJson(

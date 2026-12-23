@@ -164,6 +164,7 @@ export class OllamaStreamConverter {
         const extracted = extractToolCallUnified(
           responseContent,
           knownToolNames,
+          context.toolSchemas,
         );
         if (extracted?.name) {
           const toolCallId = generateId("toolcall");

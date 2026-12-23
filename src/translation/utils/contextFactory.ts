@@ -27,6 +27,10 @@ export function createConversionContext(
       : [],
   };
 
+  if (partial.toolSchemas) {
+    context.toolSchemas = partial.toolSchemas;
+  }
+
   if (typeof partial.passTools === "boolean") {
     context.passTools = partial.passTools;
   }

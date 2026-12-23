@@ -10,6 +10,9 @@ export interface ToolCallDetectionResult {
   mightBeToolCall: boolean;
 }
 
+/** Each tool's `parameters` schema, by lower-case tool name. */
+export type ToolSchemas = ReadonlyMap<string, Record<string, unknown>>;
+
 export interface ExtractedToolCall {
   name: string;
   arguments: Record<string, unknown> | string;

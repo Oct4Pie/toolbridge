@@ -21,6 +21,7 @@ import type {
   ExtractedToolCall,
   PartialExtractionResult,
   PartialToolCallState,
+  ToolSchemas,
 } from "../../types/index.js";
 
 const normalizeKnownToolNames = (knownToolNames: string[]): Set<string> => {
@@ -30,6 +31,7 @@ const normalizeKnownToolNames = (knownToolNames: string[]): Set<string> => {
 export const extractToolCall = (
   text: string | null | undefined,
   knownToolNames: string[] = [],
+  schemas?: ToolSchemas,
 ): ExtractedToolCall | null => {
   if (!text || typeof text !== "string") {
     logger.debug("[XML Parser] Empty or invalid input text.");
@@ -154,6 +156,7 @@ export const extractToolCall = (
   const argumentsObject = buildArgumentsFromXml(inner, {
     rawToolNames: knownToolSet,
     rootToolName: chosen.local,
+    schema: schemas?.get(chosen.local),
   });
 
   logger.debug(
@@ -169,6 +172,7 @@ export const extractToolCall = (
 export const extractToolCallFromWrapper = (
   text: string | null | undefined,
   knownToolNames: string[] = [],
+  schemas?: ToolSchemas,
 ): ExtractedToolCall | null => {
   if (!text || typeof text !== "string") {
     return null;
@@ -179,7 +183,7 @@ export const extractToolCallFromWrapper = (
     return null;
   }
 
-  return extractToolCall(unwrapped, knownToolNames);
+  return extractToolCall(unwrapped, knownToolNames, schemas);
 };
 
 const findTopLevelToolElements = (
@@ -230,6 +234,7 @@ const findTopLevelToolElements = (
 export const extractToolCallsFromWrapper = (
   text: string | null | undefined,
   knownToolNames: string[] = [],
+  schemas?: ToolSchemas,
 ): ExtractedToolCall[] => {
   if (!text || typeof text !== "string") {
     return [];
@@ -242,7 +247,7 @@ export const extractToolCallsFromWrapper = (
 
   const results: ExtractedToolCall[] = [];
   for (const snippet of findTopLevelToolElements(unwrapped, knownToolNames)) {
-    const toolCall = extractToolCall(snippet, knownToolNames);
+    const toolCall = extractToolCall(snippet, knownToolNames, schemas);
     if (toolCall) {
       results.push(toolCall);
     }
@@ -252,7 +257,7 @@ export const extractToolCallsFromWrapper = (
     return results;
   }
 
-  const singleCall = extractToolCall(unwrapped, knownToolNames);
+  const singleCall = extractToolCall(unwrapped, knownToolNames, schemas);
   return singleCall ? [singleCall] : [];
 };
 
@@ -260,19 +265,24 @@ export const attemptPartialToolCallExtraction = (
   content: string,
   knownToolNames: string[] = [],
   previousState: PartialToolCallState | null = null,
-  options: { final?: boolean } = {},
+  options: { final?: boolean; schemas?: ToolSchemas | undefined } = {},
 ): PartialExtractionResult => {
   const extractOne = (
     text: string,
     tools: string[],
   ): ExtractedToolCall | null =>
-    extractToolCall(text, tools) ?? parseJSONToolCall(text, tools);
+    extractToolCall(text, tools, options.schemas) ??
+    parseJSONToolCall(text, tools);
 
   return attemptPartialExtraction(
     content,
     knownToolNames,
     previousState,
-    { extractOne, extractWrapped: extractToolCallsFromWrapper },
+    {
+      extractOne,
+      extractWrapped: (text, tools) =>
+        extractToolCallsFromWrapper(text, tools, options.schemas),
+    },
     options.final ?? false,
   );
 };

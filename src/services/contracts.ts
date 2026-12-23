@@ -8,7 +8,7 @@ import type {
   ModelsListResponse,
   Datum as OpenAIModel,
 } from "../types/generated/openai/models-list.js";
-import type { OpenAITool, RequestFormat } from "../types/index.js";
+import type { OpenAITool, RequestFormat, ToolSchemas } from "../types/index.js";
 import type { Readable } from "stream";
 
 export interface RequestContext {
@@ -34,6 +34,7 @@ export interface TranslationService {
     from: LLMProvider,
     to: LLMProvider,
     toolNames: string[],
+    toolSchemas?: ToolSchemas,
   ): Promise<unknown>;
 
   translateStream(
