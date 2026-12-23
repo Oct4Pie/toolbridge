@@ -70,6 +70,7 @@ export interface ConfigService {
   getProxyPort(): number;
   getProxyHost(): string;
   isDebugMode(): boolean;
+  getMediaPolicy(): "pass" | "strip";
   shouldPassTools(
     headers?: Record<string, string | string[] | undefined>,
   ): boolean;
