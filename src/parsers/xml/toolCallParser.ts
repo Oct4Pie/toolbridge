@@ -13,6 +13,7 @@ import {
 import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./processing/PartialToolExtractor.js";
 import { escapeRegExp } from "./utils/escapeRegExp.js";
 import { parseJSONToolCall } from "./utils/jsonFallback.js";
+import { unwrapFencedArguments } from "./utils/markdownFences.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
 import { parseStartTag, readUntil } from "./utils/xmlParsing.js";
 
@@ -40,7 +41,13 @@ export const extractToolCall = (
   );
   const knownToolSet = normalizeKnownToolNames(knownToolNames);
 
-  const processed = preprocessForParsing(text);
+  // Anything that needs cleaning comes before the call, not inside it.
+  const trimmed = text.trim();
+  const leadingTag = trimmed.startsWith("<") ? parseStartTag(trimmed, 0) : null;
+  const processed =
+    leadingTag && knownToolSet.has(leadingTag.local.toLowerCase())
+      ? trimmed
+      : preprocessForParsing(text);
   if (!processed) {
     logger.debug("[XML Parser] No `<` character found. Not XML.");
     return null;
@@ -141,7 +148,9 @@ export const extractToolCall = (
     return null;
   }
 
-  const inner = working.slice(chosen.region.openEnd, chosen.region.closeStart);
+  const inner = unwrapFencedArguments(
+    working.slice(chosen.region.openEnd, chosen.region.closeStart),
+  );
   const argumentsObject = buildArgumentsFromXml(inner, {
     rawToolNames: knownToolSet,
     rootToolName: chosen.local,
