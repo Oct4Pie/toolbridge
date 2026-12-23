@@ -1,4 +1,5 @@
 import { logger } from "../../../logging/index.js";
+import { locateToolCalls, type CallLocation } from "../core/CallLocator.js";
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 import {
   extractToolCall,
@@ -25,6 +26,27 @@ function preprocessText(text: string, knownToolNames: string[]): string {
   return processed.trim();
 }
 
+/**
+ * The calls outside a wrapper, and where to look when none of them can be read.
+ * What follows a call that was cut off is part of its arguments.
+ */
+function locateDirectCalls(
+  text: string,
+  knownToolNames: string[],
+): {
+  calls: CallLocation[];
+  rest: { text: string; toolNames: string[] };
+} {
+  const calls = locateToolCalls(text, knownToolNames);
+  const first = calls[0];
+  return {
+    calls,
+    rest: first
+      ? { text: text.slice(first.start), toolNames: [first.name] }
+      : { text, toolNames: knownToolNames },
+  };
+}
+
 export function extractToolCallUnified(
   text: string | null | undefined,
   knownToolNames: string[] = [],
@@ -48,7 +70,13 @@ export function extractToolCallUnified(
     return wrapperResult;
   }
 
-  const directResult = extractToolCall(processedText, knownToolNames, schemas);
+  const { calls, rest } = locateDirectCalls(processedText, knownToolNames);
+  const first = calls[0];
+  const directResult = extractToolCall(
+    first?.complete ? processedText.slice(first.start, first.end) : rest.text,
+    rest.toolNames,
+    schemas,
+  );
   if (directResult) {
     logger.debug(
       `[Unified Extraction] Successfully extracted tool call "${directResult.name}" via direct extraction (no wrapper)`,
@@ -56,7 +84,7 @@ export function extractToolCallUnified(
     return directResult;
   }
 
-  const jsonResult = parseJSONToolCall(processedText, knownToolNames);
+  const jsonResult = parseJSONToolCall(rest.text, rest.toolNames);
   if (jsonResult) {
     return jsonResult;
   }
@@ -91,6 +119,7 @@ export function extractToolCallsUnified(
   }
 
   const directResults: ExtractedToolCall[] = [];
+  const { calls, rest } = locateDirectCalls(processedText, knownToolNames);
 
   for (const toolName of knownToolNames) {
     const pattern = new RegExp(
@@ -99,8 +128,18 @@ export function extractToolCallsUnified(
     );
 
     for (const match of processedText.matchAll(pattern)) {
+      const call = calls.find(
+        ({ start, end }) => start <= match.index && match.index < end,
+      );
+      if (call && call.start !== match.index) {
+        continue; // Text in another call's arguments.
+      }
       if (match[0]) {
-        const extracted = extractToolCall(match[0], knownToolNames, schemas);
+        const extracted = extractToolCall(
+          call?.complete ? processedText.slice(call.start, call.end) : match[0],
+          knownToolNames,
+          schemas,
+        );
         if (extracted) {
           const isDuplicate = directResults.some(
             (existing) =>
@@ -123,12 +162,12 @@ export function extractToolCallsUnified(
     return directResults;
   }
 
-  const jsonResult = parseJSONToolCall(processedText, knownToolNames);
+  const jsonResult = parseJSONToolCall(rest.text, rest.toolNames);
   if (jsonResult) {
     return [jsonResult];
   }
 
-  const singleResult = extractToolCall(processedText, knownToolNames, schemas);
+  const singleResult = extractToolCall(rest.text, rest.toolNames, schemas);
   if (singleResult) {
     logger.debug(
       `[Unified Extraction] Successfully extracted single tool call "${singleResult.name}" via direct extraction`,

@@ -1,6 +1,11 @@
 import { config } from "../../../config.js";
 import { logger } from "../../../logging/index.js";
 import {
+  locateCall,
+  locateToolCalls,
+  type CallLocation,
+} from "../core/CallLocator.js";
+import {
   findOpenThinkStart,
   maskThinkingTags,
   THINK_OPENERS,
@@ -81,27 +86,48 @@ const locateToolStart = (text: string, toolName: string): number => {
   return match?.index ?? 0;
 };
 
+const readCall = (
+  text: string,
+  call: CallLocation,
+  knownToolNames: string[],
+  extractors: PartialExtractors,
+): FoundCalls | null => {
+  const { start, end } = call;
+  const span = text.slice(start, end);
+  if (!call.complete) {
+    const calls = locateToolCalls(span, knownToolNames).flatMap(
+      (inner) =>
+        extractors.extractOne(span.slice(inner.start, inner.end), [
+          inner.name,
+        ]) ?? [],
+    );
+    return calls.length > 0 ? { calls, start, end } : null;
+  }
+  if (call.kind === "wrapper") {
+    const calls = extractors.extractWrapped(
+      span.endsWith(WRAPPER_CLOSE) ? span : span + WRAPPER_CLOSE,
+      knownToolNames,
+    );
+    if (calls.length > 0) {
+      return { calls, start, end };
+    }
+  }
+  const single = extractors.extractOne(span, knownToolNames);
+  return single ? { calls: [single], start, end } : null;
+};
+
 const findCallAfterHtml = (
   text: string,
   knownToolNames: string[],
   extractOne: PartialExtractors["extractOne"],
 ): FoundCalls | null => {
-  for (const toolName of knownToolNames) {
-    const start = text.indexOf(`<${toolName}`);
-    if (start > 0) {
-      const closing = new RegExp(`</${escapeRegExp(toolName)}>`, "i").exec(
-        text.slice(start),
-      );
-      if (closing) {
-        const end = start + closing.index + closing[0].length;
-        const extracted = extractOne(text.slice(start, end), knownToolNames);
-        if (extracted?.name.toLowerCase() === toolName.toLowerCase()) {
-          return { calls: [extracted], start, end };
-        }
-      }
-    }
+  const call = locateCall(text, knownToolNames);
+  if (!call?.complete) {
+    return null;
   }
-  return null;
+  const { start, end } = call;
+  const extracted = extractOne(text.slice(start, end), knownToolNames);
+  return extracted ? { calls: [extracted], start, end } : null;
 };
 
 const findCompleteToolCalls = (
@@ -111,23 +137,21 @@ const findCompleteToolCalls = (
   extractors: PartialExtractors,
   final: boolean,
 ): FoundCalls | null => {
-  const wrapperStart = text.indexOf(WRAPPER_OPEN);
-  if (wrapperStart >= 0) {
-    const closeIdx = text.indexOf(WRAPPER_CLOSE, wrapperStart);
-    if (closeIdx < 0 && !final) {
+  const call = locateCall(text, knownToolNames);
+  if (call) {
+    if (!call.complete && !final) {
       return null;
     }
-    const end = closeIdx < 0 ? text.length : closeIdx + WRAPPER_CLOSE.length;
-    const span = text.slice(wrapperStart, end);
-    const calls = extractors.extractWrapped(
-      closeIdx < 0 ? span + WRAPPER_CLOSE : span,
-      knownToolNames,
-    );
-    if (calls.length > 0) {
-      return { calls, start: wrapperStart, end };
+    if (call.complete || call.kind === "wrapper") {
+      return readCall(text, call, knownToolNames, extractors);
     }
-    const single = extractors.extractOne(span, knownToolNames);
-    return single ? { calls: [single], start: wrapperStart, end } : null;
+    // Cut off, so whatever follows is part of its arguments.
+    const extracted = detection.isCompletedXml
+      ? extractors.extractOne(text.slice(call.start), [call.name])
+      : null;
+    return extracted
+      ? { calls: [extracted], start: call.start, end: text.length }
+      : null;
   }
 
   if (detection.rootTagName) {
@@ -197,7 +221,7 @@ export const attemptPartialToolCallExtraction = (
   });
 
   const htmlMatch = visible.match(htmlStartRegex);
-  if (htmlMatch) {
+  if (htmlMatch && !visible.includes(WRAPPER_OPEN)) {
     logger.debug(
       `[XML Parser] Content starts with common HTML tag "${htmlMatch[1]}" - skipping extraction`,
     );

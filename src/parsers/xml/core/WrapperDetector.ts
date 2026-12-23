@@ -1,4 +1,4 @@
-import { extractBetweenTags } from "../utils/xmlCleaning.js";
+import { wrapperContents } from "./CallLocator.js";
 
 const WRAPPER_START = "<toolbridge_calls>";
 const WRAPPER_END = "</toolbridge_calls>";
@@ -81,7 +81,12 @@ export const maskThinkingTags = (text: string): string => {
   return out + text.slice(pos);
 };
 
-export const unwrapToolCalls = (text: string): string | null => {
-  const withoutThinking = removeThinkingTags(text);
-  return extractBetweenTags(withoutThinking, WRAPPER_START, WRAPPER_END);
+export const unwrapToolCalls = (
+  text: string,
+  knownToolNames: string[],
+): string | null => {
+  const contents = wrapperContents(removeThinkingTags(text), knownToolNames)
+    .map((content) => content.trim().replace(/^```\w*\s*/, ""))
+    .filter((content) => content.startsWith("<") && content.includes(">"));
+  return contents.at(-1) ?? null;
 };

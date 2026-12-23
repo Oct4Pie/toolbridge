@@ -69,8 +69,7 @@ export const buildArgumentsFromXml = (
   const contentMatch = contentRegex ? contentRegex.exec(xml) : null;
   // Past the start, the tool's name is a tag inside one of its arguments.
   const isWrapped =
-    contentMatch !== null &&
-    (!options.schema || xml.slice(0, contentMatch.index).trim() === "");
+    contentMatch !== null && xml.slice(0, contentMatch.index).trim() === "";
   const content = isWrapped ? (contentMatch[1] ?? xml) : xml;
 
   const trimmedContent = content.trim();
