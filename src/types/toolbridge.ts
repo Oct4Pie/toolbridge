@@ -67,6 +67,8 @@ export interface ProxyConfig {
 
 export interface BackendError extends Error {
   status?: number;
+  /** What the backend itself said, without our wording around it. */
+  upstreamMessage?: string | undefined;
   response?: {
     status: number;
     data: unknown;

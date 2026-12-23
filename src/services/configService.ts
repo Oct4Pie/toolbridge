@@ -7,6 +7,7 @@ import {
   PROXY_PORT,
   PROXY_HOST,
   DEBUG_MODE,
+  MEDIA_POLICY,
   ENABLE_TOOL_REINJECTION,
   TOOL_REINJECTION_MESSAGE_COUNT,
   TOOL_REINJECTION_TOKEN_COUNT,
@@ -68,6 +69,10 @@ class ConfigServiceImpl implements ConfigService {
 
   isDebugMode(): boolean {
     return DEBUG_MODE;
+  }
+
+  getMediaPolicy(): "pass" | "strip" {
+    return MEDIA_POLICY;
   }
 
   shouldPassTools(

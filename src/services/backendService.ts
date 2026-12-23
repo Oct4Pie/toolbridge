@@ -8,6 +8,7 @@ import { FORMAT_OLLAMA } from "../handlers/formatDetector.js";
 import { logger } from "../logging/index.js";
 import { upstreamErrorMessage } from "../utils/http/errorResponseHandler.js";
 import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
+import { sendWithMediaPolicy } from "../utils/media/mediaPolicy.js";
 
 import { configService } from "./configService.js";
 
@@ -137,6 +138,7 @@ class BackendServiceImpl implements BackendService {
     const forModel = typeof model === "string" && model ? ` for ${model}` : "";
     let errorMessage = `Backend ${clientFormat.toUpperCase()} request${forModel} failed.`;
     let errorStatus = 500;
+    let upstreamMessage: string | undefined;
 
     if (error.response) {
       errorStatus = error.response.status;
@@ -151,7 +153,7 @@ class BackendServiceImpl implements BackendService {
       } catch (readError: unknown) {
         errorBody = `[unreadable error body: ${readError instanceof Error ? readError.message : String(readError)}]`;
       }
-      const upstreamMessage = upstreamErrorMessage(errorBody);
+      upstreamMessage = upstreamErrorMessage(errorBody);
       errorMessage += ` Status ${errorStatus}: ${upstreamMessage}`;
       logger.error(
         `[BACKEND ERROR] ${url}${forModel} returned ${errorStatus}: ${upstreamMessage}`,
@@ -174,6 +176,7 @@ class BackendServiceImpl implements BackendService {
 
     const backendError = new Error(errorMessage) as BackendError;
     backendError.status = errorStatus;
+    backendError.upstreamMessage = upstreamMessage;
     if (error.response) {
       backendError.response = error.response;
     }
@@ -222,16 +225,36 @@ class BackendServiceImpl implements BackendService {
     const fullUrl =
       format === FORMAT_OLLAMA ? `${apiUrl}${endpointPath}` : apiUrl;
 
-    this.logRequest(backendPayload, backendHeaders, format, fullUrl, stream);
+    return sendWithMediaPolicy(backendPayload, fullUrl, (body) =>
+      this.postChat(body, {
+        headers: backendHeaders,
+        format,
+        url: fullUrl,
+        stream,
+      }),
+    );
+  }
+
+  private async postChat(
+    payload: BackendPayload,
+    target: {
+      headers: BackendRequestHeaders;
+      format: RequestFormat;
+      url: string;
+      stream: boolean;
+    },
+  ): Promise<OpenAIResponse | OllamaResponse | Readable> {
+    const { headers, format, url, stream } = target;
+    this.logRequest(payload, headers, format, url, stream);
 
     try {
       const response: AxiosResponse<
         OpenAIResponse | OllamaResponse | Readable
       > = await this.postWithRetries(
-        fullUrl,
-        backendPayload,
+        url,
+        payload,
         {
-          headers: backendHeaders,
+          headers,
           responseType: stream ? "stream" : "json",
         },
         2,
@@ -247,8 +270,8 @@ class BackendServiceImpl implements BackendService {
       throw await this.handleRequestError(
         error as AxiosError,
         format,
-        fullUrl,
-        backendPayload.model,
+        url,
+        payload.model,
       );
     }
   }
