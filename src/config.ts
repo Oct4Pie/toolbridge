@@ -37,6 +37,9 @@ interface ToolBridgeConfig {
     reinjectionType: "system" | "user";
     maxIterations: number;
   };
+  media: {
+    policy: "pass" | "strip";
+  };
   performance: {
     maxBufferSize: number;
     connectionTimeout: number;
@@ -88,6 +91,9 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
     reinjectionTokenCount: 3000,
     reinjectionType: "system",
     maxIterations: 5,
+  },
+  media: {
+    policy: "pass",
   },
   performance: {
     maxBufferSize: 1024 * 1024,
@@ -248,6 +254,9 @@ export const config: ToolBridgeConfig = {
     maxIterations:
       fileConfig.tools?.maxIterations ?? DEFAULT_CONFIG.tools.maxIterations,
   },
+  media: {
+    policy: fileConfig.media?.policy ?? DEFAULT_CONFIG.media.policy,
+  },
   performance: {
     maxBufferSize:
       fileConfig.performance?.maxBufferSize ??
@@ -381,6 +390,9 @@ export function parseBooleanFlag(
 export const PASS_TOOLS =
   parseBooleanFlag(getEnv("TOOLBRIDGE_PASS_TOOLS")) ?? config.tools.passTools;
 export const PASS_TOOLS_HEADER = "x-toolbridge-pass-tools";
+export const MEDIA_POLICY = String(
+  getEnv("TOOLBRIDGE_MEDIA_POLICY") ?? config.media.policy,
+).toLowerCase() as "pass" | "strip";
 export const ENABLE_TOOL_REINJECTION = config.tools.enableReinjection;
 export const TOOL_REINJECTION_MESSAGE_COUNT =
   config.tools.reinjectionMessageCount;
@@ -432,6 +444,12 @@ export function validateConfig(): void {
   if (!validBackendModes.includes(BACKEND_MODE)) {
     errors.push(
       `BACKEND_MODE must be one of: ${validBackendModes.join(", ")}. Got: ${BACKEND_MODE}. Backend mode MUST be explicitly set by the user, never 'auto'.`,
+    );
+  }
+
+  if (!["pass", "strip"].includes(MEDIA_POLICY)) {
+    errors.push(
+      `media.policy must be "pass" or "strip". Got: ${MEDIA_POLICY}. Set it in config.json or TOOLBRIDGE_MEDIA_POLICY.`,
     );
   }
 
