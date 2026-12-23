@@ -265,7 +265,12 @@ export const attemptPartialToolCallExtraction = (
   content: string,
   knownToolNames: string[] = [],
   previousState: PartialToolCallState | null = null,
-  options: { final?: boolean; schemas?: ToolSchemas | undefined } = {},
+  options: {
+    final?: boolean;
+    schemas?: ToolSchemas | undefined;
+    /** What was added to the content since the previous state. */
+    added?: string;
+  } = {},
 ): PartialExtractionResult => {
   const extractOne = (
     text: string,
@@ -284,6 +289,7 @@ export const attemptPartialToolCallExtraction = (
         extractToolCallsFromWrapper(text, tools, options.schemas),
     },
     options.final ?? false,
+    options.added,
   );
 };
 

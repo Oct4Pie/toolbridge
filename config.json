@@ -41,7 +41,6 @@
   "performance": {
     "maxBufferSize": 1048576,
     "connectionTimeout": 120000,
-    "maxStreamBufferSize": 1048576,
     "streamConnectionTimeout": 120000
   },
   "testing": {

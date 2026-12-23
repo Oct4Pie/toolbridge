@@ -1,4 +1,3 @@
-import { config } from "../../../config.js";
 import { logger } from "../../../logging/index.js";
 import {
   attemptPartialToolCallExtraction,
@@ -144,7 +143,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
       toolState.unifiedBuffer,
       this.state.knownToolNames,
       toolState.partialToolCallState,
-      { schemas: this.state.toolSchemas },
+      { schemas: this.state.toolSchemas, added: content },
     );
 
     if (extraction.complete && extraction.toolCall) {
@@ -161,11 +160,6 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
       const contentToFlush = toolState.unifiedBuffer;
       toolState.unifiedBuffer = "";
       return { handled: false, prefaceContent: contentToFlush };
-    }
-
-    const max = config.performance.maxToolCallBufferSize;
-    if (toolState.unifiedBuffer.length > max) {
-      toolState.unifiedBuffer = toolState.unifiedBuffer.slice(-max);
     }
 
     return { handled: true };
