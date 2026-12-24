@@ -1,9 +1,12 @@
 import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { sendWithStreamOptions } from "../utils/http/streamOptions.js";
+
 import { CircuitBreaker } from "./breaker.js";
 import {
   asObject,
+  readBody,
   readUsage,
   trackedStream,
   type TokenUsage,
@@ -73,6 +76,8 @@ class AttemptFailure extends Error {
   constructor(
     readonly status: number,
     readonly retryable = false,
+    /** What the provider said. Never sent to the client. */
+    readonly upstreamMessage = "",
   ) {
     super("Upstream request failed");
   }
@@ -104,29 +109,7 @@ async function readJson(
   response: Response,
   format: ProviderFormat,
 ): Promise<unknown> {
-  if (!response.body) {
-    throw new AttemptFailure(502);
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      length += value.byteLength;
-      if (length > 16 * 1024 * 1024) {
-        throw new AttemptFailure(502);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-  // Avoid a fatal decoder error including any upstream response content.
-  const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const body: unknown = JSON.parse(await readBody(response, 16 * 1024 * 1024));
   if (!isChatResponse(body, format)) {
     throw new AttemptFailure(502);
   }
@@ -137,6 +120,7 @@ type Complete = (outcome: "success" | "failure" | "cancelled") => void;
 
 interface SelectedRoute {
   provider: ProviderSettings;
+  model: string;
   body: string;
   complete: Complete;
 }
@@ -184,6 +168,11 @@ async function waitBeforeRetry(
   await delay(wait, undefined, { signal });
 }
 
+function withoutStreamOptions(call: Call): Call {
+  const { stream_options: _, ...body } = asObject(JSON.parse(call.body));
+  return { ...call, body: JSON.stringify(body) };
+}
+
 async function fetchUpstream(
   provider: ProviderSettings,
   body: string,
@@ -204,8 +193,13 @@ async function fetchUpstream(
     signal,
   });
   if (!response.ok) {
+    const { status } = response;
+    if (status === 400 || status === 422) {
+      const message = await readBody(response, 64 * 1024).catch(() => "");
+      throw new AttemptFailure(status, false, message);
+    }
     void response.body?.cancel().catch(() => undefined);
-    throw new AttemptFailure(response.status < 400 ? 502 : response.status);
+    throw new AttemptFailure(status < 400 ? 502 : status);
   }
   return response;
 }
@@ -317,18 +311,29 @@ export class ProviderRouter {
       throw new Error("Incomplete route");
     }
     const complete = breaker.acquire();
-    return complete ? { provider, body, complete } : undefined;
+    return complete
+      ? { provider, model: target.model, body, complete }
+      : undefined;
   }
 
   private async tryProvider(
-    { provider, complete }: SelectedRoute,
+    { provider, model, complete }: SelectedRoute,
     call: Call,
   ): Promise<ProviderResult> {
     const deadline = performance.now() + provider.timeoutMs;
     try {
       for (let attempt = 0; ; attempt++) {
         try {
-          return await this.attempt(provider, call, { deadline, complete });
+          const permit = { deadline, complete };
+          return call.stream
+            ? await sendWithStreamOptions(provider.url, model, (withOptions) =>
+                this.attempt(
+                  provider,
+                  withOptions ? call : withoutStreamOptions(call),
+                  permit,
+                ),
+              )
+            : await this.attempt(provider, call, permit);
         } catch (error) {
           const wait = retryDelay(error, attempt, provider.retries, deadline);
           await waitBeforeRetry(error, wait, call.signal);

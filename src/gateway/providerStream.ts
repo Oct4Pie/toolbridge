@@ -38,6 +38,35 @@ export function readUsage(body: unknown, format: ProviderFormat): TokenUsage {
       };
 }
 
+export async function readBody(
+  response: Response,
+  maxBytes: number,
+): Promise<string> {
+  if (!response.body) {
+    throw new Error("Invalid provider reply");
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      length += value.byteLength;
+      if (length > maxBytes) {
+        throw new Error("Invalid provider reply");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  // Avoid a fatal decoder error including any upstream response content.
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 class StreamFrames {
   private readonly decoder = new TextDecoder();
   private readonly encoder = new TextEncoder();

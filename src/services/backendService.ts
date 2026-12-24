@@ -8,6 +8,7 @@ import { FORMAT_OLLAMA } from "../handlers/formatDetector.js";
 import { logger } from "../logging/index.js";
 import { upstreamErrorMessage } from "../utils/http/errorResponseHandler.js";
 import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
+import { sendWithStreamOptions } from "../utils/http/streamOptions.js";
 import { sendWithMediaPolicy } from "../utils/media/mediaPolicy.js";
 
 import { configService } from "./configService.js";
@@ -23,6 +24,20 @@ import type {
 
 interface BackendRequestHeaders {
   [key: string]: string | undefined;
+}
+
+/** Sends a chat again without attachments or options that the backend refuses. */
+async function sendWithoutRefused<T>(
+  payload: BackendPayload,
+  url: string,
+  send: (payload: BackendPayload) => Promise<T>,
+): Promise<T> {
+  const { stream_options: options, ...rest } = payload;
+  return options === undefined
+    ? sendWithMediaPolicy(payload, url, send)
+    : sendWithStreamOptions(url, payload.model ?? "", (withOptions) =>
+        sendWithMediaPolicy(withOptions ? payload : rest, url, send),
+      );
 }
 
 /** For certificate errors, how to trust the backend without turning verification off. */
@@ -225,7 +240,7 @@ class BackendServiceImpl implements BackendService {
     const fullUrl =
       format === FORMAT_OLLAMA ? `${apiUrl}${endpointPath}` : apiUrl;
 
-    return sendWithMediaPolicy(backendPayload, fullUrl, (body) =>
+    return sendWithoutRefused(backendPayload, fullUrl, (body) =>
       this.postChat(body, {
         headers: backendHeaders,
         format,
