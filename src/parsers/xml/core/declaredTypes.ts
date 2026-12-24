@@ -1,4 +1,5 @@
 import { isRecord } from "../../../translation/utils/typeGuards.js";
+import { elementFinder } from "../utils/elements.js";
 import { escapeRegExp } from "../utils/escapeRegExp.js";
 import { decodeCdataAndEntities } from "../utils/xmlCleaning.js";
 
@@ -257,17 +258,18 @@ export class DeclaredTypeReader {
   /** Reads each element in `xml` as the field of an object with this schema. */
   readFields(xml: string, schema: Schema | undefined): Record<string, unknown> {
     const fields: Record<string, unknown> = {};
-    const field = /<([a-zA-Z0-9_.-]+)[^>]*>([\s\S]*?)<\/\1>/g;
-    for (let match = field.exec(xml); match; match = field.exec(xml)) {
-      const name = match[1] ?? "";
-      let raw = match[2] ?? "";
+    const findElement = elementFinder(xml);
+    let end = 0;
+    for (let field = findElement(0); field; field = findElement(end)) {
+      const { name, innerStart } = field;
+      let { raw } = field;
+      end = field.end;
       const declared = fieldSchema(schema, name);
       const types = allowedTypes(declared, this.root);
       if (types.size > 0) {
-        const start = field.lastIndex - raw.length - name.length - 3;
-        const close = closingTagIndex(xml, name, start);
-        raw = xml.slice(start, close);
-        field.lastIndex = xml.indexOf(">", close) + 1;
+        const close = closingTagIndex(xml, name, innerStart);
+        raw = xml.slice(innerStart, close);
+        end = xml.indexOf(">", close) + 1;
       }
       const value = this.readValue(name, raw, declared);
       if (!Object.hasOwn(fields, name)) {

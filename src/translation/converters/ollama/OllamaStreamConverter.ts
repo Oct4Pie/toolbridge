@@ -134,7 +134,9 @@ export class OllamaStreamConverter {
     if (nativeToolCalls.length > 0) {
       const delta = genericChunk.choices[0]?.delta;
       if (delta) {
-        delete delta.content;
+        if (!delta.content) {
+          delete delta.content;
+        }
         delta.tool_calls = nativeToolCalls.map((call, index) => ({
           index,
           id: typeof call.id === "string" ? call.id : generateId("toolcall"),

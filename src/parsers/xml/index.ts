@@ -17,4 +17,5 @@ export { detectPotentialToolCall } from "./utils/toolCallDetection.js";
 export {
   extractToolCallUnified,
   extractToolCallsUnified,
+  textBeforeCalls,
 } from "./utils/unifiedToolExtraction.js";

@@ -1,3 +1,4 @@
+import { elementFinder } from "./elements.js";
 import { decodeCdataAndEntities } from "./xmlCleaning.js";
 
 export const parseValue = (value: string): string | number | boolean => {
@@ -16,31 +17,23 @@ export const parseValue = (value: string): string | number | boolean => {
 
 export const extractNestedObject = (xml: string): Record<string, unknown> => {
   const obj: Record<string, unknown> = {};
-  const paramRegex = /<([a-zA-Z0-9_.-]+)[^>]*>([\s\S]*?)<\/\1>/g;
-  let match: RegExpExecArray | null;
+  const findElement = elementFinder(xml);
 
-  while ((match = paramRegex.exec(xml)) !== null) {
-    const key = match[1];
-    let value: unknown = match[2];
+  for (let match = findElement(0); match; match = findElement(match.end)) {
+    const { name: key, raw } = match;
+    const value =
+      raw.includes("<") && raw.includes(">")
+        ? extractNestedObject(raw)
+        : parseValue(raw);
 
-    if (
-      typeof value === "string" &&
-      value.includes("<") &&
-      value.includes(">")
-    ) {
-      value = extractNestedObject(value);
-    } else if (typeof value === "string") {
-      value = parseValue(value);
-    }
-
-    if (key !== undefined && Object.prototype.hasOwnProperty.call(obj, key)) {
+    if (Object.prototype.hasOwnProperty.call(obj, key)) {
       const existing = obj[key];
       if (Array.isArray(existing)) {
         existing.push(value);
       } else {
         obj[key] = [existing, value];
       }
-    } else if (key !== undefined) {
+    } else {
       obj[key] = value;
     }
   }

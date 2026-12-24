@@ -1,4 +1,7 @@
-import { extractToolCallsUnified } from "../../../parsers/xml/index.js";
+import {
+  extractToolCallsUnified,
+  textBeforeCalls,
+} from "../../../parsers/xml/index.js";
 import { isRecord, type UnknownRecord } from "../../utils/typeGuards.js";
 import { logTransformation } from "../base.js";
 
@@ -11,6 +14,7 @@ import {
 import type { OllamaResponseFields } from "../../../types/ollama.js";
 import type {
   GenericLLMResponse,
+  GenericMessage,
   GenericToolCall,
   ConversionContext,
 } from "../../types/index.js";
@@ -52,6 +56,15 @@ function thinkingOf(message: unknown): string | undefined {
   }
   const value = message["reasoning_content"] ?? message["reasoning"];
   return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/** Sets the text next to a message's tool calls, if it has any. */
+function setText(message: GenericMessage, text: string): void {
+  if (text === "") {
+    delete message.content;
+  } else {
+    message.content = text;
+  }
 }
 
 export class OllamaResponseConverter {
@@ -148,7 +161,7 @@ export class OllamaResponseConverter {
         }),
       );
 
-      delete firstChoice.message.content;
+      setText(firstChoice.message, responseContent);
       firstChoice.finishReason = "tool_calls";
       logTransformation(
         context,
@@ -185,7 +198,10 @@ export class OllamaResponseConverter {
             }),
           );
 
-          delete firstChoice.message.content;
+          setText(
+            firstChoice.message,
+            textBeforeCalls(responseContent, knownToolNames),
+          );
           firstChoice.finishReason = "tool_calls";
           logTransformation(
             context,

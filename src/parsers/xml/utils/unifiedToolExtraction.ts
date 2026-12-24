@@ -2,7 +2,10 @@ import { logger } from "../../../logging/index.js";
 import { locateToolCalls } from "../core/CallLocator.js";
 import { readAllCalls } from "../core/CallReader.js";
 import { removeThinkingTags } from "../core/WrapperDetector.js";
-import { extractorsFor } from "../toolCallParser.js";
+import {
+  attemptPartialToolCallExtraction,
+  extractorsFor,
+} from "../toolCallParser.js";
 
 import { parseJSONReply } from "./jsonFallback.js";
 import { removeFencesAroundCalls } from "./markdownFences.js";
@@ -46,6 +49,24 @@ export function extractToolCallsUnified(
     ? extractors.extractOne(processedText.slice(cutOff.start), [cutOff.name])
     : extractors.extractOne(processedText, knownToolNames);
   return call ? [call] : parseJSONReply(processedText, knownToolNames);
+}
+
+/** The text before the first tool call in a reply, as streaming passes it on. */
+export function textBeforeCalls(
+  reply: string,
+  knownToolNames: string[],
+): string {
+  const { startIndex = 0 } = attemptPartialToolCallExtraction(
+    reply,
+    knownToolNames,
+    null,
+    { final: true },
+  );
+  const text = reply.slice(0, startIndex);
+  // Without the call, a code block that was opened for it has no end.
+  const isBlockOpen = text.split("```").length % 2 === 0;
+  const kept = isBlockOpen ? text.replace(/```\w*\s*$/, "") : text;
+  return kept.trim() === "" ? "" : kept;
 }
 
 export function extractToolCallUnified(

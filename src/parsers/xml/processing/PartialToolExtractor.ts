@@ -127,10 +127,11 @@ const findCompleteToolCalls = (
   if (detection.rootTagName) {
     const root = detection.rootTagName.toLowerCase();
     for (const toolName of knownToolNames) {
-      if (toolName.toLowerCase() !== root) {
+      const name = escapeRegExp(toolName);
+      const isClosed = new RegExp(`</${name}>`, "i").test(text);
+      if (toolName.toLowerCase() !== root || !isClosed) {
         continue;
       }
-      const name = escapeRegExp(toolName);
       const tagRegex = new RegExp(
         `<${name}[^>]*?>[\\s\\S]*?<\\/${name}>`,
         "gi",

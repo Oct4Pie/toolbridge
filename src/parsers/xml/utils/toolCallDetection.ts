@@ -3,6 +3,7 @@ import { removeThinkingTags } from "../core/WrapperDetector.js";
 
 import { escapeRegExp } from "./escapeRegExp.js";
 import { firstCallIndex } from "./markdownFences.js";
+import { getLocalName } from "./xmlParsing.js";
 
 import type { ToolCallDetectionResult } from "../../../types/index.js";
 
@@ -116,7 +117,7 @@ export function detectPotentialToolCall(
   const potentialXml = contentToCheck.substring(xmlStartIndex);
 
   const properXmlTagRegex =
-    /<[a-zA-Z0-9_.-]+(?:(?:\s+[a-zA-Z0-9_.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^>\s]+))?)*\s*|\s*)(?:\/?>)/;
+    /<[a-zA-Z0-9_.:-]+(?:(?:\s+[a-zA-Z0-9_.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^>\s]+))?)*\s*|\s*)(?:\/?>)/;
   const hasProperXmlTag = properXmlTagRegex.test(potentialXml);
 
   if (!hasProperXmlTag) {
@@ -133,7 +134,7 @@ export function detectPotentialToolCall(
       };
     }
 
-    const incompleteTagMatch = potentialXml.match(/^<([a-zA-Z0-9_.-]+)$/);
+    const incompleteTagMatch = potentialXml.match(/^<([a-zA-Z0-9_.:-]+)$/);
     if (incompleteTagMatch?.[1] && knownToolNames.length > 0) {
       const partialTagName = incompleteTagMatch[1];
       if (partialTagName) {
@@ -190,12 +191,13 @@ export function detectPotentialToolCall(
 
   let rootTagName: string | null = null;
 
-  const rootTagMatch = potentialXml.match(
-    /<(?:[a-zA-Z0-9_.-]+:)?([a-zA-Z0-9_.-]+(?:_[a-zA-Z0-9_.-]+)*)(?:[\s/>]|$)/,
-  );
+  const rootTagMatch = potentialXml.match(/<([a-zA-Z0-9_.:-]+)(?:[\s/>]|$)/);
 
   if (rootTagMatch?.[1]) {
-    rootTagName = rootTagMatch[1];
+    const tagName = rootTagMatch[1];
+    rootTagName = knownToolNames.includes(tagName)
+      ? tagName
+      : getLocalName(tagName);
 
     const commonHtmlTags = [
       "div",

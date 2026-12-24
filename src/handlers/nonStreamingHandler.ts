@@ -1,5 +1,8 @@
 import { logger } from "../logging/index.js";
-import { extractToolCallsUnified } from "../parsers/xml/index.js";
+import {
+  extractToolCallsUnified,
+  textBeforeCalls,
+} from "../parsers/xml/index.js";
 import {
   translationService,
   formatDetectionService,
@@ -100,7 +103,7 @@ function processOpenAIChoice(
       },
     }));
 
-    choice.message.content = null;
+    choice.message.content = textBeforeCalls(content, knownToolNames) || null;
     choice.finish_reason = "tool_calls";
   }
 }
@@ -167,11 +170,12 @@ function processOllamaXMLToolCalls(
       },
     }));
 
+    const text = textBeforeCalls(content, knownToolNames);
     if (resp.message) {
       resp.message.tool_calls = toolCalls;
-      resp.message.content = "";
+      resp.message.content = text;
     }
-    resp.response = "";
+    resp.response = text;
   }
 }
 
