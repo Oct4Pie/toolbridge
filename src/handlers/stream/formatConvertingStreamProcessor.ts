@@ -12,6 +12,7 @@ import {
 import { formatSSEChunk, parseSSEDataLine } from "../../utils/http/index.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
+import { CUT_OFF } from "./base/BaseStreamProcessor.js";
 import { BufferManager } from "./components/BufferManager.js";
 import { CallDetector, type Detected } from "./components/callDetector.js";
 import {
@@ -258,6 +259,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         if (data !== null) {
           if (data === "[DONE]") {
             this.sseLineRemainder = "";
+            this.sourceDoneSeen = true;
             this.end();
             return;
           }
@@ -281,6 +283,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
               }
             }
             if (choice?.finish_reason) {
+              // Not every backend sends [DONE].
+              this.sourceDoneSeen = true;
               this.flushNativeToolCalls();
             }
 
@@ -403,6 +407,9 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   private forwardChunkDirectly(chunk: unknown): void {
+    if (this.res.writableEnded) {
+      return;
+    }
     if (this.targetFormat === FORMAT_OPENAI) {
       this.numberCalls(chunk as OpenAIStreamChunk);
       this.res.write(formatSSEChunk(chunk as OpenAIStreamChunk));
@@ -703,7 +710,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
           piece,
         );
       } catch (error: unknown) {
-        this.handleConversionError(error, piece);
+        // After what is still being written.
+        this.enqueueConversion(() => Promise.reject(error), piece);
       }
     }
   }
@@ -726,19 +734,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     );
     if (this.sourceFormat === FORMAT_OLLAMA && !this.sourceDoneSeen) {
       this.flushMainBufferLines();
-      if (!this.sourceDoneSeen && !this.streamClosed) {
-        this.sendUpstreamError("Backend stream ended before completion");
-        return;
-      }
+    }
+    if (!this.sourceDoneSeen) {
+      this.sendUpstreamError(CUT_OFF);
+      return;
     }
 
-    if (
-      this.sourceFormat === FORMAT_OLLAMA &&
-      this.targetFormat === FORMAT_OPENAI &&
-      this.detector.isHolding
-    ) {
-      this.sendToOpenAI(this.detector.finish());
-    } else if (this.mainBuffer.hasContent()) {
+    if (this.mainBuffer.hasContent()) {
       logger.debug(
         "[STREAM PROCESSOR] Processing final buffer content:",
         this.mainBuffer.getContent(),
@@ -749,26 +751,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.processBuffer();
     }
 
-    if (
-      this.sourceFormat === FORMAT_OPENAI &&
-      this.targetFormat === FORMAT_OLLAMA
-    ) {
-      const found = this.detector.finish();
-      if (found.text) {
-        const chunk = this.openaiConverter.createStreamChunk(
-          null,
-          this.model ?? "unknown-model",
-          found.text,
-          null,
-        );
-        this.enqueueConversion(
-          () => this.convertAndSendChunk(chunk),
-          found.text,
-        );
-      }
+    const found = this.detector.finish();
+    if (this.targetFormat === FORMAT_OPENAI) {
+      this.sendToOpenAI(found);
+    } else {
+      this.sendTextToOllama(found.text);
       this.sendCallsToOllama(found);
     }
-
     this.flushNativeToolCalls();
 
     logger.debug("[STREAM PROCESSOR] Finalizing client stream.");
@@ -781,6 +770,19 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       });
     }
     this.streamClosed = true;
+  }
+
+  private sendTextToOllama(text: string): void {
+    if (text) {
+      const model = this.model ?? "unknown-model";
+      const chunk = this.openaiConverter.createStreamChunk(
+        null,
+        model,
+        text,
+        null,
+      );
+      this.enqueueConversion(() => this.convertAndSendChunk(chunk), text);
+    }
   }
 
   private flushMainBufferLines(): void {
@@ -797,28 +799,39 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     logger.error(`[STREAM PROCESSOR] Upstream stream error: ${message}`);
     this.streamClosed = true;
     this.doneSent = true;
+    // A call that is cut off isn't run: its arguments aren't all there.
+    const text = this.detector.release();
+    if (this.targetFormat === FORMAT_OPENAI) {
+      this.sendTextToOpenAI(text);
+    } else {
+      this.sendTextToOllama(text);
+    }
+    this.enqueueWrite(() => this.writeErrorAndEnd(message));
+  }
+
+  private writeErrorAndEnd(message: string): void {
     const payload =
       this.targetFormat === FORMAT_OPENAI
         ? `data: ${JSON.stringify({
             error: { message, type: "upstream_error", param: null, code: null },
           })}\n\n`
         : `${JSON.stringify({ error: message })}\n`;
-    this.enqueueWrite(() => this.res.write(payload));
-    void this.conversionQueue.finally(() => {
-      if (!this.res.writableEnded) {
-        this.res.end();
-      }
-    });
+    this.res.write(payload);
+    this.res.end();
   }
 
   private sendErrorToClient(errorMessage: string): void {
+    this.streamClosed = true;
+    if (this.res.headersSent && !this.res.writableEnded) {
+      this.writeErrorAndEnd(errorMessage);
+      return;
+    }
     handleStreamingBackendError(
       this.res,
       new Error(errorMessage),
       "FORMAT CONVERTING STREAM PROCESSOR",
       `Stream error: ${errorMessage}`,
     );
-    this.streamClosed = true;
   }
 
   closeStream(message: string | null = null): void {
@@ -834,8 +847,13 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   closeStreamWithError(errorMessage: string): void {
-    this.sendErrorToClient(errorMessage);
-    this.closeStream();
+    if (this.sourceDoneSeen) {
+      this.end();
+    } else if (this.res.headersSent) {
+      this.sendUpstreamError(errorMessage);
+    } else {
+      this.sendErrorToClient(errorMessage);
+    }
   }
 
   handleDone(): void {

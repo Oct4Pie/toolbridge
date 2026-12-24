@@ -1,5 +1,5 @@
 import { logger } from "../../../logging/index.js";
-import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
+import { BaseStreamProcessor, CUT_OFF } from "../base/BaseStreamProcessor.js";
 import {
   ollamaDoneChunk,
   ollamaTextChunk,
@@ -207,11 +207,14 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   }
 
   // An Ollama stream that stops without done:true was cut off upstream.
-  private fail(message: string): void {
+  protected fail(message: string): void {
     if (this.isClosed()) {
       return;
     }
     logger.error(`[${this.processorName}] Upstream stream error: ${message}`);
+    // A call that is cut off isn't run: its arguments aren't all there.
+    const text = this.detector.release();
+    this.writeDetected({ text, calls: [], firstIndex: 0 });
     this.markClosed();
     this.writeLine({ error: message });
     try {
@@ -230,7 +233,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
       this.state.buffer = "";
       this.processLine(tail);
     }
-    this.fail("Backend stream ended before completion");
+    this.fail(CUT_OFF);
   }
 
   close(): void {

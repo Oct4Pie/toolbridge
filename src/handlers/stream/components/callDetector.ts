@@ -36,11 +36,6 @@ export class CallDetector {
     return this.count > 0;
   }
 
-  /** Whether text is held back that may turn out to be a call. */
-  get isHolding(): boolean {
-    return this.held !== "";
-  }
-
   add(text: string): Detected {
     return this.read(text, false);
   }
