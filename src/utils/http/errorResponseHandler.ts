@@ -177,6 +177,18 @@ export function sendValidationError(
   });
 }
 
+const lateErrorReplies = new WeakSet<Response>();
+
+/** Marks a reply whose json() can report an error after its headers are sent. */
+export function acceptLateErrors(res: Response): void {
+  lateErrorReplies.add(res);
+}
+
+/** Whether the client can still be sent an error through json(). */
+export function canSendError(res: Response): boolean {
+  return !res.headersSent || (lateErrorReplies.has(res) && !res.writableEnded);
+}
+
 export function handleStreamingBackendError(
   res: Response,
   error: unknown,
@@ -187,7 +199,7 @@ export function handleStreamingBackendError(
 
   logBackendError(context, backendError);
 
-  if (!res.headersSent) {
+  if (canSendError(res)) {
     const statusCode = backendError.status ?? 500;
 
     let errorMessage = extractErrorMessage(backendError);

@@ -6,6 +6,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { randomUUID } from "node:crypto";
+import { mock as nodeMock } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -551,6 +552,41 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     const count = await messages(body, "/v1/messages/count_tokens");
     assert.equal(count.status, 200);
     assert.equal(typeof (await count.json()).input_tokens, "number");
+  });
+
+  it("sends an error event when the providers fail after the first ping", async () => {
+    const isolated = await launch({ ...settings, breakerThreshold: 10 });
+    try {
+      await eventually(
+        () => fetch(isolated.base + "/readyz"),
+        (r) => r.ok,
+      );
+      nodeMock.timers.enable({ apis: ["setInterval"] });
+      primary.state.mode = "hang";
+      backup.state.mode = "hang";
+      const calls = primary.state.calls;
+      const pending = call(
+        isolated.base,
+        key,
+        { ...original, max_tokens: 50, stream: true },
+        "/v1/messages",
+      );
+      await eventually(
+        async () => primary.state.calls,
+        (now) => now > calls,
+      );
+      nodeMock.timers.tick(10_000);
+      const reply = await pending;
+      assert.equal(reply.status, 200);
+      const text = await reply.text();
+      assert.match(text, /event: ping/);
+      assert.match(text, /event: error\ndata: .*"message":".*[Pp]rovider/);
+    } finally {
+      nodeMock.timers.reset();
+      primary.state.mode = "healthy";
+      backup.state.mode = "healthy";
+      await isolated.close();
+    }
   });
 
   it("serves the Responses API through the same policy and accounting", async () => {
