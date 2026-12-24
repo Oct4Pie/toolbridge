@@ -47,6 +47,7 @@ async function sentToBackend(
     setHeader: () => res,
     status: () => res,
     json: () => res,
+    once: () => res,
   };
   try {
     configService.getBackendMode = () => backend;

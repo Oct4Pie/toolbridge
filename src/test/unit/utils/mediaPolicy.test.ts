@@ -216,6 +216,7 @@ describe("media.policy with an Ollama backend", () => {
       setHeader: () => res,
       status: () => res,
       json: () => res,
+      once: () => res,
     };
     await chatCompletionsHandler(
       {

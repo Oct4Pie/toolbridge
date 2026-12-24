@@ -7,6 +7,7 @@ import {
   translationService,
 } from "../services/index.js";
 import { extractToolNames } from "../translation/utils/formatUtils.js";
+import { clientSignal } from "../utils/http/clientSignal.js";
 import {
   handleStreamingBackendError,
   sendValidationError,
@@ -139,6 +140,7 @@ const ollamaGenerateHandler = async (
       targetProvider,
       typeof clientAuthHeader === "string" ? clientAuthHeader : undefined,
       clientHeaders,
+      clientSignal(res),
     )) as OllamaResponse | Readable;
 
     if (!clientRequestedStream) {
@@ -183,6 +185,10 @@ const ollamaGenerateHandler = async (
       },
     );
   } catch (error: unknown) {
+    if (res.destroyed) {
+      logger.info("[GENERATE] The client left before the reply started.");
+      return;
+    }
     handleStreamingBackendError(
       res,
       error,

@@ -40,8 +40,8 @@
   },
   "performance": {
     "maxBufferSize": 1048576,
-    "connectionTimeout": 120000,
-    "streamConnectionTimeout": 120000
+    "connectionTimeout": 600000,
+    "streamConnectionTimeout": 600000
   },
   "testing": {
     "server": {

@@ -95,8 +95,8 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
   },
   performance: {
     maxBufferSize: 1024 * 1024,
-    connectionTimeout: 120_000,
-    streamConnectionTimeout: 120_000,
+    connectionTimeout: 600_000,
+    streamConnectionTimeout: 600_000,
   },
   headers: {
     httpReferer: "https://github.com/Oct4Pie/toolbridge",

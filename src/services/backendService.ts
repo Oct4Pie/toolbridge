@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 
-import axios, { type AxiosError, type AxiosResponse } from "axios";
+import axios, { AxiosError, type AxiosResponse } from "axios";
 
 import { config } from "../config.js";
 import { OLLAMA_ENDPOINTS } from "../constants/endpoints.js";
@@ -32,11 +33,25 @@ function certificateHint(code: string | undefined): string {
     : "";
 }
 
-class BackendServiceImpl implements BackendService {
-  private async sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
+/** Statuses of a server in front of the backend that stopped waiting for it. */
+const TIMEOUT_STATUSES = new Set([504, 524]);
 
+/**
+ * After a timeout the backend may still be working on the request, and sending
+ * it again would run the whole generation once more.
+ */
+function isTimeout(error: AxiosError): boolean {
+  return error.response
+    ? TIMEOUT_STATUSES.has(error.response.status)
+    : error.code === AxiosError.ECONNABORTED;
+}
+
+const timeoutSetting = (
+  stream: boolean,
+): "streamConnectionTimeout" | "connectionTimeout" =>
+  stream ? "streamConnectionTimeout" : "connectionTimeout";
+
+class BackendServiceImpl implements BackendService {
   private parseRetryAfter(
     headerValue: string | undefined,
     maxMs = 3100,
@@ -82,19 +97,23 @@ class BackendServiceImpl implements BackendService {
     options: {
       headers: Record<string, string | undefined>;
       responseType: "json" | "stream";
+      signal: AbortSignal | undefined;
     },
     maxRetries = 2,
     baseDelayMs = 500,
   ): Promise<AxiosResponse<T>> {
     let attempt = 0;
+    const { signal, ...rest } = options;
     const timeout =
-      options.responseType === "stream"
-        ? config.performance.streamConnectionTimeout
-        : config.performance.connectionTimeout;
+      config.performance[timeoutSetting(options.responseType === "stream")];
 
     for (;;) {
       try {
-        return await axios.post<T>(url, payload, { ...options, timeout });
+        return await axios.post<T>(url, payload, {
+          ...rest,
+          timeout,
+          ...(signal && { signal }),
+        });
       } catch (err) {
         const error = err as AxiosError;
         const status = error.response?.status ?? 0;
@@ -105,9 +124,11 @@ class BackendServiceImpl implements BackendService {
           3100,
         );
         const retriable =
-          (status >= 500 && status < 600) ||
-          !error.response ||
-          (status === 429 && retryAfterMs !== null);
+          !signal?.aborted &&
+          !isTimeout(error) &&
+          ((status >= 500 && status < 600) ||
+            !error.response ||
+            (status === 429 && retryAfterMs !== null));
 
         if (!retriable || attempt >= maxRetries) {
           throw error;
@@ -122,7 +143,7 @@ class BackendServiceImpl implements BackendService {
         logger.warn(
           `[BACKEND REQUEST] Retrying (${attempt + 1}/${maxRetries}) after ${backoff}ms due to ${status || "network error"}.`,
         );
-        await this.sleep(backoff);
+        await sleep(backoff, undefined, { signal });
         attempt++;
       }
     }
@@ -133,6 +154,7 @@ class BackendServiceImpl implements BackendService {
     clientFormat: RequestFormat,
     url: string,
     model: unknown,
+    stream: boolean,
   ): Promise<BackendError> {
     // Name the model: a refusal such as 404 "model not found" is about it.
     const forModel = typeof model === "string" && model ? ` for ${model}` : "";
@@ -162,10 +184,14 @@ class BackendServiceImpl implements BackendService {
     } else if (error.request) {
       // The code alone (ECONNREFUSED, DEPTH_ZERO_SELF_SIGNED_CERT, ...) tells
       // the client why without the backend address that error.message holds.
-      errorMessage += ` No response received from the backend${error.code ? ` (${error.code})` : ""}.`;
+      const setting = timeoutSetting(stream);
+      const waited = isTimeout(error)
+        ? ` within ${config.performance[setting] / 1000} s`
+        : "";
+      errorMessage += ` No response received from the backend${waited}${error.code ? ` (${error.code})` : ""}.`;
       errorStatus = 504;
       logger.error(
-        `[BACKEND ERROR] No response from ${url}: ${error.code ?? error.message}${certificateHint(error.code)}`,
+        `[BACKEND ERROR] No response from ${url}${waited}: ${error.code ?? error.message}${certificateHint(error.code)}${waited && `. To wait longer, raise performance.${setting} in config.json.`}`,
       );
     } else {
       errorMessage += ` Request setup failed: ${error.message}`;
@@ -192,6 +218,7 @@ class BackendServiceImpl implements BackendService {
     provider: string,
     authHeader?: string,
     headers?: Record<string, string | string[] | undefined>,
+    signal?: AbortSignal,
   ): Promise<unknown | Readable> {
     const backendHeaders: BackendRequestHeaders = buildBackendHeaders(
       authHeader,
@@ -231,6 +258,7 @@ class BackendServiceImpl implements BackendService {
         format,
         url: fullUrl,
         stream,
+        signal,
       }),
     );
   }
@@ -242,9 +270,10 @@ class BackendServiceImpl implements BackendService {
       format: RequestFormat;
       url: string;
       stream: boolean;
+      signal: AbortSignal | undefined;
     },
   ): Promise<OpenAIResponse | OllamaResponse | Readable> {
-    const { headers, format, url, stream } = target;
+    const { headers, format, url, stream, signal } = target;
     this.logRequest(payload, headers, format, url, stream);
 
     try {
@@ -256,6 +285,7 @@ class BackendServiceImpl implements BackendService {
         {
           headers,
           responseType: stream ? "stream" : "json",
+          signal,
         },
         2,
         500,
@@ -267,11 +297,15 @@ class BackendServiceImpl implements BackendService {
 
       return response.data;
     } catch (error: unknown) {
+      if (signal?.aborted) {
+        throw error;
+      }
       throw await this.handleRequestError(
         error as AxiosError,
         format,
         url,
         payload.model,
+        stream,
       );
     }
   }
