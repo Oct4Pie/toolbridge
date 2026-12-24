@@ -35,6 +35,7 @@ import type {
   OpenAIResponse,
   OllamaRequest,
   OllamaResponse,
+  BackendError,
   RequestFormat,
 } from "../types/index.js";
 import type { Request, Response } from "express";
@@ -111,6 +112,16 @@ const shouldRetryWithOllama = (
 
   return true;
 };
+
+/**
+ * Which error to report when Ollama was asked for a model the backend doesn't
+ * know. Ollama's own says more only if it does have the model.
+ */
+function errorAfterRetry(first: unknown, fromOllama: unknown): unknown {
+  const { status, response } = fromOllama as BackendError;
+  const unknownModel = status !== undefined && (!response || status === 404);
+  return unknownModel ? first : fromOllama;
+}
 
 const chatCompletionsHandler = async (
   req: ChatCompletionRequest,
@@ -196,6 +207,8 @@ const chatCompletionsHandler = async (
     sendValidationError(res, toolsError, "CHAT HANDLER");
     return;
   }
+
+  let refusal: unknown;
 
   try {
     const requestBody = req.body as OpenAIRequest | OllamaRequest;
@@ -289,6 +302,7 @@ const chatCompletionsHandler = async (
         logger.warn(
           "[PROVIDER] Falling back to Ollama backend after invalid model response from OpenAI provider.",
         );
+        refusal = error;
         backendTargetFormat = FORMAT_OLLAMA;
         backendPayload = await translateForBackend(backendTargetFormat);
         targetProvider = "ollama";
@@ -383,9 +397,10 @@ const chatCompletionsHandler = async (
     }
     handleStreamingBackendError(
       res,
-      error,
+      refusal ? errorAfterRetry(refusal, error) : error,
       "Error processing chat completion request",
       undefined,
+      clientRequestFormat,
     );
   }
 };

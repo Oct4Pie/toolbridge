@@ -67,7 +67,21 @@ export interface ProxyConfig {
   ollamaDefaultContextLength: number;
 }
 
-export interface BackendError extends Error {
+/** What an OpenAI error says next to its message. */
+export interface OpenAIErrorDetails {
+  type?: unknown;
+  param?: unknown;
+  code?: unknown;
+}
+
+/** What a client can use of a backend's error, besides its status and message. */
+export interface UpstreamFields {
+  upstreamDetails?: OpenAIErrorDetails;
+  /** The Retry-After header, as the backend wrote it. */
+  retryAfter?: string;
+}
+
+export interface BackendError extends Error, UpstreamFields {
   status?: number;
   /** What the backend itself said, without our wording around it. */
   upstreamMessage?: string | undefined;

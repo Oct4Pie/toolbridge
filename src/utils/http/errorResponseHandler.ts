@@ -1,64 +1,27 @@
-import axios from "axios";
+import { STATUS_CODES } from "node:http";
 
-import type { BackendError } from "../../types/toolbridge.js";
+import axios, { type AxiosResponse } from "axios";
+
+import { openaiErrorBody, openaiErrorDetails } from "./openaiError.js";
+
+import type {
+  BackendError,
+  RequestFormat,
+  UpstreamFields,
+} from "../../types/toolbridge.js";
 import type { Response } from "express";
 
 const logger = console;
 
-export interface HTTPErrorResponse {
-  error: string;
-  message: string;
-  statusCode: number;
-}
-
-export function detectHTTPError(errorMessage: string): HTTPErrorResponse {
-  const msg = errorMessage.toLowerCase();
-
-  if (msg.includes("econnrefused") || msg.includes("enotfound")) {
-    return {
-      error: "Service Unavailable",
-      message: `Cannot connect to backend: ${errorMessage}`,
-      statusCode: 503,
-    };
+/** An error with the status to answer the client with. */
+export class HTTPError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly upstream: UpstreamFields = {},
+  ) {
+    super(message);
   }
-
-  if (msg.includes("failed to fetch") || msg.includes("network error")) {
-    return {
-      error: "Bad Gateway",
-      message: errorMessage,
-      statusCode: 502,
-    };
-  }
-
-  if (msg.includes("401") || msg.includes("unauthorized")) {
-    return {
-      error: "Unauthorized",
-      message: errorMessage,
-      statusCode: 401,
-    };
-  }
-
-  if (msg.includes("429") || msg.includes("rate limit")) {
-    return {
-      error: "Rate Limited",
-      message: errorMessage,
-      statusCode: 429,
-    };
-  }
-
-  if (msg.includes("404") || /not\s+found/.test(msg)) {
-    return {
-      error: "Not Found",
-      message: errorMessage,
-      statusCode: 404,
-    };
-  }
-
-  return {
-    error: "Internal Server Error",
-    message: errorMessage,
-    statusCode: 500,
-  };
 }
 
 export function extractErrorMessage(error: unknown): string {
@@ -146,20 +109,69 @@ export function describeError(error: unknown): string {
   return extractErrorMessage(error);
 }
 
+export function upstreamFields(
+  { headers }: AxiosResponse,
+  body: unknown,
+): UpstreamFields {
+  const retryAfter: unknown = headers?.["retry-after"];
+  return {
+    upstreamDetails: openaiErrorDetails(body),
+    ...(typeof retryAfter === "string" && { retryAfter }),
+  };
+}
+
+const UNREACHABLE = new Set(["ECONNREFUSED", "ENOTFOUND"]);
+
+/** `error` with the status for the client. `context` says what a backend failed at. */
+export function toHTTPError(error: unknown, context?: string): HTTPError {
+  if (error instanceof HTTPError) {
+    return error;
+  }
+  const request = axios.isAxiosError<unknown>(error) ? error : undefined;
+  const code = request?.code ?? "";
+  // The error for a host with several addresses has a code but no message.
+  const reason = request?.message === "" ? code : extractErrorMessage(error);
+  const message = context ? `${context}: ${reason}` : reason;
+  if (request?.response) {
+    const { status, data } = request.response;
+    return new HTTPError(
+      message,
+      status,
+      upstreamFields(request.response, data),
+    );
+  }
+  if (UNREACHABLE.has(code)) {
+    return new HTTPError(`Cannot connect to backend: ${message}`, 503);
+  }
+  return new HTTPError(message, request || context ? 502 : 500);
+}
+
+function statusName(status: number): string {
+  return status === 429
+    ? "Rate Limited"
+    : (STATUS_CODES[status] ?? `HTTP ${status}`);
+}
+
 export function sendHTTPError(
   res: Response,
   error: unknown,
   context: string,
+  clientFormat?: RequestFormat,
 ): void {
   logger.error(`[${context}] Error: ${describeError(error)}`);
 
-  const errorMessage = extractErrorMessage(error);
-  const httpError = detectHTTPError(errorMessage);
+  const { status, message, upstream } = toHTTPError(error);
 
-  res.status(httpError.statusCode).json({
-    error: httpError.error,
-    message: httpError.message,
-  });
+  if (upstream.retryAfter) {
+    res.setHeader("Retry-After", upstream.retryAfter);
+  }
+  res
+    .status(status)
+    .json(
+      clientFormat === "openai"
+        ? openaiErrorBody(status, message, upstream.upstreamDetails)
+        : { error: statusName(status), message },
+    );
 }
 
 export function sendValidationError(
@@ -182,6 +194,7 @@ export function handleStreamingBackendError(
   error: unknown,
   context: string,
   customErrorMessage?: string,
+  clientFormat?: RequestFormat,
 ): void {
   const backendError = error as BackendError;
 
@@ -203,10 +216,16 @@ export function handleStreamingBackendError(
     const message =
       customErrorMessage ?? `[HTTP ${statusCode}] ${errorMessage}`;
 
-    res.status(statusCode).json({
-      error: message,
-      statusCode: statusCode,
-    });
+    if (backendError.retryAfter && !res.headersSent) {
+      res.setHeader("Retry-After", backendError.retryAfter);
+    }
+    res
+      .status(statusCode)
+      .json(
+        clientFormat === "openai"
+          ? openaiErrorBody(statusCode, message, backendError.upstreamDetails)
+          : { error: message, statusCode },
+      );
   } else if (!res.writableEnded) {
     logger.error("[ERROR] Headers already sent, attempting to end stream.");
     res.end();

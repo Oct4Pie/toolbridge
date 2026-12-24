@@ -7,6 +7,7 @@ import { configService } from "../services/configService.js";
 import { modelService } from "../services/index.js";
 import { modelConverter } from "../translation/converters/modelConverter.js";
 import {
+  HTTPError,
   sendHTTPError,
   sendValidationError,
 } from "../utils/http/errorResponseHandler.js";
@@ -71,7 +72,7 @@ export default async function ollamaShowHandler(
       );
 
       if (!targetModel) {
-        throw new Error(`Model not found: ${modelName}`);
+        throw new HTTPError(`Model not found: ${modelName}`, 404);
       }
 
       const ollamaModel = modelConverter.toOllama(targetModel);

@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 
 import { logger } from "../../logging/index.js";
 import { modelConverter } from "../../translation/converters/modelConverter.js";
+import { HTTPError } from "../../utils/http/errorResponseHandler.js";
 import { configService } from "../configService.js";
 
 import { modelFetcher, type ModelFetcher } from "./ModelFetcher.js";
@@ -154,7 +155,7 @@ class ModelServiceImpl implements ModelService {
     const model = universalModels.find((m) => m.id === modelName);
 
     if (!model) {
-      throw new Error(`Model not found: ${modelName}`);
+      throw new HTTPError(`Model not found: ${modelName}`, 404);
     }
 
     if (outputFormat === "ollama") {
