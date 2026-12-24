@@ -143,14 +143,16 @@ export class OllamaRequestConverter {
       );
     }
 
+    const stop = ollamaReq.options?.stop ?? ollamaReq.stop;
+    const maxTokens = ollamaReq.options?.num_predict;
+
     const genericRequest: GenericLLMRequest = {
       provider: "ollama",
       model: typeof ollamaReq.model === "string" ? ollamaReq.model : "",
       messages: this.convertMessagesToGeneric(messages),
 
-      ...(typeof ollamaReq.options?.num_predict === "number" && {
-        maxTokens: ollamaReq.options.num_predict,
-      }),
+      // A negative num_predict means no limit.
+      ...(typeof maxTokens === "number" && maxTokens >= 0 && { maxTokens }),
       ...(typeof ollamaReq.options?.temperature === "number" && {
         temperature: ollamaReq.options.temperature,
       }),
@@ -163,10 +165,16 @@ export class OllamaRequestConverter {
       ...(typeof ollamaReq.options?.repeat_penalty === "number" && {
         repetitionPenalty: ollamaReq.options.repeat_penalty,
       }),
+      ...(typeof ollamaReq.options?.presence_penalty === "number" && {
+        presencePenalty: ollamaReq.options.presence_penalty,
+      }),
+      ...(typeof ollamaReq.options?.frequency_penalty === "number" && {
+        frequencyPenalty: ollamaReq.options.frequency_penalty,
+      }),
       ...(typeof ollamaReq.options?.seed === "number" && {
         seed: ollamaReq.options.seed,
       }),
-      ...(ollamaReq.stop !== undefined && { stop: ollamaReq.stop }),
+      ...(stop !== undefined && { stop }),
       ...effortField(ollamaReq.think),
 
       ...(Array.isArray(ollamaReq.tools) &&
@@ -250,7 +258,10 @@ export class OllamaRequestConverter {
     if (typeof request.frequencyPenalty === "number") {
       options.frequency_penalty = request.frequencyPenalty;
     }
-    if (request.stop !== undefined) {
+    // Ollama refuses a request whose stop is not a list.
+    if (typeof request.stop === "string") {
+      options.stop = [request.stop];
+    } else if (Array.isArray(request.stop)) {
       options.stop = request.stop;
     }
 
