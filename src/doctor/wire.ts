@@ -1,5 +1,7 @@
 import { parseSSEDataLine } from "../utils/http/sseUtils.js";
 
+import { WireError } from "./failures.js";
+
 import type { Call, Protocol } from "./probes.js";
 
 type Json = Record<string, unknown>;
@@ -18,9 +20,9 @@ export interface Observation {
   stop: string;
   complete: boolean;
   tokens: number;
+  /** A call whose arguments have the wrong JSON type, whatever the model wrote. */
+  fault?: string;
 }
-
-class WireError extends Error {}
 
 export function* events(raw: string): Generator<Json> {
   for (const frame of raw.replace(/\r\n?/g, "\n").split("\n\n")) {
@@ -55,6 +57,13 @@ function wireCall(
   return call;
 }
 
+/** Chat Completions and Responses send arguments as a string that holds JSON. */
+function expectString(output: Observation, args: unknown) {
+  if (args !== undefined && args !== null && typeof args !== "string") {
+    output.fault = "function arguments are not encoded as a JSON string";
+  }
+}
+
 function appendChatCall(
   calls: Map<number, Call>,
   entry: Json,
@@ -78,7 +87,7 @@ function chat(frames: Iterable<Json>, stream: boolean, output: Observation) {
   const calls = new Map<number, Call>();
   for (const frame of frames) {
     if (frame["error"]) {
-      throw new WireError("chat error event");
+      throw new WireError(frame);
     }
     if (frame["type"] === "[DONE]") {
       output.complete = true;
@@ -97,7 +106,9 @@ function chat(frames: Iterable<Json>, stream: boolean, output: Observation) {
       output.tokens = tokens;
     }
     for (const [position, item] of list(message["tool_calls"]).entries()) {
-      appendChatCall(calls, object(item), position, stream);
+      const entry = object(item);
+      expectString(output, object(entry["function"])["arguments"]);
+      appendChatCall(calls, entry, position, stream);
     }
   }
   output.calls = [...calls.values()];
@@ -113,6 +124,7 @@ function responseBody(body: Json, output: Observation) {
     switch (entry["type"]) {
       case "function_call":
       case "custom_tool_call":
+        expectString(output, entry["arguments"]);
         output.calls.push(wireCall(entry));
         break;
       case "message":
@@ -162,7 +174,7 @@ function responses(frames: Iterable<Json>, output: Observation) {
   for (const frame of frames) {
     const event = frame["type"];
     if (event === "error" || event === "response.failed") {
-      throw new WireError("responses error event");
+      throw new WireError(frame);
     }
     if (event === "response.completed" || event === "response.incomplete") {
       output.complete = true;
@@ -171,8 +183,10 @@ function responses(frames: Iterable<Json>, output: Observation) {
     appendResponseItem(items, frame);
   }
   if (terminal) {
+    // Some servers leave the final output empty, since they already streamed every item.
+    const final = list(terminal["output"]);
     responseBody(
-      { ...terminal, output: terminal["output"] ?? [...items.values()] },
+      { ...terminal, output: final.length ? final : [...items.values()] },
       output,
     );
   }
@@ -206,6 +220,9 @@ function applyMessageBlocks(
   for (const [index, block] of blocks) {
     switch (block["type"]) {
       case "tool_use":
+        if (!partial.has(index) && typeof block["input"] === "string") {
+          output.fault = "tool input is a string instead of a JSON object";
+        }
         output.calls.push(
           wireCall(
             block,
@@ -235,7 +252,7 @@ function messages(
     const event = frame["type"];
     const index = Number(frame["index"]);
     if (event === "error") {
-      throw new WireError("messages error event");
+      throw new WireError(frame);
     }
     if (!stream) {
       list(frame["content"]).forEach((block, position) =>
