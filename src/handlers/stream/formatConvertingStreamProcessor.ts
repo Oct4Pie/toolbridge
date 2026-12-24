@@ -121,7 +121,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private streamClosed: boolean = false;
   private doneSent: boolean = false;
   private sourceDoneSeen: boolean = false;
-  private finishReasonSent: boolean = false;
+  private callsForwarded: number = 0;
   private readonly toolIndexer = new ToolCallIndexer();
   private isPotentialToolCall: boolean = false;
   private toolCallAlreadySent: boolean = false;
@@ -562,7 +562,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
   private forwardChunkDirectly(chunk: unknown): void {
     if (this.targetFormat === FORMAT_OPENAI) {
-      this.keepFirstFinishReason(chunk as OpenAIStreamChunk);
+      this.numberCalls(chunk as OpenAIStreamChunk);
       this.res.write(formatSSEChunk(chunk as OpenAIStreamChunk));
       return;
     }
@@ -585,17 +585,16 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.writeOllamaChunk(shaped);
   }
 
-  // Ollama sends native tool calls and then a separate done line; clients
-  // should only see the first finish_reason (tool_calls), not a later stop.
-  private keepFirstFinishReason(chunk: OpenAIStreamChunk): void {
+  // Ollama sends every call whole, usually in a chunk of its own, and ends with
+  // a separate done line. OpenAI clients join the pieces that share an index.
+  private numberCalls(chunk: OpenAIStreamChunk): void {
     for (const choice of chunk.choices ?? []) {
-      if (!choice.finish_reason) {
-        continue;
+      for (const call of choice.delta.tool_calls ?? []) {
+        call.index = this.callsForwarded++;
       }
-      if (this.finishReasonSent) {
-        choice.finish_reason = null;
+      if (choice.finish_reason === "stop" && this.callsForwarded > 0) {
+        choice.finish_reason = "tool_calls";
       }
-      this.finishReasonSent = true;
     }
   }
 

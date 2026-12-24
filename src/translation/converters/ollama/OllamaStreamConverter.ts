@@ -34,6 +34,14 @@ function doneFinishReason(
   return chunk.done_reason === "length" ? "length" : "stop";
 }
 
+// Only the last chunk ends the reply: more calls can follow the first one.
+function endWithToolCalls(chunk: Pick<GenericStreamChunk, "choices">): void {
+  const choice = chunk.choices[0];
+  if (choice?.finishReason === "stop") {
+    choice.finishReason = "tool_calls";
+  }
+}
+
 export class OllamaStreamConverter {
   async chunkToGeneric(
     chunk: unknown,
@@ -142,10 +150,7 @@ export class OllamaStreamConverter {
         delta.role = "assistant";
       }
 
-      const choice = genericChunk.choices[0];
-      if (choice) {
-        choice.finishReason = "tool_calls";
-      }
+      endWithToolCalls(genericChunk);
 
       logTransformation(
         context,
@@ -188,10 +193,7 @@ export class OllamaStreamConverter {
             delta.role = "assistant";
           }
 
-          const choice = genericChunk.choices[0];
-          if (choice) {
-            choice.finishReason = "tool_calls";
-          }
+          endWithToolCalls(genericChunk);
 
           logTransformation(
             context,
