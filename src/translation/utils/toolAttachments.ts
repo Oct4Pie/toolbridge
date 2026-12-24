@@ -76,3 +76,12 @@ export function areFromTools(message: Message, attachments: number): boolean {
   );
   return isToolResult(message) || marks.length >= attachments;
 }
+
+/** The data of an image_url part, or undefined if it is a link. */
+export function imageData(part: object): string | undefined {
+  const { image_url: image } = part as { image_url?: unknown };
+  const url = isRecord(image) ? image["url"] : image;
+  return typeof url === "string"
+    ? /^data:[^,]*;base64,(.+)$/s.exec(url)?.[1]
+    : undefined;
+}

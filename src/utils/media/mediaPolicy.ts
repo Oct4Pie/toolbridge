@@ -1,7 +1,9 @@
 import { logger } from "../../logging/index.js";
 import { configService } from "../../services/configService.js";
-import { imageData } from "../../translation/converters/ollama/OllamaHelpers.js";
-import { areFromTools } from "../../translation/utils/toolAttachments.js";
+import {
+  areFromTools,
+  imageData,
+} from "../../translation/utils/toolAttachments.js";
 
 import { refusedKinds, type MediaKind } from "./mediaRefusal.js";
 

@@ -1,11 +1,10 @@
-import { moveToolAttachments } from "../../utils/toolAttachments.js";
+import { imageData, moveToolAttachments } from "../../utils/toolAttachments.js";
 import { isRecord } from "../../utils/typeGuards.js";
 import { logTransformation } from "../base.js";
 
 import {
   effortFromThink,
   extractOllamaExtensions,
-  imageData,
   resolveModel,
   thinkFromEffort,
 } from "./OllamaHelpers.js";
