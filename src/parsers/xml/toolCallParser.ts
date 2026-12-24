@@ -46,10 +46,9 @@ export const extractToolCall = (
   // Anything that needs cleaning comes before the call, not inside it.
   const trimmed = text.trim();
   const leadingTag = trimmed.startsWith("<") ? parseStartTag(trimmed, 0) : null;
-  const processed =
-    leadingTag && knownToolSet.has(leadingTag.local.toLowerCase())
-      ? trimmed
-      : preprocessForParsing(text);
+  const startsWithCall =
+    leadingTag !== null && knownToolSet.has(leadingTag.local.toLowerCase());
+  const processed = startsWithCall ? trimmed : preprocessForParsing(text);
   if (!processed) {
     logger.debug("[XML Parser] No `<` character found. Not XML.");
     return null;
@@ -59,7 +58,8 @@ export const extractToolCall = (
 
   if (!working.startsWith("<") || !working.endsWith(">")) {
     if (knownToolNames.length > 0) {
-      const toolRegexPattern = knownToolNames
+      const candidates = startsWithCall ? [leadingTag.local] : knownToolNames;
+      const toolRegexPattern = candidates
         .map(escapeRegExp)
         .map((name) => `<\\s*${name}[\\s\\S]*?<\\/${name}>`)
         .join("|");
@@ -69,7 +69,7 @@ export const extractToolCall = (
       if (potentialToolMatch?.[0]) {
         working = potentialToolMatch[0];
       } else {
-        const lenientToolRegexPattern = knownToolNames
+        const lenientToolRegexPattern = candidates
           .map(escapeRegExp)
           .map((name) => `<\\s*${name}[\\s\\S]*?<\\/${name}>?`)
           .join("|");
@@ -178,7 +178,7 @@ export const extractToolCallFromWrapper = (
     return null;
   }
 
-  const unwrapped = unwrapToolCalls(text);
+  const unwrapped = unwrapToolCalls(text, knownToolNames);
   if (!unwrapped) {
     return null;
   }
@@ -240,7 +240,7 @@ export const extractToolCallsFromWrapper = (
     return [];
   }
 
-  const unwrapped = unwrapToolCalls(text);
+  const unwrapped = unwrapToolCalls(text, knownToolNames);
   if (!unwrapped) {
     return [];
   }
