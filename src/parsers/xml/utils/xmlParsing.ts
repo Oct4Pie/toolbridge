@@ -14,23 +14,29 @@ export const readUntil = (
   return end >= 0 ? end + terminator.length : text.length;
 };
 
-export const skipTagBody = (text: string, start: number): number => {
-  let inQuote: '"' | "'" | null = null;
+/**
+ * Where a tag ends whose name stops at `start`, or -1 if this isn't a tag, such
+ * as the `<n` in `i<n;i++`. A tag that isn't all there yet ends with the text.
+ */
+const tagEnd = (text: string, start: number): number => {
+  if (start < text.length && !/[\s/>]/.test(text.charAt(start))) {
+    return -1;
+  }
+  let quote = "";
+  let previous = "";
   for (let i = start; i < text.length; i++) {
-    const char = text[i];
-    if (inQuote) {
-      if (char === inQuote) {
-        inQuote = null;
-      }
-      continue;
+    const char = text.charAt(i);
+    if (char === "<") {
+      return -1;
     }
-    if (char === '"' || char === "'") {
-      inQuote = char;
-      continue;
-    }
-    if (char === ">") {
+    if (quote) {
+      quote = char === quote ? "" : quote;
+    } else if (char === ">") {
       return i + 1;
+    } else if (previous === "=" && (char === '"' || char === "'")) {
+      quote = char;
     }
+    previous = char.trim() || previous;
   }
   return text.length;
 };
@@ -64,7 +70,7 @@ export type StartTag = {
 };
 
 export const parseStartTag = (text: string, index: number): StartTag | null => {
-  let pointer = index + 1;
+  const pointer = index + 1;
   if (pointer >= text.length) {
     return null;
   }
@@ -79,18 +85,16 @@ export const parseStartTag = (text: string, index: number): StartTag | null => {
     return null;
   }
   const { name, endPointer } = parsed;
-  pointer = endPointer;
-
-  let afterName = pointer;
-  afterName = skipTagBody(text, afterName);
-  const raw = text.slice(index, afterName);
-  const selfClosing = /\/>\s*$/.test(raw);
+  const end = tagEnd(text, endPointer);
+  if (end < 0) {
+    return null;
+  }
   return {
     name,
     local: getLocalName(name),
     start: index,
-    end: afterName,
-    selfClosing,
+    end,
+    selfClosing: text.slice(index, end).endsWith("/>"),
   };
 };
 
@@ -102,13 +106,7 @@ export const parseEndTag = (
   if (!parsed) {
     return null;
   }
-  let { name, endPointer: pointer } = parsed;
-  while (pointer < text.length && text[pointer] !== ">") {
-    pointer++;
-  }
-  return {
-    name,
-    local: getLocalName(name),
-    end: pointer < text.length ? pointer + 1 : pointer,
-  };
+  const { name, endPointer } = parsed;
+  const end = tagEnd(text, endPointer);
+  return end < 0 ? null : { name, local: getLocalName(name), end };
 };

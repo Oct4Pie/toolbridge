@@ -70,6 +70,11 @@ const FILES: Array<[string, string]> = [
   ],
   ["the wrapper's closing tag", "End with </toolbridge_calls>, always."],
   ["a tool's opening tag", "Write <run> first."],
+  ["a PHP file", "<?php\necho 1;\n"],
+  ["a comparison and an apostrophe", "if (i<n) stop(); // don't\n"],
+  ["the start of a comment", 'const parts = html.split("<!--");'],
+  ["the start of a CDATA section", 'xml.startsWith("<![CDATA[")'],
+  ["half of a closing tag", 'const end = "</b" + tail;'],
 ];
 
 describe("A call inside another call's arguments is text", () => {
@@ -118,13 +123,31 @@ describe("A call inside another call's arguments is text", () => {
     });
   }
 
-  it("keeps every call in one wrapper", () => {
-    const reply = wrap(`${write(wrap(RUN))}\n${RUN}`);
-    for (const read of [READERS[0]?.[1], streamed(5)]) {
-      assert.deepEqual(
-        read?.(reply).map((call) => call.name),
-        ["write", "run"],
-      );
-    }
-  });
+  for (const [name, content] of FILES) {
+    it(`keeps the call after one with ${name}`, () => {
+      const reply = wrap(`${write(content)}\n${RUN}`);
+      for (const read of [READERS[0]?.[1], streamed(5), streamed(60)]) {
+        assert.deepEqual(read?.(reply), [
+          { name: "write", arguments: { path: "a.md", content } },
+          { name: "run", arguments: { command: "x" } },
+        ]);
+      }
+    });
+  }
+
+  for (const [name, open, close] of [
+    ["CDATA section", "<![CDATA[", "]]>"],
+    ["comment", "<!-- ", " -->"],
+  ] as const) {
+    it(`ends a call after a ${name} with an example in it`, () => {
+      const example = wrap("<write><path>b</path></write>");
+      const reply = wrap(`${write(open + example + close)}\n${RUN}`);
+      const content = name === "comment" ? open + example + close : example;
+      for (const [reader, read] of READERS) {
+        const [first, second] = read(reply);
+        assert.deepEqual(first?.arguments, { path: "a.md", content }, reader);
+        assert.equal(second?.name, reader === "single" ? undefined : "run");
+      }
+    });
+  }
 });
