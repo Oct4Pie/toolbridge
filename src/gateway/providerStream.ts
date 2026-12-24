@@ -50,6 +50,7 @@ class StreamFrames {
   constructor(
     private readonly format: ProviderFormat,
     private readonly acceptUsage: (usage: TokenUsage) => void,
+    private readonly answering: () => void,
   ) {}
 
   *inspect(
@@ -137,6 +138,7 @@ class StreamFrames {
     if (payload["error"] || payload["object"] === "error") {
       throw new Error("Invalid provider stream");
     }
+    this.answering();
     const observed = readUsage(payload, this.format);
     this.usage = {
       promptTokens: observed.promptTokens ?? this.usage.promptTokens,
@@ -174,6 +176,8 @@ interface StreamControl {
   call: StreamCall;
   controller: AbortController;
   finish(status: number): void;
+  /** Called for every valid part of the answer. */
+  answering(): void;
 }
 
 interface StreamCall {
@@ -185,10 +189,14 @@ interface StreamCall {
 export async function* trackedStream(
   body: ReadableStream<Uint8Array>,
   provider: ProviderSettings,
-  { call, controller, finish }: StreamControl,
+  { call, controller, finish, answering }: StreamControl,
 ): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
-  const frames = new StreamFrames(provider.format, call.receivedUsage);
+  const frames = new StreamFrames(
+    provider.format,
+    call.receivedUsage,
+    answering,
+  );
   const maxLifetime = setTimeout(() => controller.abort(), 600_000);
   let totalBytes = 0;
   try {

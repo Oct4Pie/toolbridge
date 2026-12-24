@@ -1,5 +1,5 @@
 export type BreakerState = "closed" | "open" | "half_open";
-type Outcome = "success" | "failure" | "cancelled";
+type Outcome = "answering" | "success" | "failure" | "cancelled";
 
 export class CircuitBreaker {
   private failures = 0;
@@ -26,10 +26,20 @@ export class CircuitBreaker {
       }
       this.transition("half_open");
     }
-    const epoch = this.epoch;
+    let epoch = this.epoch;
     let completed = false;
     return (outcome) => {
       if (completed || epoch !== this.epoch) {
+        return;
+      }
+      if (outcome === "answering") {
+        if (this.state === "half_open") {
+          // Let the others in while this answer goes on, but until a request
+          // succeeds, a single failure is enough to open it again.
+          this.failures = this.threshold - 1;
+          this.transition("closed");
+          epoch = this.epoch;
+        }
         return;
       }
       completed = true;
