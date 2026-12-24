@@ -62,7 +62,6 @@ export interface ProxyConfig {
   backendLlmBaseUrl: string;
   backendLlmApiKey: string;
   debugMode: boolean;
-  maxStreamBufferSize: number;
   streamConnectionTimeout: number;
   ollamaBaseUrl?: string;
   ollamaDefaultContextLength: number;
@@ -118,6 +117,10 @@ export interface PartialToolCallState {
   buffer: string;
   identifiedToolName: string | null;
   thinkCarry?: string;
+  /** Nothing can complete the call before one of these arrives. */
+  closingTags?: string[];
+  /** The end of the text so far, where such a tag may have started. */
+  tail?: string;
 }
 
 export interface PartialExtractionResult {

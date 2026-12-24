@@ -1,4 +1,3 @@
-import { config } from "../../config.js";
 import { logger } from "../../logging/index.js";
 import {
   attemptPartialToolCallExtraction,
@@ -156,20 +155,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.sourceFormat = sourceFormat;
     this.targetFormat = targetFormat;
     this.ollamaEndpoint = options?.ollamaEndpoint ?? "chat";
-    this.mainBuffer = new BufferManager(
-      config.performance.maxStreamBufferSize,
-      "MainStreamBuffer",
-    );
-    this.toolCallBuffer = new BufferManager(
-      config.performance.maxToolCallBufferSize,
-      "ToolCallBuffer",
-    );
-    this.unifiedDetectionBuffer = new BufferManager(
-      config.performance.maxToolCallBufferSize,
-      "UnifiedDetectionBuffer",
-    );
+    this.mainBuffer = new BufferManager("MainStreamBuffer");
+    this.toolCallBuffer = new BufferManager("ToolCallBuffer");
+    this.unifiedDetectionBuffer = new BufferManager("UnifiedDetectionBuffer");
     this.unifiedDetectionBufferOpenAI = new BufferManager(
-      config.performance.maxToolCallBufferSize,
       "UnifiedDetectionBufferOpenAI",
     );
     this.streamClosed = false;
@@ -331,7 +320,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
                 this.unifiedDetectionBufferOpenAI.getContent(),
                 this.knownToolNames,
                 this.partialToolCallStateOpenAI,
-                { schemas: this.toolSchemas },
+                { schemas: this.toolSchemas, added: contentDelta },
               );
 
               if (extraction.complete && extraction.toolCall) {
@@ -767,7 +756,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.unifiedDetectionBuffer.getContent(),
       this.knownToolNames,
       this.partialToolCallState ?? null,
-      { schemas: this.toolSchemas },
+      { schemas: this.toolSchemas, added: responseContent },
     );
 
     if (extraction.complete && extraction.toolCall) {

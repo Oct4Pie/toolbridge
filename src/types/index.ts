@@ -37,7 +37,6 @@ declare global {
       TOOL_REINJECTION_MESSAGE_COUNT: string;
       TOOL_REINJECTION_TOKEN_COUNT: string;
       TOOL_REINJECTION_TYPE: string;
-      MAX_STREAM_BUFFER_SIZE: string;
       STREAM_CONNECTION_TIMEOUT: string;
       HTTP_REFERER?: string;
       X_TITLE?: string;

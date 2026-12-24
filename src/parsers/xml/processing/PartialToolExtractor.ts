@@ -1,4 +1,3 @@
-import { config } from "../../../config.js";
 import { logger } from "../../../logging/index.js";
 import {
   findOpenThinkStart,
@@ -17,7 +16,6 @@ import type {
   ToolCallDetectionResult,
 } from "../../../types/index.js";
 
-const MAX_BUFFER_SIZE = config.performance.maxToolCallBufferSize;
 const WRAPPER_OPEN = "<toolbridge_calls";
 const WRAPPER_CLOSE = "</toolbridge_calls>";
 const CARRY_TAIL = 16;
@@ -165,6 +163,41 @@ const findCompleteToolCalls = (
   return null;
 };
 
+const closingTagsFor = (
+  text: string,
+  rootTag: string | null,
+  knownToolNames: string[],
+): string[] | undefined => {
+  if (text.includes(`${WRAPPER_OPEN}>`)) {
+    return [WRAPPER_CLOSE];
+  }
+  const root = rootTag?.toLowerCase();
+  if (!root || !knownToolNames.some((name) => name.toLowerCase() === root)) {
+    return undefined;
+  }
+  // A self-closing tag has no closing tag to wait for.
+  return new RegExp(`<${escapeRegExp(root)}(?:\\s[^>]*[^/>])?>`, "i").test(text)
+    ? [`</${root}`, WRAPPER_CLOSE]
+    : undefined;
+};
+
+const tailFor = (text: string, closingTags: string[]): string =>
+  text.slice(1 - Math.max(...closingTags.map((tag) => tag.length)));
+
+/** The new state if the added text can't have completed the call. */
+const stillOpen = (
+  content: string,
+  added: string,
+  state: PartialToolCallState,
+): PartialToolCallState | null => {
+  const { closingTags, tail = "" } = state;
+  const recent = tail + added;
+  const lower = recent.toLowerCase();
+  return !closingTags || closingTags.some((tag) => lower.includes(tag))
+    ? null
+    : { ...state, buffer: content, tail: tailFor(recent, closingTags) };
+};
+
 // The caller may have emitted an open think block. Carry its state across buffers.
 export const attemptPartialToolCallExtraction = (
   content: string,
@@ -172,25 +205,27 @@ export const attemptPartialToolCallExtraction = (
   previousState: PartialToolCallState | null,
   extractors: PartialExtractors,
   final = false,
+  added?: string,
 ): PartialExtractionResult => {
+  const open =
+    !final && previousState && added !== undefined
+      ? stillOpen(content, added, previousState)
+      : null;
+  if (open) {
+    return { complete: false, partialState: open };
+  }
+
   const carry = previousState?.thinkCarry ?? "";
   const full = carry + content;
   const visible = maskThinkingTags(full);
 
-  const found = (
-    result: FoundCalls,
-    offset: number,
-  ): PartialExtractionResult => {
-    const start = result.start + offset;
-    const end = result.end + offset;
-    return {
-      complete: true,
-      ...(result.calls[0] ? { toolCall: result.calls[0] } : {}),
-      toolCalls: result.calls,
-      content: full.slice(start, end),
-      startIndex: start - carry.length,
-    };
-  };
+  const found = (result: FoundCalls): PartialExtractionResult => ({
+    complete: true,
+    ...(result.calls[0] ? { toolCall: result.calls[0] } : {}),
+    toolCalls: result.calls,
+    content: full.slice(result.start, result.end),
+    startIndex: result.start - carry.length,
+  });
   const flush = (): PartialExtractionResult => ({
     complete: false,
     partialState: resetState(nextThinkCarry(full)),
@@ -206,25 +241,11 @@ export const attemptPartialToolCallExtraction = (
       knownToolNames,
       extractors.extractOne,
     );
-    return afterHtml ? found(afterHtml, 0) : flush();
-  }
-
-  let working = visible;
-  let offset = 0;
-
-  if (working.length > MAX_BUFFER_SIZE) {
-    logger.debug(
-      `[XML Parser] Buffer size (${working.length} chars) exceeds maximum (${MAX_BUFFER_SIZE}). Resetting buffer.`,
-    );
-    offset = working.length - MAX_BUFFER_SIZE;
-    working = working.substring(offset);
-    if (!detectPotentialToolCall(working, knownToolNames).mightBeToolCall) {
-      return flush();
-    }
+    return afterHtml ? found(afterHtml) : flush();
   }
 
   const detection: ToolCallDetectionResult = detectPotentialToolCall(
-    working,
+    visible,
     knownToolNames,
   );
 
@@ -245,14 +266,14 @@ export const attemptPartialToolCallExtraction = (
   if (detection.mightBeToolCall) {
     try {
       const calls = findCompleteToolCalls(
-        working,
+        visible,
         detection,
         knownToolNames,
         extractors,
         final,
       );
       if (calls) {
-        return found(calls, offset);
+        return found(calls);
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Unknown error";
@@ -262,11 +283,16 @@ export const attemptPartialToolCallExtraction = (
 
   const buffering =
     !final &&
-    (detection.mightBeToolCall || endsWithPartialThinkOpener(working));
+    (detection.mightBeToolCall || endsWithPartialThinkOpener(visible));
   if (!buffering) {
     return flush();
   }
 
+  const closingTags = closingTagsFor(
+    visible,
+    detection.rootTagName,
+    knownToolNames,
+  );
   return {
     complete: false,
     partialState: {
@@ -277,6 +303,9 @@ export const attemptPartialToolCallExtraction = (
       identifiedToolName:
         detection.rootTagName ?? previousState?.identifiedToolName ?? null,
       ...(carry ? { thinkCarry: carry } : {}),
+      ...(closingTags
+        ? { closingTags, tail: tailFor(content, closingTags) }
+        : {}),
     },
   };
 };

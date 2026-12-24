@@ -43,9 +43,7 @@ interface ToolBridgeConfig {
   performance: {
     maxBufferSize: number;
     connectionTimeout: number;
-    maxStreamBufferSize: number;
     streamConnectionTimeout: number;
-    maxToolCallBufferSize: number;
   };
   headers: {
     httpReferer: string;
@@ -98,10 +96,7 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
   performance: {
     maxBufferSize: 1024 * 1024,
     connectionTimeout: 120_000,
-    maxStreamBufferSize: 1024 * 1024,
     streamConnectionTimeout: 120_000,
-
-    maxToolCallBufferSize: 10 * 1024,
   },
   headers: {
     httpReferer: "https://github.com/Oct4Pie/toolbridge",
@@ -264,15 +259,9 @@ export const config: ToolBridgeConfig = {
     connectionTimeout:
       fileConfig.performance?.connectionTimeout ??
       DEFAULT_CONFIG.performance.connectionTimeout,
-    maxStreamBufferSize:
-      fileConfig.performance?.maxStreamBufferSize ??
-      DEFAULT_CONFIG.performance.maxStreamBufferSize,
     streamConnectionTimeout:
       fileConfig.performance?.streamConnectionTimeout ??
       DEFAULT_CONFIG.performance.streamConnectionTimeout,
-    maxToolCallBufferSize:
-      fileConfig.performance?.maxToolCallBufferSize ??
-      DEFAULT_CONFIG.performance.maxToolCallBufferSize,
   },
   headers: {
     httpReferer:
@@ -402,7 +391,6 @@ export const TOOL_REINJECTION_TYPE: "system" | "user" =
 
 export const MAX_BUFFER_SIZE = config.performance.maxBufferSize;
 export const CONNECTION_TIMEOUT = config.performance.connectionTimeout;
-export const MAX_STREAM_BUFFER_SIZE = config.performance.maxStreamBufferSize;
 export const STREAM_CONNECTION_TIMEOUT =
   config.performance.streamConnectionTimeout;
 
