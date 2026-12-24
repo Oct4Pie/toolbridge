@@ -7,8 +7,33 @@ import {
 
 import type { IncomingHttpHeaders } from "node:http";
 
-function charsToTokens(value: unknown): number {
-  return Math.max(1, Math.ceil(JSON.stringify(value).length / 4));
+/** What a large image costs. Models go by its dimensions, not its bytes. */
+const IMAGE_TOKENS = 1600;
+
+const isImage = (part: unknown): boolean =>
+  isRecord(part) && part["type"] === "image_url";
+
+/** Rough tokens of chat messages and tools: four characters a token. */
+export function estimateTokens(messages: unknown, tools: unknown): number {
+  let images = 0;
+  const texts = (Array.isArray(messages) ? messages : []).map(
+    (message: unknown) => {
+      if (!isRecord(message)) {
+        return message;
+      }
+      // Ollama has the images next to the text, OpenAI among its parts.
+      const { images: attached, content, ...rest } = message;
+      images += Array.isArray(attached) ? attached.length : 0;
+      if (!Array.isArray(content)) {
+        return { ...rest, content };
+      }
+      const others = content.filter((part) => !isImage(part));
+      images += content.length - others.length;
+      return { ...rest, content: others };
+    },
+  );
+  const characters = JSON.stringify([texts, tools]).length;
+  return Math.max(1, Math.ceil(characters / 4) + images * IMAGE_TOKENS);
 }
 
 /**
@@ -30,10 +55,10 @@ export async function estimateBackendTokens(
       configService.shouldPassTools(headers),
     );
     if (isRecord(sent)) {
-      return charsToTokens([sent["messages"], sent["tools"]]);
+      return estimateTokens(sent["messages"], sent["tools"]);
     }
   } catch {
     // Fall back to the request as the client sent it.
   }
-  return charsToTokens([chatBody["messages"], tools]);
+  return estimateTokens(chatBody["messages"], tools);
 }

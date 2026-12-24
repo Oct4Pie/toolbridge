@@ -284,13 +284,3 @@ export function toChatRequest(body: UnknownRecord): UnknownRecord {
     response_format: responseFormat(body),
   });
 }
-
-/** Rough token count for /v1/messages/count_tokens: four characters a token. */
-export function estimateInputTokens(body: UnknownRecord): number {
-  const text = JSON.stringify([
-    body["system"],
-    body["messages"],
-    body["tools"],
-  ]);
-  return Math.max(1, Math.ceil(text.length / 4));
-}

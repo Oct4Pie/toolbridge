@@ -2,7 +2,6 @@ import { expect } from "chai";
 import { describe, it } from "mocha";
 
 import {
-  estimateInputTokens,
   MessagesRequestError,
   toChatRequest,
 } from "../../../handlers/adapters/anthropicRequest.js";
@@ -187,14 +186,6 @@ describe("Anthropic Messages request conversion", () => {
     expect(() => toChatRequest({ model: "m", max_tokens: 1 })).to.throw(
       MessagesRequestError,
     );
-  });
-
-  it("estimates input tokens", () => {
-    expect(
-      estimateInputTokens({
-        messages: [{ role: "user", content: "x".repeat(400) }],
-      }),
-    ).to.be.greaterThan(100);
   });
 });
 
