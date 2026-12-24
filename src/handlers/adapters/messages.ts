@@ -1,5 +1,6 @@
 import { logger } from "../../logging/index.js";
 import { isRecord } from "../../translation/utils/typeGuards.js";
+import { acceptLateErrors } from "../../utils/http/errorResponseHandler.js";
 import chatCompletionsHandler from "../chatHandler.js";
 
 import {
@@ -64,6 +65,7 @@ function encodeAnthropic(
   res.once("close", stop);
   if (stream) {
     guardHeaders(res);
+    acceptLateErrors(res);
   }
 
   output = captureChatOutput(res, {

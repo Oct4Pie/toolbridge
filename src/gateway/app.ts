@@ -13,6 +13,7 @@ import {
 import { responsesHandler } from "../handlers/adapters/responses/index.js";
 import chatCompletionsHandler from "../handlers/chatHandler.js";
 import { createClientAuth, extractClientKey } from "../server/clientAuth.js";
+import { canSendError } from "../utils/http/errorResponseHandler.js";
 
 import {
   admit,
@@ -161,7 +162,7 @@ const onError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
   if (res.destroyed || res.writableEnded) {
     return;
   }
-  if (res.headersSent) {
+  if (!canSendError(res)) {
     res.destroy();
     return;
   }
