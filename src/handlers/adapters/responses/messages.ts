@@ -1,4 +1,5 @@
 import { logger } from "../../../logging/index.js";
+import { moveToolAttachments } from "../../../translation/utils/toolAttachments.js";
 import {
   isRecord,
   isString,
@@ -132,10 +133,6 @@ function appendCall(messages: ChatMessage[], call: UnknownRecord): void {
   messages.push({ role: "assistant", content: null, tool_calls: [call] });
 }
 
-function outputText(output: unknown): string {
-  return isString(output) ? output : textOf(output);
-}
-
 const DROPPED_ITEMS = new Set([
   "reasoning",
   "compaction",
@@ -146,7 +143,7 @@ function toolOutput(item: UnknownRecord): ChatMessage {
   return {
     role: "tool",
     tool_call_id: String(item["call_id"] ?? ""),
-    content: outputText(item["output"]),
+    content: userContent(item["output"]),
   };
 }
 
@@ -196,5 +193,5 @@ export function toChatMessages(
   } else {
     throw new ResponsesRequestError("input must be a string or array", "input");
   }
-  return messages;
+  return moveToolAttachments(messages);
 }

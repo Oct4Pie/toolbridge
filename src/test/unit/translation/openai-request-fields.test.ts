@@ -180,7 +180,9 @@ describe("OpenAI request fields through translation", () => {
     )) as unknown as OllamaRequest & Record<string, unknown>;
 
     const user = out.messages?.find((m) => m.role === "user");
-    expect(user?.content).to.equal("What is in this image?");
+    expect(user?.content).to.equal(
+      "What is in this image?\n[1 image omitted: Ollama takes image data, not links]",
+    );
     expect(user?.images).to.deep.equal([PNG_B64]);
 
     const system = out.messages?.find((m) => m.role === "system");

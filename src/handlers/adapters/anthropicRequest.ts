@@ -1,4 +1,5 @@
 import { logger } from "../../logging/index.js";
+import { moveToolAttachments } from "../../translation/utils/toolAttachments.js";
 import {
   isRecord,
   type UnknownRecord,
@@ -46,7 +47,7 @@ function systemText(system: unknown): string {
     .join("\n\n");
 }
 
-function imagePart(block: UnknownRecord): ChatPart | undefined {
+function imagePart(block: UnknownRecord): ChatPart {
   const source = isRecord(block["source"]) ? block["source"] : {};
   if (source["type"] === "base64") {
     const media = String(source["media_type"] ?? "image/png");
@@ -58,7 +59,7 @@ function imagePart(block: UnknownRecord): ChatPart | undefined {
   if (source["type"] === "url" && typeof source["url"] === "string") {
     return { type: "image_url", image_url: { url: source["url"] } };
   }
-  return undefined;
+  return { type: "text", text: "[image omitted]" };
 }
 
 function documentPart(block: UnknownRecord): ChatPart {
@@ -88,17 +89,27 @@ function userPart(block: UnknownRecord): ChatPart | undefined {
   }
 }
 
-function toolResultText(block: UnknownRecord): string {
-  const content = block["content"];
-  const text =
-    typeof content === "string"
-      ? content
-      : blocks(content)
-          .map((part) =>
-            part["type"] === "image" ? "[image]" : String(part["text"] ?? ""),
-          )
-          .join("\n");
-  return block["is_error"] === true ? `Error: ${text}` : text;
+/** Plain text if there is nothing else, for backends that take only that. */
+function contentOf(parts: ChatPart[]): string | ChatPart[] {
+  const texts = parts.flatMap((part) =>
+    part.type === "text" ? [part.text] : [],
+  );
+  return texts.length === parts.length ? texts.join("\n") : parts;
+}
+
+function toolResult(block: UnknownRecord): string | ChatPart[] {
+  const content = contentOf(
+    blocks(block["content"]).map(
+      (part) =>
+        userPart(part) ?? { type: "text", text: String(part["text"] ?? "") },
+    ),
+  );
+  if (block["is_error"] !== true) {
+    return content;
+  }
+  return typeof content === "string"
+    ? `Error: ${content}`
+    : [{ type: "text", text: "Error:" }, ...content];
 }
 
 function userMessages(content: unknown): ChatMessage[] {
@@ -109,7 +120,7 @@ function userMessages(content: unknown): ChatMessage[] {
       out.push({
         role: "tool",
         tool_call_id: String(block["tool_use_id"] ?? ""),
-        content: toolResultText(block),
+        content: toolResult(block),
       });
       continue;
     }
@@ -119,15 +130,7 @@ function userMessages(content: unknown): ChatMessage[] {
     }
   }
   if (parts.length > 0) {
-    const allText = parts.every((part) => part.type === "text");
-    out.push({
-      role: "user",
-      content: allText
-        ? parts
-            .map((part) => (part.type === "text" ? part.text : ""))
-            .join("\n")
-        : parts,
-    });
+    out.push({ role: "user", content: contentOf(parts) });
   }
   return out;
 }
@@ -170,7 +173,7 @@ function convertMessages(body: UnknownRecord): ChatMessage[] {
       out.push(...userMessages(message["content"]));
     }
   }
-  return out;
+  return moveToolAttachments(out);
 }
 
 function isCustomTool(tool: UnknownRecord): boolean {

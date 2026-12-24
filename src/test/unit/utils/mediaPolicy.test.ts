@@ -203,6 +203,40 @@ describe("media.policy", () => {
   });
 });
 
+describe('media.policy "pass" with images from tools', () => {
+  beforeEach(() => {
+    setUp();
+    configService.getMediaPolicy = () => "pass";
+    backend(refuseImages);
+  });
+  afterEach(restore);
+
+  const MARK = { type: "text", text: "[attachment 1, from a tool result]" };
+  const NOTE = {
+    type: "text",
+    text: "[1 image omitted: m does not accept images]",
+  };
+
+  it("sends a note if the model refuses them", async () => {
+    await ask([user(MARK, IMAGE, TEXT)]);
+    assert.deepEqual(sent.at(-1), [user(MARK, NOTE, TEXT)]);
+    await ask([user(MARK, IMAGE, TEXT)]);
+    assert.equal(sent.length, 3);
+  });
+
+  it("does the same for those in the result itself", async () => {
+    const result = { role: "tool", tool_call_id: "a" };
+    await ask([{ ...result, content: [IMAGE] }]);
+    assert.deepEqual(sent.at(-1), [{ ...result, content: [NOTE] }]);
+  });
+
+  it("still returns the error for an image of the user", async () => {
+    await assert.rejects(ask([user(MARK, IMAGE, TEXT, IMAGE)]));
+    await assert.rejects(ask([user(MARK, IMAGE), user(IMAGE)]));
+    assert.equal(sent.length, 2);
+  });
+});
+
 describe("media.policy with an Ollama backend", () => {
   beforeEach(setUp);
   afterEach(restore);

@@ -45,6 +45,10 @@ the refusal per model and kind of attachment until it restarts. It also adds the
 files that an Ollama backend can't take. The default, `"pass"`, sends attachments unchanged and
 returns the backend's error.
 
+Images in tool results are sent as well, in the user message after the result. If the model can't
+read them, they become a note with either policy. Ollama takes the data of an image, not a link: a
+link is an error, or a note with `"strip"`.
+
 The default prompts for XML tool calls. Enable native tools with `tools.passTools`,
 `TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
 default reminder threshold is 10 messages or roughly 3,000 tokens. The default
