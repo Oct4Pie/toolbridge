@@ -37,6 +37,8 @@ export interface UniversalModel {
     completionTokens?: number;
   };
   metadata: Record<string, unknown>;
+  /** The model as an Ollama backend lists it. */
+  listed?: OllamaModel;
 }
 
 export interface ModelConverter {

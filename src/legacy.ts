@@ -116,7 +116,8 @@ app.post(
 );
 
 app.get(OPENAI_ENDPOINTS.MODELS, openaiModelsHandler);
-app.get(`${OPENAI_ENDPOINTS.MODELS}/:model`, openaiModelInfoHandler);
+// Names such as openai/gpt-4o have a slash.
+app.get(`${OPENAI_ENDPOINTS.MODELS}/*model`, openaiModelInfoHandler);
 
 if (SERVING_MODE === "ollama") {
   app.get(OLLAMA_ENDPOINTS.TAGS, ollamaTagsHandler);

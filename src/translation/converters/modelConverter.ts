@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type {
   ModelConverter,
   OpenAIModel,
@@ -37,6 +39,40 @@ function declaredVision(
   return typeof imageInput === "boolean" ? imageInput : fallback;
 }
 
+// What backends call it: OpenRouter, Anthropic, vLLM, Groq and Mistral.
+const CONTEXT_LENGTH_FIELDS = [
+  "context_length",
+  "max_input_tokens",
+  "max_model_len",
+  "context_window",
+  "max_context_length",
+];
+
+function declaredContextLength(model: object): { contextLength?: number } {
+  const fields = model as Record<string, unknown>;
+  const contextLength = CONTEXT_LENGTH_FIELDS.map((name) => fields[name]).find(
+    (value): value is number => typeof value === "number" && value > 0,
+  );
+  return contextLength === undefined ? {} : { contextLength };
+}
+
+/** The size in a name such as qwen2.5-1.5b or mixtral:8x7b, if it has one. */
+function parameterSizeIn(modelId: string): string {
+  const [, size] =
+    /(?:^|[^a-z0-9.])((?:\d+x)?\d+(?:\.\d+)?)b(?![a-z0-9])/i.exec(modelId) ??
+    [];
+  return size ? `${size}B` : "";
+}
+
+/** The time `model` was made, in seconds. */
+function createdAt({ created, modified_at }: Record<string, unknown>): number {
+  if (typeof created === "number") {
+    return created;
+  }
+  const modified = Date.parse(String(modified_at));
+  return Math.floor((Number.isNaN(modified) ? Date.now() : modified) / 1000);
+}
+
 function modalities(vision: boolean): {
   modality: string;
   input_modalities: string[];
@@ -72,10 +108,7 @@ class ModelConverterImpl implements ModelConverter {
       id: model.id,
       name: modelAny.name ?? model.id,
       description: modelAny.description ?? `OpenAI model: ${model.id}`,
-      contextLength:
-        modelAny.context_length ??
-        modelAny.max_input_tokens ??
-        this.inferContextLength(model.id),
+      ...declaredContextLength(model),
       capabilities,
       metadata: {
         ...model,
@@ -109,18 +142,19 @@ class ModelConverterImpl implements ModelConverter {
       functionCalling: true,
     };
 
-    const parameterSize = model.details.parameter_size ?? "Unknown";
-    const quantizationLevel = model.details.quantization_level ?? "Q4_0";
+    const { family, parameter_size, quantization_level } = model.details;
 
     return {
       id: model.name,
       name: model.name,
-      description: `${model.details.family} - ${parameterSize}`,
-      contextLength: this.parseContextLength(parameterSize),
+      description:
+        [family, parameter_size].filter(Boolean).join(" - ") ||
+        `Ollama model: ${model.name}`,
       size: model.size,
-      quantization: quantizationLevel,
-      family: model.details.family,
+      quantization: quantization_level,
+      family,
       capabilities,
+      listed: model,
       metadata: {
         model: model.model,
         modified_at: model.modified_at,
@@ -138,18 +172,16 @@ class ModelConverterImpl implements ModelConverter {
         id: model.id,
         name: model.name,
         description: model.description ?? metadata.description ?? "",
-        context_length: model.contextLength ?? metadata.context_length ?? 8192,
+        ...(model.contextLength && { context_length: model.contextLength }),
       };
     }
 
     return {
-      id: model.id,
+      object: "model",
       canonical_slug: model.id.replace(/[^a-z0-9-]/gi, "-").toLowerCase(),
       hugging_face_id: null,
-      name: model.name,
-      created: (metadata.created as number) ?? Date.now(),
+      created: createdAt(metadata),
       description: model.description ?? `Model: ${model.name}`,
-      context_length: model.contextLength ?? 8192,
       architecture: {
         ...(modalities(model.capabilities.vision) as any),
         output_modalities: ["text"] as any,
@@ -168,23 +200,15 @@ class ModelConverterImpl implements ModelConverter {
       per_request_limits: null,
       supported_parameters: [],
       default_parameters: null,
+      // Ollama's own fields mean nothing to an OpenAI client.
+      ...(model.listed ? {} : metadata),
+      id: model.id,
+      name: model.name,
+      ...(model.contextLength && { context_length: model.contextLength }),
     } as OpenAIModel;
   }
 
   toOllama(model: UniversalModel): OllamaModel {
-    const now = new Date().toISOString();
-
-    const metadata = model.metadata;
-    const modifiedAt = metadata["modified_at"] as string | undefined;
-    const digest = metadata["digest"] as string | undefined;
-    const parentModel = metadata["parent_model"] as string | undefined;
-
-    const family = model.family ?? this.inferFamily(model.id);
-    const parameterSize = this.inferParameterSize(
-      model.id,
-      model.contextLength,
-    );
-
     const capabilityList: string[] = [];
     capabilityList.push("tools");
     if (model.capabilities.chat) {
@@ -204,19 +228,29 @@ class ModelConverterImpl implements ModelConverter {
       capabilityList.push("vision");
     }
 
+    if (model.listed) {
+      return {
+        ...model.listed,
+        capabilities: [
+          ...new Set([...(model.listed.capabilities ?? []), ...capabilityList]),
+        ],
+      };
+    }
+
+    // Ollama clients expect these fields, so what isn't known is empty.
+    const family = model.family ?? this.inferFamily(model.id);
     return {
       name: model.name,
       model: model.id,
-      modified_at: modifiedAt ?? now,
-      size: model.size ?? this.estimateSize(parameterSize),
-      digest: digest ?? this.generateDigest(model.id),
+      modified_at: new Date(createdAt(model.metadata) * 1000).toISOString(),
+      size: model.size ?? 0,
+      digest: createHash("sha256").update(model.id).digest("hex"),
       details: {
-        parent_model: parentModel,
-        format: "gguf",
+        format: "",
         family,
         families: [family],
-        parameter_size: parameterSize,
-        quantization_level: model.quantization ?? "Q4_0",
+        parameter_size: parameterSizeIn(model.id),
+        quantization_level: model.quantization ?? "",
       },
       capabilities: capabilityList,
     };
@@ -236,56 +270,6 @@ class ModelConverterImpl implements ModelConverter {
       tools: !isEmbeddingModel,
       functionCalling: !isEmbeddingModel,
     };
-  }
-
-  private inferContextLength(modelId: string): number {
-    const lowerModelId = modelId.toLowerCase();
-
-    if (lowerModelId.includes("128k")) {
-      return 128000;
-    }
-    if (lowerModelId.includes("32k")) {
-      return 32000;
-    }
-    if (lowerModelId.includes("16k")) {
-      return 16000;
-    }
-    if (lowerModelId.includes("8k")) {
-      return 8000;
-    }
-
-    if (lowerModelId.includes("gpt-4")) {
-      return 8192;
-    }
-    if (lowerModelId.includes("gpt-3.5")) {
-      return 4096;
-    }
-    if (lowerModelId.includes("claude")) {
-      if (lowerModelId.includes("claude-3")) {
-        return 200000;
-      }
-      return 100000;
-    }
-
-    return 8192;
-  }
-
-  private parseContextLength(parameterSize: string): number {
-    const match = parameterSize.match(/(\d+)B/i);
-    if (match?.[1]) {
-      const billions = parseInt(match[1], 10);
-      if (billions >= 70) {
-        return 32768;
-      }
-      if (billions >= 30) {
-        return 16384;
-      }
-      if (billions >= 13) {
-        return 8192;
-      }
-      return 4096;
-    }
-    return 8192;
   }
 
   private inferFamily(modelId: string): string {
@@ -314,53 +298,6 @@ class ModelConverterImpl implements ModelConverter {
     }
 
     return "unknown";
-  }
-
-  private inferParameterSize(modelId: string, contextLength?: number): string {
-    const lowerModelId = modelId.toLowerCase();
-
-    const match = lowerModelId.match(/(\d+)b/i);
-    if (match) {
-      return `${match[1]}B`;
-    }
-
-    if (lowerModelId.includes("gpt-4")) {
-      return "175B";
-    }
-    if (lowerModelId.includes("gpt-3.5")) {
-      return "20B";
-    }
-    if (lowerModelId.includes("claude-3")) {
-      return "200B";
-    }
-
-    if (contextLength !== undefined) {
-      if (contextLength >= 100000) {
-        return "70B";
-      }
-      if (contextLength >= 32000) {
-        return "34B";
-      }
-      if (contextLength >= 16000) {
-        return "13B";
-      }
-    }
-
-    return "7B";
-  }
-
-  private estimateSize(parameterSize: string): number {
-    const match = parameterSize.match(/(\d+)B/i);
-    if (match?.[1]) {
-      const billions = parseInt(match[1], 10);
-      return billions * 1_000_000_000 * 2;
-    }
-    return 7_000_000_000;
-  }
-
-  private generateDigest(modelId: string): string {
-    const hash = Buffer.from(modelId).toString("base64").substring(0, 12);
-    return `sha256:${hash}${"0".repeat(52)}`;
   }
 }
 

@@ -1,7 +1,6 @@
 import axios from "axios";
 
 import { OLLAMA_ENDPOINTS } from "../constants/endpoints.js";
-import { APACHE_LICENSE_TEXT } from "../constants/licenses.js";
 import { logger } from "../logging/index.js";
 import { configService } from "../services/configService.js";
 import { modelService } from "../services/index.js";
@@ -25,6 +24,17 @@ function mergeCapabilities(
   fromToolBridge: string[],
 ): string[] {
   return [...new Set([...(fromBackend ?? []), ...fromToolBridge])];
+}
+
+/** What clients read here is mostly the context length, which has the family in its name. */
+function modelInfo(
+  { details: { family } }: OllamaModel,
+  contextLength: number | undefined,
+): ShowResponse["model_info"] {
+  return {
+    "general.architecture": family,
+    ...(contextLength && { [`${family}.context_length`]: contextLength }),
+  } as ShowResponse["model_info"];
 }
 
 export default async function ollamaShowHandler(
@@ -77,9 +87,10 @@ export default async function ollamaShowHandler(
       const ollamaModel = modelConverter.toOllama(targetModel);
 
       response = {
-        license: APACHE_LICENSE_TEXT,
-        modelfile: `# Model: ${modelName}\n# ToolBridge: Tool calling enabled via XML translation layer\nFROM ${modelName}\nLICENSE """${APACHE_LICENSE_TEXT}"""`,
-        parameters: `temperature 0.7\ntop_p 0.9\ntop_k 40`,
+        // The backend tells nothing about these.
+        license: "",
+        parameters: "",
+        modelfile: `# Model: ${modelName}\n# ToolBridge: Tool calling enabled via XML translation layer\nFROM ${modelName}`,
         template: `{{- if .Tools }}
 <|im_start|>system
 You have access to the following tools:
@@ -107,7 +118,7 @@ When calling tools, use this XML format:
           parameter_size: ollamaModel.details.parameter_size,
           quantization_level: ollamaModel.details.quantization_level,
         },
-        model_info: {} as ShowResponse["model_info"],
+        model_info: modelInfo(ollamaModel, targetModel.contextLength),
         tensors: [],
         capabilities: ollamaModel.capabilities ?? [
           "chat",
