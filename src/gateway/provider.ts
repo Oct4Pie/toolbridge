@@ -133,7 +133,9 @@ async function readJson(
   return body;
 }
 
-type Complete = (outcome: "success" | "failure" | "cancelled") => void;
+type Complete = (
+  outcome: "answering" | "success" | "failure" | "cancelled",
+) => void;
 
 interface SelectedRoute {
   provider: ProviderSettings;
@@ -243,7 +245,11 @@ function streamResult(
     stream.finish(status);
   };
   const output = Readable.from(
-    trackedStream(response.body, provider, { ...stream, finish }),
+    trackedStream(response.body, provider, {
+      ...stream,
+      finish,
+      answering: () => stream.complete("answering"),
+    }),
     { objectMode: false },
   );
   // Connection closed before the Readable's generator started.

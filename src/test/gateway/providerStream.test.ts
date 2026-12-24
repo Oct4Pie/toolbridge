@@ -44,6 +44,7 @@ function observe(format: ProviderFormat, chunks: Uint8Array[]) {
         },
       },
       finish: (status) => statuses.push(status),
+      answering: () => undefined,
     }))
       output.push(bytes);
   };
@@ -157,6 +158,7 @@ describe("provider stream observation", () => {
           streamFailed: () => undefined,
         },
         finish: (status) => statuses.push(status),
+        answering: () => undefined,
       });
       let count = 0;
       await assert.rejects(async () => {

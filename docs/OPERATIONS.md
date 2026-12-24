@@ -59,6 +59,7 @@ Provider defaults are OpenAI format, a 4,000 ms attempt budget, a 15,000 ms stre
 limit, and one connection retry. Use `streamUsage: true` only on providers that accept
 `stream_options.include_usage`. Completion limits default to 256 with an 8,192 cap.
 The breaker opens after three consecutive transient failures and cools down for 10 seconds.
+Then one request tries the provider, and the others follow once its answer starts.
 The cache is off unless `GATEWAY_CACHE_TTL_SECONDS` is positive.
 
 Run `node dist/src/gateway/admin.js migrate` to initialize Postgres and, with a local
