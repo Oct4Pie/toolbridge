@@ -1,3 +1,4 @@
+import { moveToolAttachments } from "./toolAttachments.js";
 import { isRecord } from "./typeGuards.js";
 
 import type { GenericMessage, GenericToolCall } from "../types/index.js";
@@ -151,7 +152,9 @@ export function flattenToolHistory(messages: GenericMessage[]): {
   const result: GenericMessage[] = [];
   let changed = false;
 
-  for (const message of normalizeLegacyFunctionHistory(messages)) {
+  for (const message of normalizeLegacyFunctionHistory(
+    moveToolAttachments(messages),
+  )) {
     const calls =
       message.role === "assistant" ? (message.tool_calls ?? []) : [];
     if (calls.length > 0) {

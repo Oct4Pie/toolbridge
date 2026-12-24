@@ -1,3 +1,4 @@
+import { imageData, moveToolAttachments } from "../../utils/toolAttachments.js";
 import { isRecord } from "../../utils/typeGuards.js";
 import { logTransformation } from "../base.js";
 
@@ -33,13 +34,12 @@ function splitContent(content: GenericMessage["content"]): {
   for (const part of content) {
     if (part.type === "text" && typeof part.text === "string") {
       texts.push(part.text);
-    } else if (
-      part.type === "image_url" &&
-      typeof part.image_url?.url === "string"
-    ) {
-      const match = /^data:[^;,]*;base64,(.*)$/s.exec(part.image_url.url);
-      if (match?.[1]) {
-        images.push(match[1]);
+    } else if (part.type === "image_url") {
+      const data = imageData(part);
+      if (data !== undefined) {
+        images.push(data);
+      } else {
+        texts.push("[1 image omitted: Ollama takes image data, not links]");
       }
     }
   }
@@ -354,7 +354,7 @@ export class OllamaRequestConverter {
         const name = toolName ?? match?.function.name;
         result.push({
           role: "tool",
-          content,
+          content: toContentParts(content, msg["images"]),
           tool_call_id: explicitId ?? match?.id ?? `call_${index}`,
           ...(name !== undefined && { name }),
         });
@@ -370,7 +370,7 @@ export class OllamaRequestConverter {
       }
     });
 
-    return result;
+    return moveToolAttachments(result);
   }
 
   private toGenericToolCalls(
@@ -416,7 +416,7 @@ export class OllamaRequestConverter {
     const namesById = new Map<string, string>();
     const result: OllamaMessage[] = [];
 
-    for (const msg of messages) {
+    for (const msg of moveToolAttachments(messages)) {
       const { content, images } = splitContent(msg.content);
       const thinking = messageThinking(msg);
 

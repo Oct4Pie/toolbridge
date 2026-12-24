@@ -1,5 +1,9 @@
 import { logger } from "../../logging/index.js";
 import { configService } from "../../services/configService.js";
+import {
+  areFromTools,
+  imageData,
+} from "../../translation/utils/toolAttachments.js";
 
 import { refusedKinds, type MediaKind } from "./mediaRefusal.js";
 
@@ -48,6 +52,14 @@ function messageMedia(message: unknown): MediaKind[] {
     ...(Array.isArray(images) ? images : []).map((): MediaKind => "image"),
   ];
 }
+
+/** Whether the user attached something, and not only the tools. */
+const hasUserMedia = (message: unknown): boolean =>
+  isObject(message) &&
+  !areFromTools(
+    { role: String(message["role"]), content: message["content"] },
+    messageMedia(message).length,
+  );
 
 function messagesOf(payload: object): unknown[] {
   const { messages } = payload as { messages?: unknown };
@@ -131,7 +143,7 @@ function warnOnce(model: string, kinds: Iterable<MediaKind>): void {
     if (!warned.has(key)) {
       warned.add(key);
       logger.warn(
-        `[MEDIA] ${model || "The model"} does not accept ${PLURALS[kind]}. Sending a text note instead (media.policy "strip").`,
+        `[MEDIA] ${model || "The model"} does not accept ${PLURALS[kind]}. Sending a text note instead.`,
       );
     }
   }
@@ -141,15 +153,19 @@ function warnOnce(model: string, kinds: Iterable<MediaKind>): void {
  * Sends a chat payload. With media.policy "strip", an attachment the backend
  * refuses is replaced by a text note and the request sent again, once per kind.
  * The refusal is remembered only if that works: if it fails as well, the
- * attachment was not the reason.
+ * attachment was not the reason. What a tool returned is replaced with any
+ * policy: the user can't take it back, so the error would come every turn.
  */
 export async function sendWithMediaPolicy<P extends object, T>(
   payload: P,
   backend: string,
   send: (payload: P) => Promise<T>,
 ): Promise<T> {
-  const carried = new Set(messagesOf(payload).flatMap(messageMedia));
-  if (configService.getMediaPolicy() !== "strip" || carried.size === 0) {
+  const messages = messagesOf(payload);
+  const carried = new Set(messages.flatMap(messageMedia));
+  const fixed =
+    configService.getMediaPolicy() !== "strip" && messages.some(hasUserMedia);
+  if (fixed || carried.size === 0) {
     return send(payload);
   }
 
@@ -177,11 +193,38 @@ export async function sendWithMediaPolicy<P extends object, T>(
   }
 }
 
+function hasImageLink(message: unknown): boolean {
+  const content = isObject(message) ? message["content"] : undefined;
+  return (
+    Array.isArray(content) &&
+    content.some(
+      (part) =>
+        isObject(part) &&
+        part["type"] === "image_url" &&
+        imageData(part) === undefined,
+    )
+  );
+}
+
 /**
  * Ollama messages have no field for audio, video or files, so the conversion
  * drops them. With media.policy "strip", leave a note for the model instead.
+ * The conversion does that itself for a link to an image, and without "strip"
+ * the client is told.
  */
-export function noteMediaOllamaDrops<T extends object>(body: T): T {
+export function prepareMediaForOllama<T extends object>(body: T): T {
+  if (
+    configService.getMediaPolicy() !== "strip" &&
+    messagesOf(body).some(
+      (message) => hasImageLink(message) && hasUserMedia(message),
+    )
+  ) {
+    const error: BackendError = new Error(
+      'Ollama takes image data, not links. Send the image as a data: URL, or set media.policy to "strip" to leave it out.',
+    );
+    error.status = 400;
+    throw error;
+  }
   const dropped = new Set(
     messagesOf(body)
       .flatMap(messageMedia)

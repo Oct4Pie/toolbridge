@@ -23,7 +23,7 @@ import {
   toLegacyFunctionResponse,
   useLegacyFunctionStream,
 } from "../utils/legacyFunctions.js";
-import { noteMediaOllamaDrops } from "../utils/media/mediaPolicy.js";
+import { prepareMediaForOllama } from "../utils/media/mediaPolicy.js";
 import { validateTools } from "../utils/toolValidation.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
@@ -226,7 +226,7 @@ const chatCompletionsHandler = async (
 
       const translated = await translationService.translateRequest(
         !managed && targetFormat === FORMAT_OLLAMA
-          ? noteMediaOllamaDrops(req.body)
+          ? prepareMediaForOllama(req.body)
           : req.body,
         clientProvider,
         targetProviderForTranslate,
