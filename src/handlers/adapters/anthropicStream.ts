@@ -18,10 +18,28 @@ function argumentText(args: unknown): string {
   return args ? JSON.stringify(args) : "";
 }
 
-interface OpenBlock {
-  index: number;
+interface Block {
   kind: "text" | "tool";
-  key?: unknown;
+  start: UnknownRecord;
+  callId?: unknown;
+  /** The text or the arguments received so far. */
+  received: string;
+}
+
+/** Whether nothing more can come for a block, so the next one can start. */
+function isComplete({ kind, received }: Block): boolean {
+  if (kind === "text") {
+    return true;
+  }
+  if (!received.trimEnd().endsWith("}")) {
+    return false;
+  }
+  try {
+    JSON.parse(received);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface StreamSink {
@@ -30,16 +48,19 @@ export interface StreamSink {
   send(text: string): void;
 }
 
-/** Turns Chat Completions stream chunks into Anthropic Messages events. */
+/**
+ * Turns Chat Completions stream chunks into Anthropic Messages events. These
+ * send one block at a time, but a backend may mix the pieces of parallel calls.
+ */
 export class MessageStream {
   started = false;
   ended = false;
-  private block: OpenBlock | undefined;
-  private nextIndex = 0;
-  private sawTools = false;
+  /** The first block is being sent, and the others wait until it's complete. */
+  private readonly blocks: Block[] = [];
+  private readonly calls = new Map<unknown, Block>();
+  private index = 0;
   private finish: unknown = null;
   private usage: unknown;
-  private toolCount = 0;
 
   constructor(
     private readonly sink: StreamSink,
@@ -94,12 +115,14 @@ export class MessageStream {
       return;
     }
     this.start();
-    this.close();
+    while (this.blocks.length > 0) {
+      this.next();
+    }
     const usage = usageFrom(this.usage, this.inputEstimate);
     this.event("message_delta", {
       type: "message_delta",
       delta: {
-        stop_reason: stopReason(this.finish, this.sawTools),
+        stop_reason: stopReason(this.finish, this.calls.size > 0),
         stop_sequence: null,
       },
       usage: {
@@ -147,65 +170,88 @@ export class MessageStream {
   }
 
   private text(text: string): void {
-    if (this.block?.kind !== "text") {
-      this.open("text", { type: "text", text: "" });
-    }
-    this.delta({ type: "text_delta", text });
+    const last = this.blocks.at(-1);
+    this.add(
+      last?.kind === "text"
+        ? last
+        : this.queue("text", { type: "text", text: "" }),
+      text,
+    );
   }
 
   private tool(call: UnknownRecord): void {
     const fn = isRecord(call["function"]) ? call["function"] : {};
-    const key = call["index"] ?? call["id"] ?? `call-${this.toolCount}`;
-    if (this.block?.kind !== "tool" || this.block.key !== key) {
-      this.toolCount += 1;
-      this.sawTools = true;
-      this.open(
-        "tool",
-        {
-          type: "tool_use",
-          id: toolUseId(call["id"]),
-          name: String(fn["name"] ?? ""),
-          input: {},
-        },
-        key,
-      );
+    const key = call["index"] ?? call["id"] ?? `call-${this.calls.size}`;
+    let block = this.calls.get(key);
+    // Some backends number every call 0, so a name can also start a new one.
+    const reused =
+      block !== undefined &&
+      Boolean(fn["name"]) &&
+      (call["id"] ? call["id"] !== block.callId : !this.blocks.includes(block));
+    if (!block || reused) {
+      block = this.queue("tool", {
+        type: "tool_use",
+        id: toolUseId(call["id"]),
+        name: String(fn["name"] ?? ""),
+        input: {},
+      });
+      block.callId = call["id"];
+      this.calls.set(key, block);
     }
-    const partial = argumentText(fn["arguments"]);
-    if (partial !== "") {
-      this.delta({ type: "input_json_delta", partial_json: partial });
+    this.add(block, argumentText(fn["arguments"]));
+  }
+
+  private queue(kind: Block["kind"], start: UnknownRecord): Block {
+    const block = { kind, start, received: "" };
+    this.blocks.push(block);
+    if (this.blocks.length === 1) {
+      this.open(block);
+    }
+    return block;
+  }
+
+  private add(block: Block, piece: string): void {
+    block.received += piece;
+    if (block === this.blocks[0]) {
+      this.delta(block, piece);
+    }
+    while (this.blocks[1] && this.blocks[0] && isComplete(this.blocks[0])) {
+      this.next();
     }
   }
 
-  private open(
-    kind: OpenBlock["kind"],
-    block: UnknownRecord,
-    key?: unknown,
-  ): void {
-    this.close();
-    this.block = { index: this.nextIndex, kind, key };
-    this.nextIndex += 1;
+  /** Ends the first block and sends what the one after it has so far. */
+  private next(): void {
+    this.event("content_block_stop", {
+      type: "content_block_stop",
+      index: this.index,
+    });
+    this.index += 1;
+    this.blocks.shift();
+    if (this.blocks[0]) {
+      this.open(this.blocks[0]);
+      this.delta(this.blocks[0], this.blocks[0].received);
+    }
+  }
+
+  private open(block: Block): void {
     this.event("content_block_start", {
       type: "content_block_start",
-      index: this.block.index,
-      content_block: block,
+      index: this.index,
+      content_block: block.start,
     });
   }
 
-  private delta(delta: UnknownRecord): void {
-    this.event("content_block_delta", {
-      type: "content_block_delta",
-      index: this.block?.index ?? 0,
-      delta,
-    });
-  }
-
-  private close(): void {
-    if (this.block) {
-      this.event("content_block_stop", {
-        type: "content_block_stop",
-        index: this.block.index,
+  private delta({ kind }: Block, piece: string): void {
+    if (piece !== "") {
+      this.event("content_block_delta", {
+        type: "content_block_delta",
+        index: this.index,
+        delta:
+          kind === "text"
+            ? { type: "text_delta", text: piece }
+            : { type: "input_json_delta", partial_json: piece },
       });
-      this.block = undefined;
     }
   }
 
