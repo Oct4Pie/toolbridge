@@ -54,7 +54,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // OpenRouter sends {"error": {...}} mid-stream, Ollama sends {"error": "..."}.
 function upstreamError(chunk: unknown): string | undefined {
-  if (!isRecord(chunk) || chunk["error"] === undefined) {
+  if (!isRecord(chunk) || !chunk["error"]) {
     return undefined;
   }
   const error = chunk["error"];

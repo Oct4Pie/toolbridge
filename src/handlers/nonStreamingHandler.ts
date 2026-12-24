@@ -4,15 +4,12 @@ import {
   translationService,
   formatDetectionService,
 } from "../services/index.js";
-import {
-  extractErrorMessage,
-  createOpenAIErrorPayload,
-  createOllamaErrorPayload,
-} from "../utils/http/errorResponseHandler.js";
+import { extractErrorMessage } from "../utils/http/errorResponseHandler.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 
 import type {
+  BackendError,
   OllamaEndpoint,
   OllamaResponse,
   OllamaResponseFields,
@@ -248,17 +245,11 @@ async function convertNonStreamingResponse(
       errorMessage,
     );
 
-    const fullMessage = `Failed to convert backend response from ${backendFormat} to ${clientFormat}. Details: ${errorMessage}`;
-
-    if (clientFormat === FORMAT_OPENAI) {
-      return createOpenAIErrorPayload(fullMessage, "proxy_conversion_error");
-    }
-
-    if (clientFormat === FORMAT_OLLAMA) {
-      return createOllamaErrorPayload(fullMessage);
-    }
-
-    return { error: fullMessage };
+    const failure: BackendError = new Error(
+      `Failed to convert backend response from ${backendFormat} to ${clientFormat}. Details: ${errorMessage}`,
+    );
+    failure.status = 502;
+    throw failure;
   }
 }
 

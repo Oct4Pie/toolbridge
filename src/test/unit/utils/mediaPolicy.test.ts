@@ -61,7 +61,11 @@ function backend(answer: (messages: Message[]) => Reply): void {
       config,
       data:
         reply === "ok"
-          ? { message: { role: "assistant", content: "ok" }, done: true }
+          ? {
+              choices: [{ message: { role: "assistant", content: "ok" } }],
+              message: { role: "assistant", content: "ok" },
+              done: true,
+            }
           : { error: { message: reply.message } },
     };
     if (reply === "ok") {
