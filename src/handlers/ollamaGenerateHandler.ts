@@ -17,6 +17,7 @@ import { validateTools } from "../utils/toolValidation.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 import { handleNonStreamingResponse } from "./nonStreamingHandler.js";
+import { ollamaDoneChunk } from "./stream/components/ollamaChunks.js";
 
 import type {
   OpenAITool,
@@ -49,6 +50,38 @@ function promptToMessages(
   ];
 }
 
+const isFilled = (value: unknown): boolean =>
+  Array.isArray(value) ? value.length > 0 : Boolean(value);
+
+/** The fields in use that a chat can't carry: they are about the prompt itself. */
+function promptOnlyFields(body: OllamaRequest): string[] {
+  const { raw, suffix, template, context } = body;
+  return Object.entries({ raw, suffix, template, context })
+    .filter(([, value]) => isFilled(value))
+    .map(([name]) => `"${name}"`);
+}
+
+/** Whether even an Ollama backend has to get the request as a chat. */
+function needsChat(body: OllamaRequest): boolean {
+  if (isFilled(body.messages) || !body.prompt) {
+    return isFilled(body.messages);
+  }
+  // media.policy "strip" replaces refused images in chat messages.
+  const mayStripImages =
+    isFilled(body.images) &&
+    configService.getMediaPolicy() === "strip" &&
+    promptOnlyFields(body).length === 0;
+  return isFilled(body.tools) || mayStripImages;
+}
+
+/** Ollama's answer to an empty prompt, which loads or unloads the model. */
+function loadedReply({ model, keep_alive }: OllamaRequest): unknown {
+  const unload = Number.parseFloat(String(keep_alive)) === 0;
+  return ollamaDoneChunk("generate", model, {
+    done_reason: unload ? "unload" : "load",
+  });
+}
+
 const ollamaGenerateHandler = async (
   req: GenerateRequest,
   res: Response,
@@ -65,25 +98,6 @@ const ollamaGenerateHandler = async (
       "OLLAMA GENERATE",
     );
     return;
-  }
-
-  if (
-    !req.body.prompt &&
-    (!Array.isArray(req.body.messages) || req.body.messages.length === 0)
-  ) {
-    sendValidationError(
-      res,
-      'Missing "prompt" or "messages" in request body',
-      "OLLAMA GENERATE",
-    );
-    return;
-  }
-
-  if (req.body.prompt && !req.body.messages) {
-    req.body.messages = promptToMessages(req.body.prompt, req.body);
-    logger.debug(
-      "[FORMAT] Converted Ollama prompt to messages array for generate endpoint",
-    );
   }
 
   const clientFormat: RequestFormat = FORMAT_OLLAMA;
@@ -109,17 +123,50 @@ const ollamaGenerateHandler = async (
     : [];
   const knownToolNames = extractToolNames(originalTools);
 
+  const { messages, ...generateRequest } = req.body;
+  const { prompt } = generateRequest;
+  // Ollama gets the request as it is, so that all of its options work.
+  const passOn = backendTargetFormat === FORMAT_OLLAMA && !needsChat(req.body);
+
+  if (!passOn) {
+    if (!prompt && !isFilled(messages)) {
+      res.json(loadedReply(req.body));
+      return;
+    }
+    const promptOnly = promptOnlyFields(req.body);
+    if (promptOnly.length > 0) {
+      const reason =
+        backendTargetFormat === FORMAT_OLLAMA
+          ? "together with tools or messages"
+          : "here: the backend takes chat messages, not prompts. If it has /v1/completions, use that instead";
+      sendValidationError(
+        res,
+        `${promptOnly.join(", ")} can't be used ${reason}`,
+        "OLLAMA GENERATE",
+      );
+      return;
+    }
+    if (prompt && !isFilled(messages)) {
+      req.body.messages = promptToMessages(prompt, req.body);
+      logger.debug(
+        "[FORMAT] Converted Ollama prompt to messages array for generate endpoint",
+      );
+    }
+  }
+
   try {
     logger.debug(
       `[FORMAT] Translating generate request: ${clientProvider} -> ${backendProvider}`,
     );
-    const backendPayload = await translationService.translateRequest(
-      req.body,
-      clientProvider,
-      backendProvider,
-      knownToolNames,
-      configService.shouldPassTools(req.headers),
-    );
+    const backendPayload = passOn
+      ? generateRequest
+      : await translationService.translateRequest(
+          req.body,
+          clientProvider,
+          backendProvider,
+          knownToolNames,
+          configService.shouldPassTools(req.headers),
+        );
     logger.debugJson(
       "[CONVERTED REQUEST] Payload for backend:",
       backendPayload,

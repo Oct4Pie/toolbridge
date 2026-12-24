@@ -193,6 +193,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
       "prompt_eval_duration",
       "eval_count",
       "eval_duration",
+      "context",
     ] as const;
     const out: Record<string, unknown> = {};
     for (const key of keys) {

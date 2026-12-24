@@ -238,7 +238,10 @@ class BackendServiceImpl implements BackendService {
     if (format === FORMAT_OLLAMA) {
       const baseUrl = configService.getOllamaBackendUrl();
       apiUrl = baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl;
-      endpointPath = OLLAMA_ENDPOINTS.CHAT;
+      endpointPath =
+        "messages" in backendPayload
+          ? OLLAMA_ENDPOINTS.CHAT
+          : OLLAMA_ENDPOINTS.GENERATE;
     } else {
       apiUrl = configService.getOpenAIChatUrl();
     }

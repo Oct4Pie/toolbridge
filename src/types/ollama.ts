@@ -65,6 +65,7 @@ export type OllamaStreamChunkFields = {
   prompt_eval_duration?: number;
   eval_count?: number;
   eval_duration?: number;
+  context?: number[];
   choices?: import("./openai.js").OpenAIStreamChunk["choices"];
 };
 
@@ -107,6 +108,7 @@ export interface OllamaRequest {
   };
   think?: boolean | string;
   template?: string;
+  suffix?: string;
   context?: number[];
   raw?: boolean;
   keep_alive?: string | number;

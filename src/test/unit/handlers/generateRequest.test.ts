@@ -100,27 +100,18 @@ describe("/api/generate request", () => {
     );
   });
 
-  it("sends images to an Ollama backend as images", async () => {
+  it("sends the system prompt to an OpenAI backend", async () => {
     assert.deepEqual(
-      await sentToBackend("ollama", { prompt: "Describe", images: [PNG] }),
-      [{ role: "user", content: "Describe", images: [PNG] }],
+      await sentToBackend("openai", {
+        prompt: "Hi",
+        system: "Answer in French",
+      }),
+      [
+        { role: "system", content: "Answer in French" },
+        { role: "user", content: "Hi" },
+      ],
     );
   });
-
-  for (const backend of ["openai", "ollama"] as const) {
-    it(`sends the system prompt to an ${backend} backend`, async () => {
-      assert.deepEqual(
-        await sentToBackend(backend, {
-          prompt: "Hi",
-          system: "Answer in French",
-        }),
-        [
-          { role: "system", content: "Answer in French" },
-          { role: "user", content: "Hi" },
-        ],
-      );
-    });
-  }
 
   it("sends a bare prompt, or an empty system prompt, as one message", async () => {
     const hi = [{ role: "user", content: "Hi" }];
