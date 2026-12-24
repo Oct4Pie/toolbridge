@@ -12,7 +12,6 @@ import {
 } from "./core/XmlBalancer.js";
 import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./processing/PartialToolExtractor.js";
 import { escapeRegExp } from "./utils/escapeRegExp.js";
-import { parseJSONToolCall } from "./utils/jsonFallback.js";
 import { unwrapFencedArguments } from "./utils/markdownFences.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
 import { parseStartTag, readUntil } from "./utils/xmlParsing.js";
@@ -249,8 +248,7 @@ export const extractToolCallsFromWrapper = (
 
 /** How to read a call once it is found, with its arguments' declared types. */
 export const extractorsFor = (schemas?: ToolSchemas): CallExtractors => ({
-  extractOne: (text, tools) =>
-    extractToolCall(text, tools, schemas) ?? parseJSONToolCall(text, tools),
+  extractOne: (text, tools) => extractToolCall(text, tools, schemas),
   extractWrapped: (text, tools) =>
     extractToolCallsFromWrapper(text, tools, schemas),
 });

@@ -4,6 +4,7 @@ import { readAllCalls } from "../core/CallReader.js";
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 import { extractorsFor } from "../toolCallParser.js";
 
+import { parseJSONReply } from "./jsonFallback.js";
 import { removeFencesAroundCalls } from "./markdownFences.js";
 
 import type { ExtractedToolCall, ToolSchemas } from "../../../types/index.js";
@@ -44,10 +45,7 @@ export function extractToolCallsUnified(
   const call = cutOff
     ? extractors.extractOne(processedText.slice(cutOff.start), [cutOff.name])
     : extractors.extractOne(processedText, knownToolNames);
-  if (!call) {
-    logger.debug("[Unified Extraction] No tool calls found");
-  }
-  return call ? [call] : [];
+  return call ? [call] : parseJSONReply(processedText, knownToolNames);
 }
 
 export function extractToolCallUnified(

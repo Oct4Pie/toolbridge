@@ -1,3 +1,5 @@
+import { parseJSONCalls, parseJSONReply } from "../utils/jsonFallback.js";
+
 import {
   locateAll,
   locateToolCalls,
@@ -39,13 +41,15 @@ export const readCallsAt = (
   extractors: CallExtractors,
 ): ExtractedToolCall[] => {
   const span = text.slice(call.start, call.end);
+  const inner = text.slice(call.innerStart, call.innerEnd);
   if (!call.complete) {
-    return locateToolCalls(span, knownToolNames).flatMap(
-      (inner) =>
-        extractors.extractOne(span.slice(inner.start, inner.end), [
-          inner.name,
-        ]) ?? [],
-    );
+    const elements = locateToolCalls(span, knownToolNames);
+    return call.kind === "wrapper" && elements.length === 0
+      ? parseJSONReply(inner, knownToolNames)
+      : elements.flatMap(
+          ({ name, start, end }) =>
+            extractors.extractOne(span.slice(start, end), [name]) ?? [],
+        );
   }
   if (call.kind === "wrapper") {
     const calls = extractors.extractWrapped(
@@ -57,7 +61,12 @@ export const readCallsAt = (
     }
   }
   const single = extractors.extractOne(span, knownToolNames);
-  return single ? [single] : [];
+  if (single) {
+    return [single];
+  }
+  return locateToolCalls(span, knownToolNames).length === 0
+    ? parseJSONCalls(inner, knownToolNames)
+    : [];
 };
 
 /** Every tool call in a reply, in a wrapper or not, in the order written. */
