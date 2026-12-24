@@ -42,6 +42,7 @@ import openaiModelsHandler from "./handlers/openaiModelsHandler.js";
 import { logger } from "./logging/index.js";
 import { createClientAuth } from "./server/clientAuth.js";
 import genericProxy, { restrictProxyRoutes } from "./server/genericProxy.js";
+import { jsonBody } from "./server/jsonBody.js";
 import ollamaProxy from "./server/ollamaProxy.js";
 import { modelService } from "./services/index.js";
 
@@ -77,54 +78,34 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-app.post(
-  OPENAI_ENDPOINTS.CHAT_COMPLETIONS,
-  express.json({ limit: "50mb" }),
-  chatCompletionsHandler,
-);
+app.post(OPENAI_ENDPOINTS.CHAT_COMPLETIONS, jsonBody, chatCompletionsHandler);
 
-app.post("/v1/messages", express.json({ limit: "50mb" }), messagesHandler);
-app.post(
-  "/v1/messages/count_tokens",
-  express.json({ limit: "50mb" }),
-  countTokensHandler,
-);
+app.post("/v1/messages", jsonBody, messagesHandler);
+app.post("/v1/messages/count_tokens", jsonBody, countTokensHandler);
 
 app.post(
   OPENAI_ENDPOINTS.RESPONSES,
-  express.json({ limit: "50mb" }),
+  jsonBody,
   responsesHandler(chatCompletionsHandler),
 );
 app.post(
   `${OPENAI_ENDPOINTS.RESPONSES}/input_tokens`,
-  express.json({ limit: "50mb" }),
+  jsonBody,
   inputTokensHandler,
 );
 app.get(`${OPENAI_ENDPOINTS.RESPONSES}/:id`, storedResponseHandler);
 app.delete(`${OPENAI_ENDPOINTS.RESPONSES}/:id`, storedResponseHandler);
 
-app.post(
-  OLLAMA_ENDPOINTS.CHAT,
-  express.json({ limit: "50mb" }),
-  chatCompletionsHandler,
-);
+app.post(OLLAMA_ENDPOINTS.CHAT, jsonBody, chatCompletionsHandler);
 
-app.post(
-  OLLAMA_ENDPOINTS.GENERATE,
-  express.json({ limit: "50mb" }),
-  ollamaGenerateHandler,
-);
+app.post(OLLAMA_ENDPOINTS.GENERATE, jsonBody, ollamaGenerateHandler);
 
 app.get(OPENAI_ENDPOINTS.MODELS, openaiModelsHandler);
 app.get(`${OPENAI_ENDPOINTS.MODELS}/:model`, openaiModelInfoHandler);
 
 if (SERVING_MODE === "ollama") {
   app.get(OLLAMA_ENDPOINTS.TAGS, ollamaTagsHandler);
-  app.post(
-    OLLAMA_ENDPOINTS.SHOW,
-    express.json({ limit: "50mb" }),
-    ollamaShowHandler,
-  );
+  app.post(OLLAMA_ENDPOINTS.SHOW, jsonBody, ollamaShowHandler);
 
   if (!IS_OLLAMA_MODE) {
     app.get(OLLAMA_ENDPOINTS.VERSION, ollamaVersionHandler);
