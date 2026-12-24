@@ -7,6 +7,7 @@ import {
   resolveModel,
   thinkFromEffort,
 } from "./OllamaHelpers.js";
+import { toOllamaFormat } from "./responseFormat.js";
 
 import type { OllamaMessage, OllamaRequest } from "../../../types/ollama.js";
 import type {
@@ -210,10 +211,7 @@ export class OllamaRequestConverter {
       model: await resolveModel(request.model),
       messages: this.convertMessagesFromGeneric(request.messages),
       ...(request.stream !== undefined && { stream: request.stream }),
-      ...(request.responseFormat === "json_object" && { format: "json" }),
-      ...(isRecord(request.responseFormat) && {
-        format: request.responseFormat.json_schema.schema,
-      }),
+      ...toOllamaFormat(request.responseFormat),
     };
 
     const ollamaExt = request.extensions?.ollama;

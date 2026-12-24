@@ -97,7 +97,12 @@ export function normalizeCustomTools(
 ): Set<string> {
   applyAllowedTools(body);
   const shimmed = new Set<string>();
-  if (native || !Array.isArray(body["tools"])) {
+  if (native) {
+    return shimmed;
+  }
+  // The history can have calls to tools that this request doesn't offer.
+  shimHistory(body["messages"]);
+  if (!Array.isArray(body["tools"])) {
     return shimmed;
   }
   body["tools"] = body["tools"].map((tool: unknown) => {
@@ -119,7 +124,6 @@ export function normalizeCustomTools(
       function: { name: custom["name"] },
     };
   }
-  shimHistory(body["messages"]);
   return shimmed;
 }
 

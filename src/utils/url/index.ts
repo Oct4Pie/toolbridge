@@ -1,6 +1,6 @@
 import { configService } from "../../services/configService.js";
 
-const normalizeBase = (base: string): string => base.replace(/\/+$/, "");
+import { addPath, addQuery, splitUrl } from "./addPath.js";
 
 const normalizePath = (path?: string): string => {
   if (!path) {
@@ -16,7 +16,7 @@ export const getProxyBaseUrl = (): string => {
 };
 
 export const buildProxyUrl = (path?: string): string => {
-  return `${normalizeBase(getProxyBaseUrl())}${normalizePath(path)}`;
+  return addPath(getProxyBaseUrl(), normalizePath(path));
 };
 
 export const getBackendBaseUrl = (): string => {
@@ -24,7 +24,7 @@ export const getBackendBaseUrl = (): string => {
 };
 
 export const buildBackendUrl = (path?: string): string => {
-  return `${normalizeBase(getBackendBaseUrl())}${normalizePath(path)}`;
+  return addPath(getBackendBaseUrl(), normalizePath(path));
 };
 
 export const getOpenAIBackendBaseUrl = (): string => {
@@ -32,7 +32,7 @@ export const getOpenAIBackendBaseUrl = (): string => {
 };
 
 export const buildOpenAIBackendUrl = (path?: string): string => {
-  return `${normalizeBase(getOpenAIBackendBaseUrl())}${normalizePath(path)}`;
+  return addPath(getOpenAIBackendBaseUrl(), normalizePath(path));
 };
 
 export const getOllamaBackendBaseUrl = (): string => {
@@ -40,14 +40,13 @@ export const getOllamaBackendBaseUrl = (): string => {
 };
 
 export const buildOllamaBackendUrl = (path?: string): string => {
-  return `${normalizeBase(getOllamaBackendBaseUrl())}${normalizePath(path)}`;
+  return addPath(getOllamaBackendBaseUrl(), normalizePath(path));
 };
 
 export const joinOpenAIApiPath = (base: string, path?: string): string => {
-  const root = normalizeBase(base)
-    .replace(/\/chat\/completions$/, "")
-    .replace(/\/v1$/, "");
-  return `${root}/v1${normalizePath(path)}`;
+  const { address, query } = splitUrl(base);
+  const root = address.replace(/\/chat\/completions$/, "").replace(/\/v1$/, "");
+  return addQuery(`${root}/v1${normalizePath(path)}`, query);
 };
 
 /**
@@ -68,6 +67,7 @@ export const resolveOpenAIModelsUrl = (
   if (/^https?:\/\//i.test(path)) {
     return path;
   }
-  return `${normalizeBase(base)}${normalizePath(path)}`;
+  return addPath(base, normalizePath(path));
 };
+export { addPath, addQuery, splitUrl } from "./addPath.js";
 export { resolveOpenAIChatUrl } from "./chatUrl.js";
