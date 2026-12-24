@@ -48,7 +48,7 @@ export class MessageStream {
   ) {}
 
   chunk(chunk: UnknownRecord): void {
-    if (chunk["error"] !== undefined) {
+    if (chunk["error"]) {
       this.fail(500, chunk);
       return;
     }

@@ -58,7 +58,7 @@ export class ResponsesStream {
     if (this.ended) {
       return;
     }
-    if (chunk["error"] !== undefined) {
+    if (chunk["error"]) {
       const { message, code } = streamErrorOf(chunk["error"]);
       this.fail(message, code);
       return;

@@ -34,7 +34,7 @@ function chatUrlWithConfig(backends: Record<string, unknown>): string {
       let url = "";
       axios.defaults.adapter = async (config) => {
         url = config.url;
-        return { config, data: {}, headers: {}, status: 200, statusText: "OK" };
+        return { config, data: { choices: [{}] }, headers: {}, status: 200, statusText: "OK" };
       };
       const { backendService } = await import(${JSON.stringify(backendServiceModule)});
       await backendService.sendRequest({ model: "m", messages: [] }, false, "openai", "openai");

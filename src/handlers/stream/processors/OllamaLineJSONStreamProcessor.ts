@@ -91,7 +91,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
       this.state.model = response.model;
     }
     const error = (response as { error?: unknown }).error;
-    if (error !== undefined) {
+    if (error) {
       this.fail(typeof error === "string" ? error : JSON.stringify(error));
       return;
     }

@@ -91,7 +91,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       this.state.model = chunk.model;
     }
 
-    if ((chunk as { error?: unknown }).error !== undefined) {
+    if ((chunk as { error?: unknown }).error) {
       // OpenRouter reports mid-stream failures this way; pass it on and stop.
       this.sendSSE(chunk);
       this.closeWithoutDone();

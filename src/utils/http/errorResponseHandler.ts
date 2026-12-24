@@ -216,25 +216,3 @@ export function handleStreamingBackendError(
     );
   }
 }
-
-export function createOpenAIErrorPayload(
-  message: string,
-  type: string = "proxy_error",
-): Record<string, unknown> {
-  return {
-    object: "error",
-    message,
-    type,
-    code: null,
-    param: null,
-  };
-}
-
-export function createOllamaErrorPayload(
-  message: string,
-): Record<string, unknown> {
-  return {
-    error: message,
-    done: true,
-  };
-}

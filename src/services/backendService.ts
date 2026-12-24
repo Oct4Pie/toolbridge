@@ -10,6 +10,7 @@ import { upstreamErrorMessage } from "../utils/http/errorResponseHandler.js";
 import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
 import { sendWithMediaPolicy } from "../utils/media/mediaPolicy.js";
 
+import { checkReply } from "./backendReply.js";
 import { configService } from "./configService.js";
 
 import type { BackendService } from "./contracts.js";
@@ -265,7 +266,7 @@ class BackendServiceImpl implements BackendService {
         `[BACKEND RESPONSE] Status: ${response.status} (${response.headers["content-type"] ?? "N/A"})`,
       );
 
-      return response.data;
+      return await checkReply(response, format);
     } catch (error: unknown) {
       throw await this.handleRequestError(
         error as AxiosError,
