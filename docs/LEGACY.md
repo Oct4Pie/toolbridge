@@ -47,8 +47,8 @@ returns the backend's error.
 
 The default prompts for XML tool calls. Enable native tools with `tools.passTools`,
 `TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
-default reminder threshold is 10 messages or roughly 3,000 tokens. The default stream
-buffer is 1 MiB and the default connection timeout is 120 seconds.
+default reminder threshold is 10 messages or roughly 3,000 tokens. The default
+connection timeout is 120 seconds.
 
 Anthropic clients can use `POST /v1/messages` and `/v1/messages/count_tokens` (a rough
 estimate). Requests become chat completions, so XML tool calls work there too. Thinking
