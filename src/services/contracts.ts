@@ -54,6 +54,7 @@ export interface BackendService {
     provider: string,
     authHeader?: string,
     headers?: Record<string, string | string[] | undefined>,
+    signal?: AbortSignal,
   ): Promise<unknown | Readable>;
 }
 

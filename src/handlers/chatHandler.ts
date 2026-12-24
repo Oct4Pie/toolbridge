@@ -12,6 +12,7 @@ import {
   toCustomToolResponse,
   useCustomToolStream,
 } from "../utils/customTools.js";
+import { clientSignal } from "../utils/http/clientSignal.js";
 import {
   handleStreamingBackendError,
   sendValidationError,
@@ -254,6 +255,7 @@ const chatCompletionsHandler = async (
       backendResponseOrStream = result.body as
         OpenAIResponse | OllamaResponse | Readable;
     } else {
+      const signal = clientSignal(res);
       let backendPayload: unknown =
         await translateForBackend(backendTargetFormat);
 
@@ -273,6 +275,7 @@ const chatCompletionsHandler = async (
           targetProvider,
           clientAuthHeader,
           clientHeaders,
+          signal,
         )) as OpenAIResponse | OllamaResponse | Readable;
       } catch (error: unknown) {
         if (
@@ -306,6 +309,7 @@ const chatCompletionsHandler = async (
           targetProvider,
           undefined,
           clientHeaders,
+          signal,
         )) as OpenAIResponse | OllamaResponse | Readable;
       }
     }
@@ -380,6 +384,10 @@ const chatCompletionsHandler = async (
   } catch (error: unknown) {
     if (managed) {
       throw error;
+    }
+    if (res.destroyed) {
+      logger.info("[CHAT HANDLER] The client left before the reply started.");
+      return;
     }
     handleStreamingBackendError(
       res,
