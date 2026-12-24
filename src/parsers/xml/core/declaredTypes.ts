@@ -44,7 +44,7 @@ const typeOfValue = (value: unknown): string =>
   value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
 
 /** The types a schema allows, each with the schema that describes it. */
-const allowedTypes = (
+export const allowedTypes = (
   schema: unknown,
   root: Schema | undefined,
   depth = 0,

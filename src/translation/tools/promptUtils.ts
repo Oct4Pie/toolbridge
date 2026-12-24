@@ -1,17 +1,13 @@
 import { isRecord } from "../utils/typeGuards.js";
 
+import { describeParameters, exampleArguments } from "./describeParameters.js";
+
 import type {
   OpenAIFunction,
   OpenAITool,
   OpenAIMessage,
 } from "../../types/index.js";
 import type { GenericTool } from "../types/index.js";
-
-interface ToolParameter {
-  type?: string;
-  description?: string;
-  [key: string]: unknown;
-}
 
 function normalizeGenericTools(tools: GenericTool[] = []): OpenAITool[] {
   if (!Array.isArray(tools) || tools.length === 0) {
@@ -32,12 +28,15 @@ function normalizeGenericTools(tools: GenericTool[] = []): OpenAITool[] {
       if (isRecord(rawParams)) {
         const properties = (rawParams as Record<string, unknown>)["properties"];
         const required = (rawParams as Record<string, unknown>)["required"];
+        const { $defs, definitions } = rawParams as Record<string, unknown>;
 
         parameters = {
           type: "object",
           properties: isRecord(properties)
             ? (properties as Record<string, unknown>)
             : {},
+          ...(isRecord($defs) && { $defs }),
+          ...(isRecord(definitions) && { definitions }),
         };
 
         if (Array.isArray(required)) {
@@ -75,29 +74,12 @@ function formatToolsForBackendPromptXML(tools: OpenAITool[] = []): string {
   const toolDefinitions = tools
     .map((tool) => {
       const { name, description, parameters } = tool.function;
-      const props = parameters.properties as Record<string, ToolParameter>;
-      const required = new Set(parameters.required ?? []);
-
-      const paramLines = Object.entries(props)
-        .map(([pName, pSchema]) => {
-          const isReq = required.has(pName) ? "true" : "false";
-          const safeDesc = (pSchema.description ?? "No description")
-            .replace(/"/g, "&quot;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;");
-          const type = pSchema.type ?? "string";
-
-          return `      <parameter name="${pName}" type="${type}" required="${isReq}">
-        <description>${safeDesc}</description>
-      </parameter>`;
-        })
-        .join("\n");
 
       return `  <tool_definition>
     <name>${name}</name>
     <description>${description ?? "No description"}</description>
     <parameters>
-${paramLines}
+${describeParameters(parameters)}
     </parameters>
   </tool_definition>`;
     })
@@ -107,32 +89,9 @@ ${paramLines}
   let exampleUsage = "";
 
   if (firstTool) {
-    const props = firstTool.parameters.properties as Record<
-      string,
-      ToolParameter
-    >;
-    const entries = Object.entries(props).slice(0, 3);
-
-    let innerXML = "";
-    if (entries.length > 0) {
-      innerXML = entries
-        .map(([key, schema]) => {
-          const val =
-            schema.type === "number"
-              ? "42"
-              : schema.type === "boolean"
-                ? "true"
-                : "example_value";
-          return `    <${key}>${val}</${key}>`;
-        })
-        .join("\n");
-    } else {
-      innerXML = `    <!-- No parameters -->`;
-    }
-
     exampleUsage = `<toolbridge_calls>
   <${firstTool.name}>
-${innerXML}
+${exampleArguments(firstTool.parameters)}
   </${firstTool.name}>
 </toolbridge_calls>`;
   } else {
@@ -157,7 +116,8 @@ ${toolDefinitions}
 1. Analyze the request step-by-step.
 2. If tool needed, wrap call in <toolbridge_calls>...</toolbridge_calls>
 3. Root element = tool name. Nested elements = parameters.
-4. Output RAW XML only.
+4. A list has one <item> element per entry. An object has one element per field.
+5. Output RAW XML only.
 </instructions>
 
 <examples>

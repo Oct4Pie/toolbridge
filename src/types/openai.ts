@@ -35,6 +35,8 @@ export interface OpenAIFunction {
     type: "object";
     properties: Record<string, unknown>;
     required?: string[];
+    $defs?: unknown;
+    definitions?: unknown;
   };
 }
 
@@ -76,9 +78,7 @@ export interface OpenAIRequest {
   messages: OpenAIMessage[];
   tools?: OpenAITool[];
   tool_choice?:
-    | "none"
-    | "auto"
-    | { type: "function"; function: { name: string } };
+    "none" | "auto" | { type: "function"; function: { name: string } };
   temperature?: number;
   top_p?: number;
   max_tokens?: number;
