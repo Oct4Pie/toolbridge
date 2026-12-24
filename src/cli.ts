@@ -11,7 +11,16 @@ import { parseArgs } from "node:util";
 import { runDoctor, type Result } from "./doctor/doctor.js";
 import { parseReport } from "./doctor/report.js";
 
-const usage = `ToolBridge Doctor
+const usage = `ToolBridge
+
+  toolbridge start     Start the proxy
+  toolbridge doctor    Check how a local inference server handles tool calls
+
+start reads .env and config.json from the current folder. Both are optional.
+For a local Ollama, BACKEND_MODE=ollama is enough. For another service, set
+BACKEND_LLM_BASE_URL and BACKEND_LLM_API_KEY. PROXY_PORT changes the port, 3100.`;
+
+const doctorUsage = `ToolBridge Doctor
 
   toolbridge doctor --url URL [--model ID] [--json] [--out FILE] [--timeout SECONDS]
   toolbridge doctor --url URL --out FILE --server NAME --version VERSION --quant QUANT
@@ -167,18 +176,35 @@ async function diagnose(values: Values) {
   }
 }
 
+async function start(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: { help: { type: "boolean", short: "h" } },
+  });
+  if (values.help) {
+    console.log(usage);
+    return;
+  }
+  // Like the --no-deprecation of npm start.
+  Object.assign(process, { noDeprecation: true });
+  await import("./index.js");
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if ([undefined, "--help", "-h"].includes(command)) {
     console.log(usage);
     return;
   }
+  if (command === "start") {
+    return start(args);
+  }
   if (command !== "doctor") {
     throw new Error("Unknown command. Run toolbridge --help.");
   }
   const { values, positionals } = readArguments(args);
   if (values.help || !args.length) {
-    console.log(usage);
+    console.log(doctorUsage);
     return;
   }
   if (positionals.length > 1) {
@@ -197,6 +223,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : "Doctor failed");
+  console.error(error instanceof Error ? error.message : "ToolBridge failed");
   process.exitCode = 2;
 });

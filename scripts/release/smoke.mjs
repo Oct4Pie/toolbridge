@@ -1,6 +1,8 @@
-// Start an unpacked bundle with its own launcher and send one chat through it:
+// Start ToolBridge and send one chat through it, from an unpacked bundle with
+// its own launcher, or from a folder where the npm package is installed:
 //
 //   <bundle>/node/node scripts/release/smoke.mjs <bundle>
+//   node scripts/release/smoke.mjs --npm <folder>
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -8,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const bundle = resolve(process.argv[2]);
+const npm = process.argv[2] === "--npm";
+const folder = resolve(process.argv[npm ? 3 : 2]);
 const windows = process.platform === "win32";
 
 async function listen(server) {
@@ -49,10 +52,13 @@ const port = await listen(probe);
 probe.close();
 await once(probe, "close");
 
-const launcher = join(bundle, windows ? "toolbridge.cmd" : "toolbridge.sh");
+const launcher = npm
+  ? join(folder, "node_modules/.bin", windows ? "toolbridge.cmd" : "toolbridge")
+  : join(folder, windows ? "toolbridge.cmd" : "toolbridge.sh");
+const args = npm ? ["start"] : [];
 const proxy = spawn(
   windows ? "cmd.exe" : launcher,
-  windows ? ["/d", "/c", launcher] : [],
+  windows ? ["/d", "/c", launcher, ...args] : args,
   {
     cwd: tmpdir(), // The launcher has to find its own folder.
     env: {
@@ -112,5 +118,5 @@ if (failure) {
   console.error(failure);
   process.exit(1);
 }
-console.log("The bundle starts and answers a chat request.");
+console.log("ToolBridge starts and answers a chat request.");
 process.exit(0);

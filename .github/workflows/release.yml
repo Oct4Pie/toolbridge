@@ -6,8 +6,20 @@ name: release
 #
 # CI and a start of every bundle on its own platform must pass before the
 # GitHub release is created. Its notes are the tag's message, or GitHub's own
-# list of changes for a plain tag. Pull requests that touch the bundles, and
-# manual runs, build and test them without releasing.
+# list of changes for a plain tag. Pull requests that touch the bundles or the
+# npm package, and manual runs, build and test them without releasing.
+#
+# Publishing to npm is off until the repository variable NPM_PUBLISH is "true".
+# It uses npm trusted publishing, so there is no token to store, but npm only
+# offers that for a package that already exists:
+#
+#   1. Publish the first version by hand, from the tagged commit:
+#      npm ci && npm publish
+#   2. Shortly before the next release, add a trusted publisher in the package's
+#      settings on npmjs.com: Oct4Pie/toolbridge, workflow release.yml, no
+#      environment, and allow npm publish. It expires if nothing is published
+#      through it within 2 days.
+#   3. Set NPM_PUBLISH to "true". From then on, every version tag publishes.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
@@ -15,6 +27,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - scripts/release/**
+      - src/cli.ts
+      - package.json
       - package-lock.json
   workflow_dispatch:
 
@@ -89,9 +103,52 @@ jobs:
           tar -xzf out/*-${{ matrix.platform }}.tar.gz
           toolbridge/node/node scripts/release/smoke.mjs toolbridge
 
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: mkdir package && npm pack --pack-destination package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: package
+          if-no-files-found: error
+
+  install:
+    needs: package
+    name: install (${{ matrix.os }}, Node.js ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: "20" }
+          - { os: windows-latest, node: "24" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: package
+      - name: Install and start
+        shell: bash
+        run: |
+          mkdir installed
+          npm install --prefix installed ./package/*.tgz
+          node scripts/release/smoke.mjs --npm installed
+
   release:
     if: github.event_name == 'push'
-    needs: [version, ci, start]
+    needs: [version, ci, start, install]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -134,3 +191,20 @@ jobs:
           \`SHA256SUMS.txt\` has their checksums.
           NOTES
           gh release create "$TAG" out/* --verify-tag --title "ToolBridge $version" --notes-file notes.md
+
+  npm:
+    if: github.event_name == 'push' && vars.NPM_PUBLISH == 'true'
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Proves to npm which workflow is publishing.
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: package
+      - run: npm publish ./package/*.tgz

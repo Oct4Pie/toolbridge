@@ -1,6 +1,6 @@
 {
-  "name": "toolbridge",
-  "version": "1.0.0",
+  "name": "@oct4pie/toolbridge",
+  "version": "2.1.0",
   "description": "OpenAI- and Ollama-compatible tool-calling proxy and gateway, with diagnostics for local inference servers",
   "license": "MIT",
   "author": "oct4pie",
@@ -12,7 +12,9 @@
   "bugs": {
     "url": "https://github.com/Oct4Pie/toolbridge/issues"
   },
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=20"
   },
