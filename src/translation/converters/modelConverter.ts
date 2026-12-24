@@ -205,7 +205,9 @@ class ModelConverterImpl implements ModelConverter {
     }
 
     return {
-      name: model.name,
+      // Clients send this name back as the model. OpenRouter also has a display
+      // name, which it doesn't accept in requests.
+      name: model.id,
       model: model.id,
       modified_at: modifiedAt ?? now,
       size: model.size ?? this.estimateSize(parameterSize),
