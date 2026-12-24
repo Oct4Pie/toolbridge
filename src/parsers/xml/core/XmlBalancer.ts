@@ -2,7 +2,6 @@ import { escapeRegExp } from "../utils/escapeRegExp.js";
 import {
   parseStartTag,
   parseEndTag,
-  readUntil,
   type StartTag,
 } from "../utils/xmlParsing.js";
 
@@ -13,11 +12,66 @@ export interface ElementRegion {
   end: number;
 }
 
+/** A search that keeps what it found, for positions that only go up. */
+const searchOnce = (
+  find: (from: number) => number,
+): ((from: number) => number) => {
+  let found: number | undefined;
+  return (from) => {
+    if (found === undefined || (found >= 0 && found < from)) {
+      found = find(from);
+    }
+    return found;
+  };
+};
+
+/**
+ * Tells where to go on after a comment or CDATA section. One that only ends
+ * after the element does is text in its arguments, such as a "<!--" in code,
+ * and so is a "<?" that starts a PHP file.
+ */
+const sectionSkipper = (
+  text: string,
+  elementName: string,
+): ((index: number) => number) => {
+  const elementEnd = new RegExp(
+    `</(?:[\\w.-]+:)?${escapeRegExp(elementName)}\\s*>\\s*<`,
+    "gi",
+  );
+  const findElementEnd = searchOnce((from) => {
+    elementEnd.lastIndex = from;
+    return elementEnd.exec(text)?.index ?? -1;
+  });
+  const findCommentEnd = searchOnce((from) => text.indexOf("-->", from));
+  const findCdataEnd = searchOnce((from) => text.indexOf("]]>", from));
+
+  return (index) => {
+    const isComment = text.startsWith("<!--", index);
+    if (!isComment && !text.startsWith("<![CDATA[", index)) {
+      return index + 1;
+    }
+    const inner = index + (isComment ? 4 : 9);
+    const end = isComment ? findCommentEnd(inner) : findCdataEnd(inner);
+    // A CDATA section around a whole argument is markup, whatever is in it.
+    let before = index - 1;
+    while (/\s/.test(text.charAt(before))) {
+      before--;
+    }
+    const isArgument = !isComment && text.charAt(before) === ">";
+    const close = isArgument ? -1 : findElementEnd(inner);
+    if (close >= 0 && (end < 0 || close < end)) {
+      return inner;
+    }
+    return end < 0 ? text.length : end + 3;
+  };
+};
+
 export const findBalancedElement = (
   text: string,
   targetLocalName: string,
   startIndex = 0,
 ): ElementRegion | null => {
+  const skipSection = sectionSkipper(text, targetLocalName);
   let pointer = startIndex;
   while (pointer < text.length) {
     const nextLt = text.indexOf("<", pointer);
@@ -25,16 +79,8 @@ export const findBalancedElement = (
       return null;
     }
 
-    if (text.startsWith("<!--", nextLt)) {
-      pointer = readUntil(text, nextLt + 4, "-->");
-      continue;
-    }
-    if (text.startsWith("<![CDATA[", nextLt)) {
-      pointer = readUntil(text, nextLt + 9, "]]>");
-      continue;
-    }
-    if (text.startsWith("<?", nextLt)) {
-      pointer = readUntil(text, nextLt + 2, "?>");
+    if (text[nextLt + 1] === "!") {
+      pointer = skipSection(nextLt);
       continue;
     }
 
@@ -60,16 +106,8 @@ export const findBalancedElement = (
         if (innerLt < 0) {
           break;
         }
-        if (text.startsWith("<!--", innerLt)) {
-          scan = readUntil(text, innerLt + 4, "-->");
-          continue;
-        }
-        if (text.startsWith("<![CDATA[", innerLt)) {
-          scan = readUntil(text, innerLt + 9, "]]>");
-          continue;
-        }
-        if (text.startsWith("<?", innerLt)) {
-          scan = readUntil(text, innerLt + 2, "?>");
+        if (text[innerLt + 1] === "!") {
+          scan = skipSection(innerLt);
           continue;
         }
         if (text[innerLt + 1] === "/") {
