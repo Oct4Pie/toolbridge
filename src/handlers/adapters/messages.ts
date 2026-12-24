@@ -3,15 +3,11 @@ import { isRecord } from "../../translation/utils/typeGuards.js";
 import { acceptLateErrors } from "../../utils/http/errorResponseHandler.js";
 import chatCompletionsHandler from "../chatHandler.js";
 
-import {
-  estimateInputTokens,
-  MessagesRequestError,
-  toChatRequest,
-} from "./anthropicRequest.js";
+import { MessagesRequestError, toChatRequest } from "./anthropicRequest.js";
 import { anthropicError, toMessage } from "./anthropicResponse.js";
 import { MessageStream } from "./anthropicStream.js";
 import { captureChatOutput, type ChatOutput } from "./chatCapture.js";
-import { estimateBackendTokens } from "./tokenEstimate.js";
+import { estimateBackendTokens, estimateTokens } from "./tokenEstimate.js";
 
 import type { NextFunction, Request, Response } from "express";
 
@@ -139,7 +135,7 @@ export function prepareMessages(
   encodeAnthropic(
     res,
     String(body["model"]),
-    estimateInputTokens(body),
+    estimateTokens(chatBody["messages"], chatBody["tools"]),
     chatBody["stream"] === true,
   );
   req.body = chatBody;
