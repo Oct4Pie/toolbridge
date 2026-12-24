@@ -59,18 +59,16 @@ export const buildArgumentsFromXml = (
 ): Record<string, unknown> => {
   const rootToolName = options.rootToolName;
 
+  // Past the start, the tool's name is a tag inside one of its arguments.
   const contentRegex = rootToolName
     ? new RegExp(
-        `<\\s*${escapeRegExp(rootToolName)}[^>]*>([\\s\\S]*?)<\\/${escapeRegExp(rootToolName)}>`,
+        `^\\s*<\\s*${escapeRegExp(rootToolName)}[^>]*>([\\s\\S]*?)<\\/${escapeRegExp(rootToolName)}>`,
         "i",
       )
     : null;
 
   const contentMatch = contentRegex ? contentRegex.exec(xml) : null;
-  // Past the start, the tool's name is a tag inside one of its arguments.
-  const isWrapped =
-    contentMatch !== null && xml.slice(0, contentMatch.index).trim() === "";
-  const content = isWrapped ? (contentMatch[1] ?? xml) : xml;
+  const content = contentMatch?.[1] ?? xml;
 
   const trimmedContent = content.trim();
   if (trimmedContent.startsWith("{") && trimmedContent.endsWith("}")) {

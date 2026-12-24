@@ -1,5 +1,5 @@
 import { escapeRegExp } from "../utils/escapeRegExp.js";
-import { parseStartTag, readUntil } from "../utils/xmlParsing.js";
+import { parseStartTag, readUntil, toolNameIn } from "../utils/xmlParsing.js";
 
 import { findBalancedElement } from "./XmlBalancer.js";
 
@@ -33,10 +33,12 @@ const lastClosingTag = (text: string, start: number): number => {
 
 const locateInWrapper = (
   text: string,
-  start: number,
-  innerStart: number,
+  wrapperStart: number,
+  wrapperInner: number,
   tools: ReadonlySet<string>,
 ): CallLocation => {
+  let start = wrapperStart;
+  let innerStart = wrapperInner;
   const at = (
     innerEnd: number,
     end: number,
@@ -50,6 +52,7 @@ const locateInWrapper = (
     end,
     complete,
   });
+  const unclosed = new Set<number>();
   let hasCall = false;
   let pointer = innerStart;
   for (;;) {
@@ -69,18 +72,22 @@ const locateInWrapper = (
       pointer = lt + 1;
       continue;
     }
-    const name = tag.local.toLowerCase();
-    if (name === WRAPPER) {
+    if (tag.local.toLowerCase() === WRAPPER) {
       // Either the first tag was only mentioned, or its closing tag is missing.
-      return hasCall
-        ? at(lt, lt, true)
-        : locateInWrapper(text, lt, tag.end, tools);
+      if (hasCall) {
+        return at(lt, lt, true);
+      }
+      start = lt;
+      innerStart = tag.end;
+      pointer = tag.end;
+      continue;
     }
-    const element = findBalancedElement(text, tag.local, lt);
+    const tool = toolNameIn(tag.name, tools);
+    const element = findBalancedElement(text, tool ?? tag.local, lt, unclosed);
     if (element) {
-      hasCall ||= tools.has(name);
+      hasCall ||= tool !== undefined;
       pointer = element.end;
-    } else if (tools.has(name) || ARGUMENTS.test(text.slice(tag.end))) {
+    } else if (tool !== undefined || ARGUMENTS.test(text.slice(tag.end))) {
       const close = lastClosingTag(text, start);
       return close < tag.end
         ? at(text.length, text.length, false)
@@ -99,6 +106,7 @@ export const locateCall = (
   const tools = new Set(knownToolNames.map((name) => name.toLowerCase()));
   const names = [WRAPPER, ...knownToolNames].map(escapeRegExp).join("|");
   const opening = new RegExp(`<(?:[\\w.-]+:)?(?:${names})(?=[\\s/>])`, "gi");
+  const unclosed = new Set<number>();
   opening.lastIndex = from;
   for (let match = opening.exec(text); match; match = opening.exec(text)) {
     const start = match.index;
@@ -109,12 +117,14 @@ export const locateCall = (
     if (tag.local.toLowerCase() === WRAPPER) {
       return locateInWrapper(text, start, tag.end, tools);
     }
-    const element = findBalancedElement(text, tag.local, start);
+    const tool = toolNameIn(tag.name, tools) ?? tag.local;
+    const element = findBalancedElement(text, tool, start, unclosed);
     if (element || ARGUMENTS.test(text.slice(tag.end))) {
       const end = element?.end ?? text.length;
       return {
         kind: "tool",
-        name: tag.local,
+        name:
+          knownToolNames.find((name) => name.toLowerCase() === tool) ?? tool,
         start,
         innerStart: start,
         innerEnd: end,

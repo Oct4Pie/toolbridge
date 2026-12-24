@@ -1,5 +1,6 @@
 import { escapeRegExp } from "../utils/escapeRegExp.js";
 import {
+  isNamed,
   parseStartTag,
   parseEndTag,
   readUntil,
@@ -17,6 +18,8 @@ export const findBalancedElement = (
   text: string,
   targetLocalName: string,
   startIndex = 0,
+  /** Where elements without a closing tag start, so each is looked at once. */
+  unclosed = new Set<number>(),
 ): ElementRegion | null => {
   let pointer = startIndex;
   while (pointer < text.length) {
@@ -40,7 +43,7 @@ export const findBalancedElement = (
 
     const startTag = parseStartTag(text, nextLt);
     if (startTag) {
-      if (startTag.local.toLowerCase() !== targetLocalName.toLowerCase()) {
+      if (!isNamed(startTag.name, targetLocalName)) {
         pointer = startTag.end;
         continue;
       }
@@ -53,7 +56,11 @@ export const findBalancedElement = (
         };
       }
 
-      let depth = 1;
+      if (unclosed.has(startTag.start)) {
+        return null;
+      }
+
+      const open = [startTag.start];
       let scan = startTag.end;
       while (scan < text.length) {
         const innerLt = text.indexOf("<", scan);
@@ -74,9 +81,9 @@ export const findBalancedElement = (
         }
         if (text[innerLt + 1] === "/") {
           const endTag = parseEndTag(text, innerLt);
-          if (endTag?.local.toLowerCase() === targetLocalName.toLowerCase()) {
-            depth--;
-            if (depth === 0) {
+          if (endTag && isNamed(endTag.name, targetLocalName)) {
+            open.pop();
+            if (open.length === 0) {
               return {
                 start: startTag.start,
                 openEnd: startTag.end,
@@ -92,9 +99,9 @@ export const findBalancedElement = (
         if (nestedStart) {
           if (
             !nestedStart.selfClosing &&
-            nestedStart.local.toLowerCase() === targetLocalName.toLowerCase()
+            isNamed(nestedStart.name, targetLocalName)
           ) {
-            depth++;
+            open.push(nestedStart.start);
           }
           scan = nestedStart.end;
           continue;
@@ -102,6 +109,7 @@ export const findBalancedElement = (
         scan = innerLt + 1;
       }
 
+      open.forEach((start) => unclosed.add(start));
       return null;
     }
 

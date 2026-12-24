@@ -5,6 +5,29 @@ export const getLocalName = (qName: string): string => {
   return idx >= 0 ? qName.slice(idx + 1) : qName;
 };
 
+/** Whether a tag has this name, with or without a namespace before it. */
+export const isNamed = (tagName: string, name: string): boolean => {
+  const tag = tagName.toLowerCase();
+  const wanted = name.toLowerCase();
+  return tag === wanted || tag.endsWith(`:${wanted}`);
+};
+
+/** The tool a tag calls. A `:` can be part of its name, or end a namespace. */
+export const toolNameIn = (
+  tagName: string,
+  tools: ReadonlySet<string>,
+): string | undefined => {
+  let name = tagName.toLowerCase();
+  while (!tools.has(name)) {
+    const colon = name.indexOf(":");
+    if (colon < 0) {
+      return undefined;
+    }
+    name = name.slice(colon + 1);
+  }
+  return name;
+};
+
 export const readUntil = (
   text: string,
   start: number,

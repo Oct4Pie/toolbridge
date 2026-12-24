@@ -14,7 +14,7 @@ import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./
 import { escapeRegExp } from "./utils/escapeRegExp.js";
 import { unwrapFencedArguments } from "./utils/markdownFences.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
-import { parseStartTag, readUntil } from "./utils/xmlParsing.js";
+import { parseStartTag, readUntil, toolNameIn } from "./utils/xmlParsing.js";
 
 import type { CallExtractors } from "./core/CallReader.js";
 import type {
@@ -46,9 +46,8 @@ export const extractToolCall = (
   // Anything that needs cleaning comes before the call, not inside it.
   const trimmed = text.trim();
   const leadingTag = trimmed.startsWith("<") ? parseStartTag(trimmed, 0) : null;
-  const startsWithCall =
-    leadingTag !== null && knownToolSet.has(leadingTag.local.toLowerCase());
-  const processed = startsWithCall ? trimmed : preprocessForParsing(text);
+  const leadingTool = leadingTag && toolNameIn(leadingTag.name, knownToolSet);
+  const processed = leadingTool ? trimmed : preprocessForParsing(text);
   if (!processed) {
     logger.debug("[XML Parser] No `<` character found. Not XML.");
     return null;
@@ -58,9 +57,13 @@ export const extractToolCall = (
 
   if (!working.startsWith("<") || !working.endsWith(">")) {
     if (knownToolNames.length > 0) {
-      const candidates = startsWithCall ? [leadingTag.local] : knownToolNames;
-      const toolRegexPattern = candidates
+      const candidates = (leadingTool ? [leadingTool] : knownToolNames)
         .map(escapeRegExp)
+        .filter((name) => new RegExp(`</${name}`, "i").test(working));
+      if (candidates.length === 0) {
+        return null;
+      }
+      const toolRegexPattern = candidates
         .map((name) => `<\\s*${name}[\\s\\S]*?<\\/${name}>`)
         .join("|");
       const toolFindRegex = new RegExp(`(${toolRegexPattern})`, "i");
@@ -70,7 +73,6 @@ export const extractToolCall = (
         working = potentialToolMatch[0];
       } else {
         const lenientToolRegexPattern = candidates
-          .map(escapeRegExp)
           .map((name) => `<\\s*${name}[\\s\\S]*?<\\/${name}>?`)
           .join("|");
         const lenientToolFindRegex = new RegExp(
@@ -94,55 +96,30 @@ export const extractToolCall = (
     }
   }
 
-  let chosen: {
-    name: string;
-    local: string;
-    region: { start: number; openEnd: number; closeStart: number; end: number };
-  } | null = null;
-
-  if (working.startsWith("<")) {
-    const rootStart = parseStartTag(working, 0);
-    if (rootStart) {
-      const local = rootStart.local.toLowerCase();
-      const matchTool = knownToolNames.find(
-        (tool) => tool.toLowerCase() === local,
-      );
-      if (matchTool) {
-        const region = findBalancedElement(working, local, 0);
-        const resolvedRegion =
-          region ?? synthesizeRegionForUnbalancedElement(working, rootStart);
-        if (resolvedRegion) {
-          chosen = { name: matchTool, local, region: resolvedRegion };
+  const callAt = (index: number) => {
+    const tag = parseStartTag(working, index);
+    const local = tag ? toolNameIn(tag.name, knownToolSet) : undefined;
+    const name = knownToolNames.find((tool) => tool.toLowerCase() === local);
+    return tag && local && name
+      ? {
+          name,
+          local,
+          region:
+            findBalancedElement(working, local, index) ??
+            synthesizeRegionForUnbalancedElement(working, tag),
         }
-      }
-    }
-  }
+      : null;
+  };
 
+  let chosen = working.startsWith("<") ? callAt(0) : null;
   if (!chosen) {
-    let earliest: { idx: number; tool: string } | null = null;
-    for (const tool of knownToolNames) {
-      const regex = new RegExp(
-        `<\\s*(?:[A-Za-z0-9_.-]+:)?${escapeRegExp(tool)}\\b`,
-        "i",
-      );
-      const match = regex.exec(working);
-      if (match && (earliest === null || match.index < earliest.idx)) {
-        earliest = { idx: match.index, tool };
-      }
-    }
-
-    if (earliest) {
-      const local = earliest.tool.toLowerCase();
-      const startAtIdx = parseStartTag(working, earliest.idx);
-      if (startAtIdx?.local.toLowerCase() === local) {
-        const region = findBalancedElement(working, local, earliest.idx);
-        const resolvedRegion =
-          region ?? synthesizeRegionForUnbalancedElement(working, startAtIdx);
-        if (resolvedRegion) {
-          chosen = { name: earliest.tool, local, region: resolvedRegion };
-        }
-      }
-    }
+    const starts = knownToolNames.map((tool) =>
+      working.search(
+        new RegExp(`<\\s*(?:[A-Za-z0-9_.-]+:)?${escapeRegExp(tool)}\\b`, "i"),
+      ),
+    );
+    const found = starts.filter((start) => start >= 0);
+    chosen = found.length > 0 ? callAt(Math.min(...found)) : null;
   }
 
   if (!chosen) {
@@ -188,6 +165,7 @@ const findTopLevelToolElements = (
 ): string[] => {
   const known = normalizeKnownToolNames(knownToolNames);
   const snippets: string[] = [];
+  const unclosed = new Set<number>();
   let pointer = 0;
   while (pointer < inner.length) {
     const lt = inner.indexOf("<", pointer);
@@ -211,15 +189,15 @@ const findTopLevelToolElements = (
       pointer = lt + 1;
       continue;
     }
-    const isKnown = known.has(startTag.local.toLowerCase());
+    const tool = toolNameIn(startTag.name, known);
     const region =
-      findBalancedElement(inner, startTag.local, lt) ??
-      (isKnown ? synthesizeRegionForUnbalancedElement(inner, startTag) : null);
+      findBalancedElement(inner, tool ?? startTag.local, lt, unclosed) ??
+      (tool ? synthesizeRegionForUnbalancedElement(inner, startTag) : null);
     if (!region) {
       pointer = startTag.end;
       continue;
     }
-    if (isKnown) {
+    if (tool) {
       snippets.push(inner.slice(region.start, region.end));
     }
     pointer = Math.max(region.end, startTag.end);
