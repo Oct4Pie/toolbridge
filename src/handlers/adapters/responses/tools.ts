@@ -1,4 +1,5 @@
 import { logger } from "../../../logging/index.js";
+import { RAW_TEXT_PARAMETERS } from "../../../parsers/xml/index.js";
 import {
   isRecord,
   isString,
@@ -73,11 +74,7 @@ function customTool(
     function: {
       name: chatName,
       description: customDescription(tool),
-      parameters: {
-        type: "object",
-        properties: { input: { type: "string" } },
-        required: ["input"],
-      },
+      parameters: RAW_TEXT_PARAMETERS,
     },
   };
 }

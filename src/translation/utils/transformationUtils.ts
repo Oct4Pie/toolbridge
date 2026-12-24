@@ -154,8 +154,7 @@ function addToSystemMessage(
   messages: GenericMessage[],
   text: string,
   fallbackPrefix: string,
-  marker: string,
-): "appended" | "inserted" | "present" {
+): "appended" | "inserted" {
   const systemIndex = messages.findIndex(
     (message) => message.role === "system",
   );
@@ -165,9 +164,6 @@ function addToSystemMessage(
     return "inserted";
   }
   const baseContent = contentToText(system.content);
-  if (baseContent.includes(marker)) {
-    return "present";
-  }
   messages[systemIndex] = {
     ...system,
     content: baseContent ? `${baseContent}\n\n---\n\n${text}` : text,
@@ -194,19 +190,16 @@ function injectToolInstructions(
   const exclusiveNotice =
     "\nIMPORTANT: The tools listed above are the ONLY tools you may use. Only return XML tool calls when you genuinely need tool assistance.";
   const instructionsBlock = `${primaryInstructions}${exclusiveNotice}${buildToolChoiceDirective(toolChoice)}`;
-  const outcome = addToSystemMessage(
+  addToSystemMessage(
     messages,
     instructionsBlock,
     "You are a helpful AI assistant. When a tool is needed, emit only the XML described above. When no tool is required, respond normally.\n\n",
-    "# TOOL USAGE INSTRUCTIONS",
   );
-  if (outcome !== "present") {
-    logStep(
-      context,
-      "inject_tool_instructions",
-      "Injected XML tool instructions into request messages",
-    );
-  }
+  logStep(
+    context,
+    "inject_tool_instructions",
+    "Injected XML tool instructions into request messages",
+  );
   insertToolReminder(messages, tools, context, logStep);
 }
 
@@ -221,21 +214,14 @@ function injectToolsDisabled(
     messages,
     directive,
     "You are a helpful AI assistant. ",
-    "Tool usage is disabled for this request",
   );
-  if (outcome === "appended") {
-    logStep(
-      context,
-      "tool_usage_disabled",
-      "Added directive to avoid tool calls",
-    );
-  } else if (outcome === "inserted") {
-    logStep(
-      context,
-      "tool_usage_disabled",
-      "Inserted system directive to avoid tool calls",
-    );
-  }
+  logStep(
+    context,
+    "tool_usage_disabled",
+    outcome === "appended"
+      ? "Added directive to avoid tool calls"
+      : "Inserted system directive to avoid tool calls",
+  );
 }
 
 function applyXmlToolMode(

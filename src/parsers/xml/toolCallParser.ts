@@ -1,6 +1,7 @@
 import { logger } from "../../logging/index.js";
 
 import { buildArgumentsFromXml } from "./core/ParameterExtractor.js";
+import { readRawText, takesRawText } from "./core/rawText.js";
 import {
   getWrapperTags,
   hasToolCallWrapper,
@@ -153,11 +154,15 @@ export const extractToolCall = (
   const inner = unwrapFencedArguments(
     working.slice(chosen.region.openEnd, chosen.region.closeStart),
   );
-  const argumentsObject = buildArgumentsFromXml(inner, {
+  const schema = schemas?.get(chosen.local);
+  const fields = buildArgumentsFromXml(inner, {
     rawToolNames: knownToolSet,
     rootToolName: chosen.local,
-    schema: schemas?.get(chosen.local),
+    schema,
   });
+  const argumentsObject = takesRawText(schema)
+    ? { input: readRawText(inner, fields) }
+    : fields;
 
   logger.debug(
     `[XML Parser] Successfully extracted parameters for '${chosen.name}'`,

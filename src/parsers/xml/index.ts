@@ -10,6 +10,7 @@ export {
 } from "./toolCallParser.js";
 
 export { toolSchemasOf } from "./core/declaredTypes.js";
+export { RAW_TEXT_PARAMETERS } from "./core/rawText.js";
 
 export { detectPotentialToolCall } from "./utils/toolCallDetection.js";
 

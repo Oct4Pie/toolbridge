@@ -93,6 +93,46 @@ describe("applyTransformations with passTools=false", () => {
     expect(stripStep).to.not.be.undefined;
   });
 
+  it("lists the tools even if the system prompt has a heading like ours", () => {
+    const request: GenericLLMRequest = {
+      provider: "openai",
+      model: "test-model",
+      messages: [
+        {
+          role: "system",
+          content: "# TOOL USAGE INSTRUCTIONS\nUse tools when they help.",
+        },
+        { role: "user", content: "What's the weather in Oslo?" },
+      ],
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "get_weather",
+            description: "Look up the weather",
+            parameters: {
+              type: "object",
+              properties: { city: { type: "string" } },
+            },
+          },
+        },
+      ],
+    };
+
+    const result = applyTransformations(
+      request,
+      baseCompatibility,
+      createContext({ passTools: false }),
+      () => {},
+    );
+
+    expect(result.messages).to.have.lengthOf(2);
+    const system = String(result.messages[0]?.content);
+    expect(system).to.match(/^# TOOL USAGE INSTRUCTIONS\nUse tools when/);
+    expect(system).to.include("<get_weather>");
+    expect(system).to.include("ONLY tools you may use");
+  });
+
   it("adds directive forbidding tool usage when toolChoice is none", () => {
     const request: GenericLLMRequest = {
       provider: "openai",

@@ -97,13 +97,33 @@ export const allowedTypes = (
   return types;
 };
 
+/** The values a schema lists, in `enum` or `const`. */
+const listedValues = (
+  schema: unknown,
+  root: Schema | undefined,
+  depth = 0,
+): unknown[] => {
+  if (!isRecord(schema) || depth > MAX_SCHEMA_DEPTH) {
+    return [];
+  }
+  const options =
+    typeof schema["$ref"] === "string"
+      ? [resolveRef(schema["$ref"], root)]
+      : [schema["anyOf"], schema["oneOf"], schema["allOf"]].flat();
+  return [
+    schema["enum"],
+    schema["const"],
+    options.map((option) => listedValues(option, root, depth + 1)),
+  ].flat(2);
+};
+
 const MARKUP = /<\/[A-Za-z]|<[A-Za-z][^<>]*\/>|<!(?:--|doctype)/i;
 
 /**
  * The text as the model meant it. A model that writes markup as it is isn't
  * escaping, so an `&amp;` in there belongs to the text.
  */
-const plainText = (raw: string): string => {
+export const plainText = (raw: string): string => {
   const trimmed = raw.trim();
   if (trimmed.startsWith("<![CDATA[") && trimmed.endsWith("]]>")) {
     return trimmed.replace(
@@ -150,7 +170,9 @@ interface Element {
   raw: string;
 }
 
-const elementsOf = (text: string): { elements: Element[]; rest: string } => {
+export const elementsOf = (
+  text: string,
+): { elements: Element[]; rest: string } => {
   const elements: Element[] = [];
   const opening = /<([a-zA-Z0-9_.-]+)[^>]*>/g;
   let rest = "";
@@ -289,8 +311,13 @@ export class DeclaredTypeReader {
       }
     }
     const list = types.get("array");
-    return list && !types.has("string")
-      ? [this.readValue("item", raw, list["items"])]
+    if (list && !types.has("string")) {
+      return [this.readValue("item", raw, list["items"])];
+    }
+    // Only free text can have line breaks around it that belong to it.
+    const values = listedValues(schema, this.root);
+    return !values.includes(text) && values.includes(text.trim())
+      ? text.trim()
       : text;
   }
 
