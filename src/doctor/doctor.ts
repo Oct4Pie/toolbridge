@@ -111,6 +111,55 @@ async function boundedText(response: Response): Promise<string> {
 interface Target extends Options {
   protocol: Protocol;
   model: string;
+  server: Server;
+}
+
+interface Server {
+  /** The models it lists, if it does. */
+  models: string[];
+  /** It accepted a request, so the URL, model and key are right. */
+  accepted: boolean;
+  /** Why every check would fail. */
+  mistake?: string | undefined;
+}
+
+const refusedKey = (key?: string) =>
+  key
+    ? "The server refused the key in TOOLBRIDGE_DOCTOR_API_KEY (HTTP 401)."
+    : "The server needs an API key (HTTP 401). Set TOOLBRIDGE_DOCTOR_API_KEY.";
+
+function saysModelIsMissing(status: number, body: string, model: string) {
+  const name = model.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  return (
+    [400, 404].includes(status) &&
+    new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(body) &&
+    /not.?found|not exist|invalid.?model/i.test(body)
+  );
+}
+
+/** Explains a refusal that has nothing to do with the check that got it. */
+function setupMistake(
+  { model, key, server }: Target,
+  status: number,
+  body: string,
+): string | undefined {
+  if (status === 401) {
+    return refusedKey(key);
+  }
+  if (
+    server.models.includes(model) ||
+    !saysModelIsMissing(status, body, model)
+  ) {
+    return undefined;
+  }
+  const shown = server.models.slice(0, 20).map((id) => JSON.stringify(id));
+  const more = server.models.length - shown.length;
+  return (
+    `The server has no model ${JSON.stringify(model)}.` +
+    (shown.length
+      ? ` It lists ${shown.join(", ")}${more ? ` and ${more} more` : ""}.`
+      : "")
+  );
 }
 
 async function send(options: Target, probe: Probe, mode: ProbeMode) {
@@ -123,9 +172,15 @@ async function send(options: Target, probe: Probe, mode: ProbeMode) {
     signal: AbortSignal.timeout(options.timeout ?? 45_000),
   });
   if (!response.ok) {
-    await response.body?.cancel();
+    if (options.server.accepted) {
+      await response.body?.cancel();
+      throw new HttpError(response.status);
+    }
+    const body = await boundedText(response).catch(() => "");
+    options.server.mistake = setupMistake(options, response.status, body);
     throw new HttpError(response.status);
   }
+  options.server.accepted = true;
   return decode(protocol, mode.stream, await boundedText(response));
 }
 
@@ -440,33 +495,75 @@ async function check(
   }
 }
 
-async function discoverModel(options: Options): Promise<string> {
-  const response = await fetch(endpoint(options.url, "/models"), {
-    redirect: "error",
-    headers: headers(options.key),
-    signal: AbortSignal.timeout(options.timeout ?? 45_000),
-  });
+/** Any answer will do: a server doesn't have to list its models to be checked. */
+async function firstContact(options: Options): Promise<Response> {
+  const url = endpoint(options.url, "/models");
+  const timeout = options.timeout ?? 45_000;
+  try {
+    return await fetch(url, {
+      redirect: "manual",
+      headers: headers(options.key),
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(
+        `${url.origin} did not answer within ${timeout / 1000} seconds. Check --url, or raise --timeout.`,
+        { cause: error },
+      );
+    }
+    const { code, message } = object((error as Error).cause);
+    throw new Error(
+      `Could not reach ${url.origin}: ${string(message) || string(code) || String(error)}. Check --url and that the server is running.`,
+      { cause: error },
+    );
+  }
+}
+
+async function listModels(response: Response): Promise<string[]> {
+  const models = object(JSON.parse(await boundedText(response)))["data"];
+  return Array.isArray(models)
+    ? models.map((model) => string(object(model)["id"]))
+    : [];
+}
+
+async function discoverModel(
+  response: Response,
+  key?: string,
+): Promise<string> {
   if (!response.ok) {
     await response.body?.cancel();
     throw new Error(
-      `Model discovery returned HTTP ${response.status}. Provide --model.`,
+      response.status === 401
+        ? refusedKey(key)
+        : `Model discovery returned HTTP ${response.status}. Provide --model.`,
     );
   }
-  const models = object(JSON.parse(await boundedText(response)))["data"];
-  if (!Array.isArray(models) || models.length !== 1) {
+  const models = await listModels(response);
+  if (models.length !== 1) {
     throw new Error(
       "Provide --model when the server advertises zero or multiple models.",
     );
   }
-  const model = string(object(models[0])["id"]);
-  if (!model) {
+  if (!models[0]) {
     throw new Error("Could not identify the model. Provide --model.");
   }
-  return model;
+  return models[0];
+}
+
+function stopOnMistake({ mistake }: Server) {
+  if (mistake) {
+    throw new Error(mistake);
+  }
 }
 
 export async function runDoctor(options: Options): Promise<Report> {
-  const model = options.model ?? (await discoverModel(options));
+  const response = await firstContact(options);
+  const model = options.model ?? (await discoverModel(response, options.key));
+  const models = options.model
+    ? await listModels(response).catch(() => [])
+    : [];
+  const server: Server = { models: models.filter(Boolean), accepted: false };
   const report: Report = {
     suite,
     model,
@@ -477,10 +574,11 @@ export async function runDoctor(options: Options): Promise<Report> {
     for (const stream of [false, true]) {
       for (const probe of probesFor(protocol)) {
         const result = await check(
-          { ...options, protocol, model },
+          { ...options, protocol, model, server },
           probe,
           stream,
         );
+        stopOnMistake(server);
         options.onResult?.(result);
         report.results.push(result);
       }

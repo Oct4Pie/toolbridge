@@ -5,11 +5,12 @@ import {
   generateKeyPairSync,
   sign,
 } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { access, constants, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 
 import { runDoctor, type Result } from "./doctor/doctor.js";
-import { parseReport } from "./doctor/report.js";
+import { parseReport, runtimeFields } from "./doctor/report.js";
 
 const usage = `ToolBridge Doctor
 
@@ -119,14 +120,30 @@ function runtimeMetadata(values: Values) {
   if (!fields.some((field) => values[field] !== undefined)) {
     return undefined;
   }
-  return {
+  return runtimeFields({
     server: required(values, "server"),
     version: required(values, "version"),
     quant: required(values, "quant"),
-    templateHash: required(values, "template-hash"),
-    weightsHash: required(values, "weights-hash"),
+    // PowerShell's Get-FileHash prints capitals.
+    templateHash: required(values, "template-hash").toLowerCase(),
+    weightsHash: required(values, "weights-hash").toLowerCase(),
     profile: required(values, "profile"),
-  };
+  });
+}
+
+/** Finds out before the run, not after it, that the report can't be saved. */
+async function checkWritable(path: string) {
+  try {
+    const existing = await stat(path).catch(() => undefined);
+    if (existing?.isDirectory()) {
+      throw new Error("it is a folder");
+    }
+    await access(existing ? path : dirname(path), constants.W_OK);
+  } catch (error) {
+    throw new Error(`Cannot write ${path}: ${(error as Error).message}`, {
+      cause: error,
+    });
+  }
 }
 
 function timeoutMs(value: string | undefined): number {
@@ -140,18 +157,21 @@ function timeoutMs(value: string | undefined): number {
 async function diagnose(values: Values) {
   const key = process.env["TOOLBRIDGE_DOCTOR_API_KEY"];
   const runtime = runtimeMetadata(values);
+  const url = required(values, "url");
+  const timeout = timeoutMs(values.timeout);
+  if (values.out) {
+    await checkWritable(values.out);
+  }
   const run = await runDoctor({
-    url: required(values, "url"),
-    timeout: timeoutMs(values.timeout),
+    url,
+    timeout,
     ...(values.model ? { model: values.model } : {}),
     ...(key ? { key } : {}),
     ...(values.json ? {} : { onResult: printResult }),
   });
-  const report = runtime ? parseReport({ ...run, runtime }) : run;
+  const { results, ...details } = run;
+  const report = runtime ? { ...details, runtime, results } : run;
   const serialized = JSON.stringify(report, null, 2) + "\n";
-  if (values.out) {
-    await writeFile(values.out, serialized);
-  }
   const count = run.results.filter(
     (result) => result.verdict === "pass",
   ).length;
@@ -161,6 +181,9 @@ async function diagnose(values: Values) {
     console.log(
       `\n${count}/${run.results.length} passed · ${JSON.stringify(run.model)}`,
     );
+  }
+  if (values.out) {
+    await writeFile(values.out, serialized);
   }
   if (count !== run.results.length) {
     process.exitCode = 1;
