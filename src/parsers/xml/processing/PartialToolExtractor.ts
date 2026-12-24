@@ -37,8 +37,8 @@ const resetState = (thinkCarry: string): PartialToolCallState => ({
   ...(thinkCarry ? { thinkCarry } : {}),
 });
 
-const nextThinkCarry = (text: string): string => {
-  const openStart = findOpenThinkStart(text);
+const nextThinkCarry = (text: string, knownToolNames: string[]): string => {
+  const openStart = findOpenThinkStart(text, knownToolNames);
   if (openStart < 0) {
     return "";
   }
@@ -53,7 +53,7 @@ const nextThinkCarry = (text: string): string => {
 const endsWithPartialThinkOpener = (text: string): boolean => {
   const lower = text.toLowerCase();
   return THINK_OPENERS.some((opener) => {
-    for (let n = opener.length - 1; n >= 2; n--) {
+    for (let n = opener.length - 1; n >= 1; n--) {
       if (lower.endsWith(opener.slice(0, n))) {
         return true;
       }
@@ -214,7 +214,7 @@ export const attemptPartialToolCallExtraction = (
 
   const carry = previousState?.thinkCarry ?? "";
   const full = carry + content;
-  const visible = maskThinkingTags(full);
+  const visible = maskThinkingTags(full, knownToolNames);
 
   const found = (result: FoundCalls): PartialExtractionResult => ({
     complete: true,
@@ -231,15 +231,18 @@ export const attemptPartialToolCallExtraction = (
     }
     return {
       complete: false,
-      partialState: resetState(nextThinkCarry(full)),
+      partialState: resetState(nextThinkCarry(full, knownToolNames)),
       ...(next.openAt !== undefined && !final
         ? { heldFrom: next.openAt - carry.length }
         : {}),
     };
   };
 
+  // Passing on half of an opening tag would hide that thinking starts.
+  const mayStartThinking = !final && endsWithPartialThinkOpener(visible);
+
   const htmlMatch = visible.match(htmlStartRegex);
-  if (htmlMatch && !visible.includes(WRAPPER_OPEN)) {
+  if (htmlMatch && !mayStartThinking && !visible.includes(WRAPPER_OPEN)) {
     logger.debug(
       `[XML Parser] Content starts with common HTML tag "${htmlMatch[1]}" - looking for a call after it`,
     );
@@ -251,14 +254,22 @@ export const attemptPartialToolCallExtraction = (
     knownToolNames,
   );
 
-  if (detection.rootTagName && !detection.mightBeToolCall) {
+  if (
+    detection.rootTagName &&
+    !detection.mightBeToolCall &&
+    !mayStartThinking
+  ) {
     logger.debug(
       `[XML Parser] Tag "${detection.rootTagName}" confirmed not to be a tool call. Not buffering content.`,
     );
     return passOn();
   }
 
-  if (previousState?.mightBeToolCall && !detection.mightBeToolCall) {
+  if (
+    previousState?.mightBeToolCall &&
+    !detection.mightBeToolCall &&
+    !mayStartThinking
+  ) {
     logger.debug(
       "[XML Parser] Previously buffered content is now confirmed not to be a tool call. Resetting buffer.",
     );
@@ -283,9 +294,7 @@ export const attemptPartialToolCallExtraction = (
     }
   }
 
-  const buffering =
-    !final &&
-    (detection.mightBeToolCall || endsWithPartialThinkOpener(visible));
+  const buffering = mayStartThinking || (!final && detection.mightBeToolCall);
   if (!buffering) {
     return passOn();
   }

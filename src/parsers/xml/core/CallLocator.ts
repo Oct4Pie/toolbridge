@@ -98,15 +98,17 @@ const locateInWrapper = (
   }
 };
 
-export const locateCall = (
+/** Finds the first of these tags that opens a call, or a wrapper with one. */
+const locateFirst = (
   text: string,
+  tags: string[],
   knownToolNames: string[],
-  from = 0,
+  from: number,
+  unclosed = new Set<number>(),
 ): CallLocation | null => {
   const tools = new Set(knownToolNames.map((name) => name.toLowerCase()));
-  const names = [WRAPPER, ...knownToolNames].map(escapeRegExp).join("|");
+  const names = tags.map(escapeRegExp).join("|");
   const opening = new RegExp(`<(?:[\\w.-]+:)?(?:${names})(?=[\\s/>])`, "gi");
-  const unclosed = new Set<number>();
   opening.lastIndex = from;
   for (let match = opening.exec(text); match; match = opening.exec(text)) {
     const start = match.index;
@@ -135,6 +137,27 @@ export const locateCall = (
   }
   return null;
 };
+
+export const locateCall = (
+  text: string,
+  knownToolNames: string[],
+  from = 0,
+): CallLocation | null =>
+  locateFirst(text, [WRAPPER, ...knownToolNames], knownToolNames, from);
+
+/**
+ * The first call from `from` on, whether or not a wrapper is around it. Pass the
+ * same `unclosed` when searching a text again, so each tag is looked at once.
+ */
+export const locateToolElement = (
+  text: string,
+  knownToolNames: string[],
+  from: number,
+  unclosed: Set<number>,
+): CallLocation | null =>
+  knownToolNames.length > 0
+    ? locateFirst(text, knownToolNames, knownToolNames, from, unclosed)
+    : null;
 
 /** The calls and wrappers in a reply that aren't inside another. */
 export const locateAll = (

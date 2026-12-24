@@ -1,4 +1,10 @@
-import { wrapperContents } from "./CallLocator.js";
+import { escapeRegExp } from "../utils/escapeRegExp.js";
+
+import {
+  locateToolElement,
+  wrapperContents,
+  type CallLocation,
+} from "./CallLocator.js";
 
 const WRAPPER_START = "<toolbridge_calls>";
 const WRAPPER_END = "</toolbridge_calls>";
@@ -18,9 +24,6 @@ export const hasToolCallWrapper = (
   return text.includes(WRAPPER_START);
 };
 
-const THINK_BLOCK =
-  /◁think▷[\s\S]*?◁\/think▷|<thinking>[\s\S]*?<\/thinking>|<think>[\s\S]*?<\/think>|\[thinking\][\s\S]*?\[\/thinking\]/gi;
-const THINK_OPENER = /◁think▷|<thinking>|<think>|\[thinking\]/i;
 export const THINK_OPENERS = [
   "◁think▷",
   "<thinking>",
@@ -28,64 +31,87 @@ export const THINK_OPENERS = [
   "[thinking]",
 ] as const;
 
-const findThinkOpener = (text: string, from: number, to: number): number => {
-  const match = THINK_OPENER.exec(text.slice(from, to));
-  return match ? from + match.index : -1;
-};
+const THINK_OPENER = /◁think▷|<thinking>|<think>|\[thinking\]/gi;
 
+const closerOf = (opener: string): RegExp =>
+  new RegExp(escapeRegExp(opener.replace(/^./, "$&/")), "i");
+
+/** The model's thinking. In a tool's arguments, such tags are text. */
 const scanThinking = (
   text: string,
+  knownToolNames: string[],
 ): { ranges: Array<[number, number]>; openStart: number } => {
   const ranges: Array<[number, number]> = [];
-  let gapStart = 0;
-  for (const match of text.matchAll(THINK_BLOCK)) {
-    const start = match.index ?? 0;
-    const open = findThinkOpener(text, gapStart, start);
-    if (open >= 0) {
-      ranges.push([open, text.length]);
-      return { ranges, openStart: open };
+  const opener = new RegExp(THINK_OPENER);
+  const unclosed = new Set<number>();
+  let call: CallLocation | null | undefined;
+  let from = 0;
+  for (let match = opener.exec(text); match; match = opener.exec(text)) {
+    const start = match.index;
+    while (call === undefined || (call && call.end <= start)) {
+      call = locateToolElement(
+        text,
+        knownToolNames,
+        call?.end ?? from,
+        unclosed,
+      );
     }
-    ranges.push([start, start + match[0].length]);
-    gapStart = start + match[0].length;
+    if (call && call.start < start) {
+      opener.lastIndex = call.end;
+      continue;
+    }
+    const inner = start + match[0].length;
+    const closer = closerOf(match[0]).exec(text.slice(inner));
+    if (!closer) {
+      ranges.push([start, text.length]);
+      return { ranges, openStart: start };
+    }
+    from = inner + closer.index + closer[0].length;
+    ranges.push([start, from]);
+    opener.lastIndex = from;
+    if (call && call.start < from) {
+      call = undefined; // It was only part of the thinking.
+    }
   }
-  const open = findThinkOpener(text, gapStart, text.length);
-  if (open >= 0) {
-    ranges.push([open, text.length]);
-  }
-  return { ranges, openStart: open };
+  return { ranges, openStart: -1 };
 };
 
-export const findThinkingRanges = (text: string): Array<[number, number]> =>
-  scanThinking(text).ranges;
+export const findOpenThinkStart = (
+  text: string,
+  knownToolNames: string[],
+): number => scanThinking(text, knownToolNames).openStart;
 
-export const findOpenThinkStart = (text: string): number =>
-  scanThinking(text).openStart;
-
-export const removeThinkingTags = (text: string): string => {
+const replaceThinking = (
+  text: string,
+  knownToolNames: string[],
+  replacement: (length: number) => string,
+): string => {
   let out = "";
   let pos = 0;
-  for (const [start, end] of findThinkingRanges(text)) {
-    out += text.slice(pos, start);
+  for (const [start, end] of scanThinking(text, knownToolNames).ranges) {
+    out += text.slice(pos, start) + replacement(end - start);
     pos = end;
   }
   return out + text.slice(pos);
 };
 
-export const maskThinkingTags = (text: string): string => {
-  let out = "";
-  let pos = 0;
-  for (const [start, end] of findThinkingRanges(text)) {
-    out += text.slice(pos, start) + " ".repeat(end - start);
-    pos = end;
-  }
-  return out + text.slice(pos);
-};
+export const removeThinkingTags = (
+  text: string,
+  knownToolNames: string[],
+): string => replaceThinking(text, knownToolNames, () => "");
+
+/** Blanks out the thinking, so that positions stay the same. */
+export const maskThinkingTags = (
+  text: string,
+  knownToolNames: string[],
+): string =>
+  replaceThinking(text, knownToolNames, (length) => " ".repeat(length));
 
 /** What is in each wrapper, in the order written. */
 export const unwrapToolCalls = (
   text: string,
   knownToolNames: string[],
 ): string[] =>
-  wrapperContents(removeThinkingTags(text), knownToolNames)
+  wrapperContents(removeThinkingTags(text, knownToolNames), knownToolNames)
     .map((content) => content.trim().replace(/^```\w*\s*/, ""))
     .filter((content) => content.startsWith("<") && content.includes(">"));
