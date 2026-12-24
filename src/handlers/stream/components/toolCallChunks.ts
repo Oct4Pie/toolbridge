@@ -3,17 +3,24 @@ import type {
   OpenAIStreamChunk,
 } from "../../../types/index.js";
 
+const chunkBase = (
+  model: string,
+  now: number,
+): Pick<OpenAIStreamChunk, "id" | "object" | "created" | "model"> => ({
+  id: `chatcmpl-proxy-func-${now}`,
+  object: "chat.completion.chunk",
+  created: Math.floor(now / 1000),
+  model,
+});
+
+/** The calls found so far. The finish chunk follows once the reply ends. */
 export const createToolCallStreamChunks = (
   calls: ExtractedToolCall[],
   model: string,
+  firstIndex = 0,
 ): OpenAIStreamChunk[] => {
   const now = Date.now();
-  const base = {
-    id: `chatcmpl-proxy-func-${now}`,
-    object: "chat.completion.chunk" as const,
-    created: Math.floor(now / 1000),
-    model,
-  };
+  const base = chunkBase(model, now);
 
   const callChunks: OpenAIStreamChunk[] = calls.map((call, index) => ({
     ...base,
@@ -23,8 +30,8 @@ export const createToolCallStreamChunks = (
         delta: {
           tool_calls: [
             {
-              index,
-              id: `call_${now}_${index}`,
+              index: firstIndex + index,
+              id: `call_${now}_${firstIndex + index}`,
               type: "function" as const,
               function: {
                 name: call.name,
@@ -41,27 +48,18 @@ export const createToolCallStreamChunks = (
     ],
   }));
 
-  return [
-    {
-      ...base,
-      choices: [
-        {
-          index: 0,
-          delta: { role: "assistant" as const },
-          finish_reason: null,
-        },
-      ],
-    },
-    ...callChunks,
-    {
-      ...base,
-      choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" as const }],
-    },
-  ];
+  const role: OpenAIStreamChunk = {
+    ...base,
+    choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+  };
+  return firstIndex === 0 && calls.length > 0
+    ? [role, ...callChunks]
+    : callChunks;
 };
 
-export const extractedCalls = (extraction: {
-  toolCall?: ExtractedToolCall;
-  toolCalls?: ExtractedToolCall[];
-}): ExtractedToolCall[] =>
-  extraction.toolCalls ?? (extraction.toolCall ? [extraction.toolCall] : []);
+export const createToolCallFinishChunk = (
+  model: string,
+): OpenAIStreamChunk => ({
+  ...chunkBase(model, Date.now()),
+  choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+});

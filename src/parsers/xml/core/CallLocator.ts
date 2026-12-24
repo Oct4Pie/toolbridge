@@ -126,7 +126,11 @@ export const locateCall = (
   return null;
 };
 
-const locateAll = (text: string, knownToolNames: string[]): CallLocation[] => {
+/** The calls and wrappers in a reply that aren't inside another. */
+export const locateAll = (
+  text: string,
+  knownToolNames: string[],
+): CallLocation[] => {
   const calls: CallLocation[] = [];
   let next = locateCall(text, knownToolNames);
   while (next) {

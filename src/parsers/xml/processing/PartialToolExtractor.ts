@@ -1,9 +1,6 @@
 import { logger } from "../../../logging/index.js";
-import {
-  locateCall,
-  locateToolCalls,
-  type CallLocation,
-} from "../core/CallLocator.js";
+import { locateCall } from "../core/CallLocator.js";
+import { readCallsAt, type CallExtractors } from "../core/CallReader.js";
 import {
   findOpenThinkStart,
   maskThinkingTags,
@@ -24,17 +21,6 @@ import type {
 const WRAPPER_OPEN = "<toolbridge_calls";
 const WRAPPER_CLOSE = "</toolbridge_calls>";
 const CARRY_TAIL = 16;
-
-export interface PartialExtractors {
-  extractOne: (
-    text: string,
-    knownToolNames: string[],
-  ) => ExtractedToolCall | null;
-  extractWrapped: (
-    text: string,
-    knownToolNames: string[],
-  ) => ExtractedToolCall[];
-}
 
 interface FoundCalls {
   calls: ExtractedToolCall[];
@@ -84,55 +70,38 @@ const locateToolStart = (text: string, toolName: string): number => {
   return match?.index ?? 0;
 };
 
-const readCall = (
-  text: string,
-  call: CallLocation,
-  knownToolNames: string[],
-  extractors: PartialExtractors,
-): FoundCalls | null => {
-  const { start, end } = call;
-  const span = text.slice(start, end);
-  if (!call.complete) {
-    const calls = locateToolCalls(span, knownToolNames).flatMap(
-      (inner) =>
-        extractors.extractOne(span.slice(inner.start, inner.end), [
-          inner.name,
-        ]) ?? [],
-    );
-    return calls.length > 0 ? { calls, start, end } : null;
-  }
-  if (call.kind === "wrapper") {
-    const calls = extractors.extractWrapped(
-      span.endsWith(WRAPPER_CLOSE) ? span : span + WRAPPER_CLOSE,
-      knownToolNames,
-    );
-    if (calls.length > 0) {
-      return { calls, start, end };
-    }
-  }
-  const single = extractors.extractOne(span, knownToolNames);
-  return single ? { calls: [single], start, end } : null;
-};
-
-const findCallAfterHtml = (
+/** The first call, if it is complete, or where one starts that isn't yet. */
+const findCallAfterText = (
   text: string,
   knownToolNames: string[],
-  extractOne: PartialExtractors["extractOne"],
-): FoundCalls | null => {
+  extractors: CallExtractors,
+): { found?: FoundCalls; openAt?: number } => {
   const call = locateCall(text, knownToolNames);
-  if (!call?.complete) {
-    return null;
+  if (call) {
+    const { start, end, complete } = call;
+    const calls = complete
+      ? readCallsAt(text, call, knownToolNames, extractors)
+      : [];
+    return calls.length > 0
+      ? { found: { calls, start, end } }
+      : { openAt: start };
   }
-  const { start, end } = call;
-  const extracted = extractOne(text.slice(start, end), knownToolNames);
-  return extracted ? { calls: [extracted], start, end } : null;
+  const lastTag = text.lastIndexOf("<");
+  const name = text
+    .slice(lastTag + 1)
+    .toLowerCase()
+    .replace(/>$/, "");
+  return lastTag >= 0 &&
+    knownToolNames.some((tool) => tool.toLowerCase().startsWith(name))
+    ? { openAt: lastTag }
+    : {};
 };
 
 const findCompleteToolCalls = (
   text: string,
   detection: ToolCallDetectionResult,
   knownToolNames: string[],
-  extractors: PartialExtractors,
+  extractors: CallExtractors,
   final: boolean,
 ): FoundCalls | null => {
   const call = locateCall(text, knownToolNames);
@@ -141,7 +110,10 @@ const findCompleteToolCalls = (
       return null;
     }
     if (call.complete || call.kind === "wrapper") {
-      return readCall(text, call, knownToolNames, extractors);
+      const calls = readCallsAt(text, call, knownToolNames, extractors);
+      return calls.length > 0
+        ? { calls, start: call.start, end: call.end }
+        : null;
     }
     // Cut off, so whatever follows is part of its arguments.
     const extracted = detection.isCompletedXml
@@ -227,7 +199,7 @@ export const attemptPartialToolCallExtraction = (
   content: string,
   knownToolNames: string[],
   previousState: PartialToolCallState | null,
-  extractors: PartialExtractors,
+  extractors: CallExtractors,
   final = false,
   added?: string,
 ): PartialExtractionResult => {
@@ -250,22 +222,27 @@ export const attemptPartialToolCallExtraction = (
     content: full.slice(result.start, result.end),
     startIndex: result.start - carry.length,
   });
-  const flush = (): PartialExtractionResult => ({
-    complete: false,
-    partialState: resetState(nextThinkCarry(full)),
-  });
+  // Not a call so far, but one may follow the text or tags it starts with.
+  const passOn = (): PartialExtractionResult => {
+    const next = findCallAfterText(visible, knownToolNames, extractors);
+    if (next.found) {
+      return found(next.found);
+    }
+    return {
+      complete: false,
+      partialState: resetState(nextThinkCarry(full)),
+      ...(next.openAt !== undefined && !final
+        ? { heldFrom: next.openAt - carry.length }
+        : {}),
+    };
+  };
 
   const htmlMatch = visible.match(htmlStartRegex);
   if (htmlMatch && !visible.includes(WRAPPER_OPEN)) {
     logger.debug(
-      `[XML Parser] Content starts with common HTML tag "${htmlMatch[1]}" - skipping extraction`,
+      `[XML Parser] Content starts with common HTML tag "${htmlMatch[1]}" - looking for a call after it`,
     );
-    const afterHtml = findCallAfterHtml(
-      visible,
-      knownToolNames,
-      extractors.extractOne,
-    );
-    return afterHtml ? found(afterHtml) : flush();
+    return passOn();
   }
 
   const detection: ToolCallDetectionResult = detectPotentialToolCall(
@@ -277,14 +254,14 @@ export const attemptPartialToolCallExtraction = (
     logger.debug(
       `[XML Parser] Tag "${detection.rootTagName}" confirmed not to be a tool call. Not buffering content.`,
     );
-    return flush();
+    return passOn();
   }
 
   if (previousState?.mightBeToolCall && !detection.mightBeToolCall) {
     logger.debug(
       "[XML Parser] Previously buffered content is now confirmed not to be a tool call. Resetting buffer.",
     );
-    return flush();
+    return passOn();
   }
 
   if (detection.mightBeToolCall) {
@@ -309,7 +286,7 @@ export const attemptPartialToolCallExtraction = (
     !final &&
     (detection.mightBeToolCall || endsWithPartialThinkOpener(visible));
   if (!buffering) {
-    return flush();
+    return passOn();
   }
 
   const closingTags = closingTagsFor(

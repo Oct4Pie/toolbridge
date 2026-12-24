@@ -64,15 +64,14 @@ export function detectPotentialToolCall(
   const hasWrapperStart = contentToCheck.includes("<toolbridge_calls");
   const hasWrapperEnd = contentToCheck.includes("</toolbridge_calls>");
 
-  const partialWrapperMatch = contentToCheck.match(
-    /<(toolbridge_call|toolbridge_cal|toolbridge_ca|toolbridge_c|toolbridge_|toolbridge|toolbridg|toolbrid|toolbri|toolbr|toolb|tool)$/i,
-  );
-  const isPartialWrapper = partialWrapperMatch !== null;
+  const lastTag = /<\w+$/.exec(contentToCheck)?.[0].toLowerCase();
+  const isPartialWrapper =
+    lastTag !== undefined && "<toolbridge_calls".startsWith(lastTag);
 
   if (hasWrapperStart || isPartialWrapper) {
     if (isPartialWrapper) {
       logger.debug(
-        `[TOOL DETECTOR] Detected partial wrapper tag "<${partialWrapperMatch?.[1]}" - buffering`,
+        `[TOOL DETECTOR] Detected partial wrapper tag "${lastTag}" - buffering`,
       );
     } else {
       logger.debug(

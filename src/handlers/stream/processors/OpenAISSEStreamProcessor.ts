@@ -1,16 +1,22 @@
 import { logger } from "../../../logging/index.js";
 import { parseSSEDataLine } from "../../../utils/http/index.js";
+import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
 import {
-  BaseStreamProcessor,
-  type ToolDetectionState,
-  type ToolExtractionResult,
-} from "../base/BaseStreamProcessor.js";
+  createToolCallFinishChunk,
+  createToolCallStreamChunks,
+} from "../components/toolCallChunks.js";
 import { ToolCallIndexer } from "../components/toolCallIndex.js";
 
 import type { OpenAIStreamChunk } from "../../../types/openai.js";
+import type { CallDetector, Detected } from "../components/callDetector.js";
 import type { Response } from "express";
 
 type Choice = OpenAIStreamChunk["choices"][number];
+
+interface ChoiceState {
+  detector: CallDetector;
+  finished: boolean;
+}
 
 function nativeToolCalls(
   choice: Choice,
@@ -21,7 +27,7 @@ function nativeToolCalls(
 
 export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   protected readonly processorName = "OpenAI SSE Processor";
-  private readonly toolStates = new Map<number, ToolDetectionState>();
+  private readonly choiceStates = new Map<number, ChoiceState>();
   private totalPromptTokens: number = 0;
   private totalCompletionTokens: number = 0;
   private usageChunk: OpenAIStreamChunk | null = null;
@@ -65,11 +71,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     if (data === "[DONE]") {
       logger.debug(`[${this.processorName}] Received [DONE]`);
-      for (const [index, state] of this.toolStates) {
-        if (!state.toolCallAlreadySent) {
-          this.emitExtraction(this.finalizeToolCallDetection(state), index);
-        }
-      }
+      this.finishChoices();
       this.emitFinalChunk();
       this.end();
       return;
@@ -148,26 +150,43 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
     }
   }
 
-  private stateFor(index: number): ToolDetectionState {
-    const existing = this.toolStates.get(index);
-    if (existing) {
-      return existing;
-    }
-    const state = {
-      unifiedBuffer: "",
-      partialToolCallState: null,
-      toolCallAlreadySent: false,
+  private stateFor(index: number): ChoiceState {
+    const state = this.choiceStates.get(index) ?? {
+      detector: this.createDetector(),
+      finished: false,
     };
-    this.toolStates.set(index, state);
+    this.choiceStates.set(index, state);
     return state;
   }
 
-  private emitExtraction(result: ToolExtractionResult, index: number): void {
-    if (result.prefaceContent) {
-      this.sendForChoice(this.createContentChunk(result.prefaceContent), index);
+  private send({ text, calls, firstIndex }: Detected, index: number): void {
+    if (text) {
+      this.sendForChoice(this.createContentChunk(text), index);
     }
-    for (const chunk of result.toolCallChunks ?? []) {
+    const model = this.state.model || "unknown";
+    for (const chunk of createToolCallStreamChunks(calls, model, firstIndex)) {
       this.sendForChoice(chunk, index);
+    }
+  }
+
+  /** Sends what is held back, and the finish reason of a reply with calls. */
+  private finishChoice(state: ChoiceState, index: number): void {
+    if (state.finished) {
+      return;
+    }
+    this.send(state.detector.finish(), index);
+    if (state.detector.hasCalls) {
+      state.finished = true;
+      this.sendForChoice(
+        createToolCallFinishChunk(this.state.model || "unknown"),
+        index,
+      );
+    }
+  }
+
+  private finishChoices(): void {
+    for (const [index, state] of this.choiceStates) {
+      this.finishChoice(state, index);
     }
   }
 
@@ -197,56 +216,41 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   private handleChoice(chunk: OpenAIStreamChunk, choice: Choice): void {
     const index = choice.index ?? 0;
     const state = this.stateFor(index);
-    if (state.toolCallAlreadySent) {
+    const { detector } = state;
+    if (state.finished) {
       return;
     }
     const content = choice.delta?.content;
-    const result =
-      typeof content === "string" && content
-        ? this.processToolCallDetection(content, state)
-        : { handled: false };
-    if (result.handled || result.prefaceContent !== undefined) {
-      this.emitExtraction(result, index);
-      this.forwardNonText(chunk, choice, state);
+    const hasText = typeof content === "string" && content !== "";
+    if (hasText) {
+      this.send(detector.add(content), index);
+    }
+    if (choice.finish_reason) {
+      this.finishChoice(state, index);
+    }
+    if (detector.hasCalls) {
       return;
     }
-    this.sendSSE({ ...chunk, choices: [choice] });
-  }
-
-  /**
-   * Text detection only rewrites delta.content. Forward what else the chunk
-   * carried: native tool_calls and finish_reason.
-   */
-  private forwardNonText(
-    chunk: OpenAIStreamChunk,
-    choice: Choice,
-    state: ToolDetectionState,
-  ): void {
-    const index = choice.index ?? 0;
-    const finishReason = choice.finish_reason ?? null;
-    if (finishReason && !state.toolCallAlreadySent && state.unifiedBuffer) {
-      // The choice ends while text is held as a possible tool call.
-      this.emitExtraction(this.finalizeToolCallDetection(state), index);
-    }
-    if (state.toolCallAlreadySent) {
-      // A synthesized tool call ended this choice with its own finish_reason.
+    if (!hasText) {
+      this.sendSSE({ ...chunk, choices: [choice] });
       return;
     }
+    // The text went through the detector. Pass on what else the chunk has.
     const toolCalls = nativeToolCalls(choice);
-    if (!toolCalls && !finishReason) {
-      return;
+    const finishReason = choice.finish_reason ?? null;
+    if (toolCalls || finishReason) {
+      this.sendSSE({
+        ...chunk,
+        choices: [
+          {
+            ...choice,
+            index,
+            delta: toolCalls ? { tool_calls: toolCalls } : {},
+            finish_reason: finishReason,
+          },
+        ],
+      });
     }
-    this.sendSSE({
-      ...chunk,
-      choices: [
-        {
-          ...choice,
-          index,
-          delta: toolCalls ? { tool_calls: toolCalls } : {},
-          finish_reason: finishReason,
-        },
-      ],
-    });
   }
 
   private emitFinalChunk(): void {
@@ -284,6 +288,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       return;
     }
 
+    this.finishChoices();
     this.markClosed();
     logger.debug(`[${this.processorName}] Stream ended`);
 

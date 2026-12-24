@@ -18,6 +18,7 @@ import { unwrapFencedArguments } from "./utils/markdownFences.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
 import { parseStartTag, readUntil } from "./utils/xmlParsing.js";
 
+import type { CallExtractors } from "./core/CallReader.js";
 import type {
   ExtractedToolCall,
   PartialExtractionResult,
@@ -183,12 +184,8 @@ export const extractToolCallFromWrapper = (
     return null;
   }
 
-  const unwrapped = unwrapToolCalls(text, knownToolNames);
-  if (!unwrapped) {
-    return null;
-  }
-
-  return extractToolCall(unwrapped, knownToolNames, schemas);
+  const unwrapped = unwrapToolCalls(text, knownToolNames)[0];
+  return unwrapped ? extractToolCall(unwrapped, knownToolNames, schemas) : null;
 };
 
 const findTopLevelToolElements = (
@@ -245,26 +242,23 @@ export const extractToolCallsFromWrapper = (
     return [];
   }
 
-  const unwrapped = unwrapToolCalls(text, knownToolNames);
-  if (!unwrapped) {
-    return [];
-  }
-
-  const results: ExtractedToolCall[] = [];
-  for (const snippet of findTopLevelToolElements(unwrapped, knownToolNames)) {
-    const toolCall = extractToolCall(snippet, knownToolNames, schemas);
-    if (toolCall) {
-      results.push(toolCall);
-    }
-  }
-
-  if (results.length > 0) {
-    return results;
-  }
-
-  const singleCall = extractToolCall(unwrapped, knownToolNames, schemas);
-  return singleCall ? [singleCall] : [];
+  return unwrapToolCalls(text, knownToolNames).flatMap((unwrapped) => {
+    const calls = findTopLevelToolElements(unwrapped, knownToolNames).flatMap(
+      (snippet) => extractToolCall(snippet, knownToolNames, schemas) ?? [],
+    );
+    return calls.length > 0
+      ? calls
+      : (extractToolCall(unwrapped, knownToolNames, schemas) ?? []);
+  });
 };
+
+/** How to read a call once it is found, with its arguments' declared types. */
+export const extractorsFor = (schemas?: ToolSchemas): CallExtractors => ({
+  extractOne: (text, tools) =>
+    extractToolCall(text, tools, schemas) ?? parseJSONToolCall(text, tools),
+  extractWrapped: (text, tools) =>
+    extractToolCallsFromWrapper(text, tools, schemas),
+});
 
 export const attemptPartialToolCallExtraction = (
   content: string,
@@ -276,26 +270,14 @@ export const attemptPartialToolCallExtraction = (
     /** What was added to the content since the previous state. */
     added?: string;
   } = {},
-): PartialExtractionResult => {
-  const extractOne = (
-    text: string,
-    tools: string[],
-  ): ExtractedToolCall | null =>
-    extractToolCall(text, tools, options.schemas) ??
-    parseJSONToolCall(text, tools);
-
-  return attemptPartialExtraction(
+): PartialExtractionResult =>
+  attemptPartialExtraction(
     content,
     knownToolNames,
     previousState,
-    {
-      extractOne,
-      extractWrapped: (text, tools) =>
-        extractToolCallsFromWrapper(text, tools, options.schemas),
-    },
+    extractorsFor(options.schemas),
     options.final ?? false,
     options.added,
   );
-};
 
 export { getWrapperTags, hasToolCallWrapper };
