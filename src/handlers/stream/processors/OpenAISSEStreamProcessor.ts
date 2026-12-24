@@ -1,6 +1,6 @@
 import { logger } from "../../../logging/index.js";
 import { parseSSEDataLine } from "../../../utils/http/index.js";
-import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
+import { BaseStreamProcessor, CUT_OFF } from "../base/BaseStreamProcessor.js";
 import {
   createToolCallFinishChunk,
   createToolCallStreamChunks,
@@ -28,6 +28,9 @@ function nativeToolCalls(
 export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   protected readonly processorName = "OpenAI SSE Processor";
   private readonly choiceStates = new Map<number, ChoiceState>();
+  /** Whether each choice of the reply has got its finish reason. */
+  private readonly finishSeen = new Map<number, boolean>();
+  private doneSeen = false;
   private totalPromptTokens: number = 0;
   private totalCompletionTokens: number = 0;
   private usageChunk: OpenAIStreamChunk | null = null;
@@ -71,6 +74,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     if (data === "[DONE]") {
       logger.debug(`[${this.processorName}] Received [DONE]`);
+      this.doneSeen = true;
       this.finishChoices();
       this.emitFinalChunk();
       this.end();
@@ -95,8 +99,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     if ((chunk as { error?: unknown }).error !== undefined) {
       // OpenRouter reports mid-stream failures this way; pass it on and stop.
-      this.sendSSE(chunk);
-      this.closeWithoutDone();
+      this.closeWithError(chunk);
       return;
     }
 
@@ -113,6 +116,11 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       return;
     }
 
+    for (const choice of chunk.choices) {
+      const index = choice.index ?? 0;
+      const seen = this.finishSeen.get(index) ?? false;
+      this.finishSeen.set(index, seen || Boolean(choice.finish_reason));
+    }
     this.indexToolCalls(chunk);
 
     if (this.state.knownToolNames.length === 0) {
@@ -140,13 +148,43 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
     }
   }
 
-  private closeWithoutDone(): void {
+  /** Not every backend sends [DONE]. */
+  private isComplete(): boolean {
+    const finishes = [...this.finishSeen.values()];
+    return this.doneSeen || (finishes.length > 0 && finishes.every(Boolean));
+  }
+
+  protected fail(message: string): void {
+    if (this.isClosed()) {
+      return;
+    }
+    if (this.isComplete()) {
+      this.end();
+      return;
+    }
+    logger.error(`[${this.processorName}] Upstream stream error: ${message}`);
+    this.closeWithError({
+      error: { message, type: "upstream_error", param: null, code: null },
+    });
+  }
+
+  private closeWithError(chunk: unknown): void {
+    for (const [index, { detector }] of this.choiceStates) {
+      // A call that is cut off isn't run: its arguments aren't all there.
+      this.send({ text: detector.release(), calls: [], firstIndex: 0 }, index);
+    }
     if (this.isClosed()) {
       return;
     }
     this.markClosed();
-    if (!this.res.writableEnded) {
+    try {
+      this.res.write(`data: ${JSON.stringify(chunk)}\n\n`);
       this.res.end();
+    } catch (e) {
+      logger.debug(
+        `[${this.processorName}] Response already closed:`,
+        (e as Error).message,
+      );
     }
   }
 
@@ -284,7 +322,16 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   }
 
   end(): void {
+    const tail = this.state.buffer;
+    this.state.buffer = "";
+    if (!this.isClosed()) {
+      this.processLine(tail);
+    }
     if (this.isClosed()) {
+      return;
+    }
+    if (!this.isComplete()) {
+      this.fail(CUT_OFF);
       return;
     }
 

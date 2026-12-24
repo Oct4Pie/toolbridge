@@ -11,6 +11,8 @@ import type {
 } from "../../../types/toolbridge.js";
 import type { Response } from "express";
 
+export const CUT_OFF = "Backend stream ended before completion";
+
 export interface BaseStreamState {
   closed: boolean;
   buffer: string;
@@ -111,7 +113,14 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
     this.end();
   }
 
+  /** Sends the text held back and then the error, and closes the stream. */
+  protected abstract fail(message: string): void;
+
   closeStreamWithError(errorMessage: string): void {
+    if (this.res.headersSent) {
+      this.fail(errorMessage);
+      return;
+    }
     handleStreamingBackendError(
       this.res,
       new Error(errorMessage),
