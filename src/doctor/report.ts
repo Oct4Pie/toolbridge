@@ -44,19 +44,25 @@ function hash(value: unknown) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
-function runtimeFields(runtime: Record<string, unknown>): Runtime {
+const lengths = { server: 32, version: 64, quant: 32, profile: 200 };
+
+export function runtimeFields(runtime: Record<string, unknown>): Runtime {
+  for (const [field, max] of Object.entries(lengths)) {
+    if (!safeString(runtime[field], max)) {
+      throw new Error(
+        `Invalid ${field}: use 1–${max} characters without control characters.`,
+      );
+    }
+  }
+  for (const field of ["templateHash", "weightsHash"]) {
+    if (!hash(runtime[field])) {
+      throw new Error(
+        `Invalid ${field}: use the 64 hex digits of a SHA-256 digest.`,
+      );
+    }
+  }
   const { server, version, quant, templateHash, weightsHash, profile } =
     runtime;
-  if (
-    !safeString(server, 32) ||
-    !safeString(version, 64) ||
-    !safeString(quant, 32) ||
-    !safeString(profile, 200) ||
-    !hash(templateHash) ||
-    !hash(weightsHash)
-  ) {
-    throw new Error("Invalid runtime metadata or SHA-256 digests.");
-  }
   return {
     server,
     version,

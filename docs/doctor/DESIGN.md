@@ -39,6 +39,6 @@ for retry deduplication and locks queue admission for the transaction.
 
 ## CLI behavior
 
-Doctor checks JSON and SSE on Chat Completions, Responses, and Messages. Exit code 1 means a check failed, was unsupported, or was inconclusive. Exit code 2 means setup or usage failed.
+Doctor checks JSON and SSE on Chat Completions, Responses, and Messages. Exit code 1 means a check failed, was unsupported, or was inconclusive. Exit code 2 means setup or usage failed, for example an unreachable server, a model it doesn't have, a refused API key, or a report that can't be saved. Doctor finds these before or on the first check.
 
 You can omit `--model` when `GET /v1/models` lists exactly one. For llama-server, start it with `--jinja` and use its advertised model ID or alias. Use `--json` for JSON on stdout, `--timeout SECONDS` for slow inference, or `TOOLBRIDGE_DOCTOR_API_KEY` for authentication.
