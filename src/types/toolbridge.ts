@@ -130,4 +130,6 @@ export interface PartialExtractionResult {
   content?: string;
   startIndex?: number;
   partialState?: PartialToolCallState;
+  /** Where a call may start in text that can be passed on up to there. */
+  heldFrom?: number;
 }

@@ -1,9 +1,5 @@
 import { logger } from "../../logging/index.js";
-import {
-  attemptPartialToolCallExtraction,
-  extractToolCallsUnified,
-  toolSchemasOf,
-} from "../../parsers/xml/index.js";
+import { toolSchemasOf } from "../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../translation/converters/openai-simple.js";
 import { translateChunk } from "../../translation/index.js";
 import { createConversionContext } from "../../translation/utils/contextFactory.js";
@@ -17,15 +13,15 @@ import { formatSSEChunk, parseSSEDataLine } from "../../utils/http/index.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
 import { BufferManager } from "./components/BufferManager.js";
+import { CallDetector, type Detected } from "./components/callDetector.js";
 import {
   ollamaDoneChunk,
-  ollamaTextChunk,
   ollamaToolCallChunk,
   toOllamaShape,
 } from "./components/ollamaChunks.js";
 import {
+  createToolCallFinishChunk,
   createToolCallStreamChunks,
-  extractedCalls,
 } from "./components/toolCallChunks.js";
 import { ToolCallIndexer } from "./components/toolCallIndex.js";
 
@@ -41,10 +37,7 @@ import type {
   OpenAIStreamChunk,
   OpenAIResponse,
   OllamaStreamChunkFields,
-  PartialExtractionResult,
-  PartialToolCallState,
   OllamaEndpoint,
-  ToolSchemas,
 } from "../../types/index.js";
 import type { Response } from "express";
 
@@ -103,11 +96,6 @@ function hasOllamaPayload(chunk: Record<string, unknown>): boolean {
   ].some(Boolean);
 }
 
-interface ReferenceChunk {
-  model?: string | undefined;
-  [key: string]: unknown;
-}
-
 export class FormatConvertingStreamProcessor implements StreamProcessor {
   public res: Response;
   private readonly sourceFormat: RequestFormat;
@@ -115,19 +103,14 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private readonly ollamaEndpoint: OllamaEndpoint;
   private ollamaFinalStats: Record<string, unknown> = {};
   private readonly mainBuffer: BufferManager;
-  private readonly toolCallBuffer: BufferManager;
-  private readonly unifiedDetectionBuffer: BufferManager;
-  private readonly unifiedDetectionBufferOpenAI: BufferManager;
   private streamClosed: boolean = false;
   private doneSent: boolean = false;
   private sourceDoneSeen: boolean = false;
   private finishReasonSent: boolean = false;
   private readonly toolIndexer = new ToolCallIndexer();
-  private isPotentialToolCall: boolean = false;
-  private toolCallAlreadySent: boolean = false;
-  private xmlToolCallsSent: boolean = false;
+  private detector: CallDetector = new CallDetector([]);
+  private nativeCallsSeen: boolean = false;
   private knownToolNames: string[] = [];
-  private toolSchemas: ToolSchemas = new Map();
   private model: string | null = null;
   // Incomplete trailing SSE line from the previous chunk
   private sseLineRemainder: string = "";
@@ -135,8 +118,6 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private readonly targetProvider: LLMProvider;
   private translationContext: ConversionContext;
   private conversionQueue: Promise<void>;
-  private partialToolCallState: PartialToolCallState | null = null;
-  private partialToolCallStateOpenAI: PartialToolCallState | null = null;
   private readonly nativeToolCalls = new Map<
     number,
     ExtractedToolCall & { arguments: string }
@@ -156,16 +137,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.targetFormat = targetFormat;
     this.ollamaEndpoint = options?.ollamaEndpoint ?? "chat";
     this.mainBuffer = new BufferManager("MainStreamBuffer");
-    this.toolCallBuffer = new BufferManager("ToolCallBuffer");
-    this.unifiedDetectionBuffer = new BufferManager("UnifiedDetectionBuffer");
-    this.unifiedDetectionBufferOpenAI = new BufferManager(
-      "UnifiedDetectionBufferOpenAI",
-    );
     this.streamClosed = false;
-    this.isPotentialToolCall = false;
-    this.toolCallAlreadySent = false;
     this.knownToolNames = [];
-    this.toolSchemas = new Map();
     this.model = null;
     this.sourceProvider = formatToProvider(sourceFormat);
     this.targetProvider = formatToProvider(targetFormat);
@@ -174,8 +147,6 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.targetProvider,
     );
     this.conversionQueue = Promise.resolve();
-    this.partialToolCallState = null;
-    this.partialToolCallStateOpenAI = null;
 
     logger.debug(
       `[STREAM PROCESSOR] Initialized FormatConvertingStreamProcessor (${sourceFormat} -> ${targetFormat})`,
@@ -250,13 +221,14 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
   setTools(tools?: OpenAITool[]): void {
     this.knownToolNames = extractToolNames(tools ?? []);
-    this.toolSchemas = toolSchemasOf(tools ?? []);
+    const toolSchemas = toolSchemasOf(tools ?? []);
+    this.detector = new CallDetector(this.knownToolNames, toolSchemas);
     logger.debug(
       `[STREAM PROCESSOR] FormatConverter known tool names set (${this.knownToolNames.length}):`,
       this.knownToolNames,
     );
     this.translationContext.knownToolNames = this.knownToolNames;
-    this.translationContext.toolSchemas = this.toolSchemas;
+    this.translationContext.toolSchemas = toolSchemas;
     this.translationContext.enableXMLToolParsing =
       this.knownToolNames.length > 0;
   }
@@ -312,68 +284,19 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
               this.flushNativeToolCalls();
             }
 
-            const contentDelta = choice?.delta?.content;
-
-            if (contentDelta) {
-              this.unifiedDetectionBufferOpenAI.append(contentDelta);
-              const extraction = attemptPartialToolCallExtraction(
-                this.unifiedDetectionBufferOpenAI.getContent(),
-                this.knownToolNames,
-                this.partialToolCallStateOpenAI,
-                { schemas: this.toolSchemas, added: contentDelta },
-              );
-
-              if (extraction.complete && extraction.toolCall) {
-                const xmlContent = extraction.content ?? "";
-                const bufferContent =
-                  this.unifiedDetectionBufferOpenAI.getContent();
-                const idx =
-                  extraction.startIndex ?? bufferContent.indexOf(xmlContent);
-                const before = idx > 0 ? bufferContent.substring(0, idx) : "";
-                if (before) {
-                  const beforeChunk = {
-                    ...parsedChunk,
-                    choices: [
-                      { ...parsedChunk.choices[0], delta: { content: before } },
-                    ],
-                  };
-                  this.mainBuffer.append(
-                    `data: ${JSON.stringify(beforeChunk)}\n\n`,
-                  );
-                }
-
-                this.toolCallBuffer.setContent(xmlContent);
-                const handled = this.handleDetectedXMLToolCallForOllama(
-                  parsedChunk as ReferenceChunk,
-                );
-                if (handled) {
-                  const endPos = idx + xmlContent.length;
-                  const remainder =
-                    endPos < bufferContent.length
-                      ? bufferContent.substring(endPos)
-                      : "";
-                  this.unifiedDetectionBufferOpenAI.setContent(remainder);
-                  this.partialToolCallStateOpenAI = null;
-                  this.resetToolCallState();
-                  continue;
-                }
-              }
-
-              this.partialToolCallStateOpenAI = extraction.partialState ?? null;
-              if (!this.partialToolCallStateOpenAI?.mightBeToolCall) {
-                this.mainBuffer.append(line + "\n\n");
-                this.unifiedDetectionBufferOpenAI.clear();
-              } else {
-              }
-            } else {
-              if (!this.partialToolCallStateOpenAI?.mightBeToolCall) {
-                this.mainBuffer.append(line + "\n\n");
-              } else {
-                logger.debug(
-                  "[STREAM PROCESSOR] FC: Holding non-content chunk during potential tool call buffering (OpenAI→Ollama)",
-                );
-              }
+            const content = choice?.delta?.content;
+            if (!content) {
+              this.mainBuffer.append(line + "\n\n");
+              continue;
             }
+            const found = this.detector.add(content);
+            const delta = { ...choice.delta, content: found.text };
+            const textChunk = {
+              ...parsedChunk,
+              choices: [{ ...choice, delta }],
+            };
+            this.mainBuffer.append(`data: ${JSON.stringify(textChunk)}\n\n`);
+            this.sendCallsToOllama(found);
           } catch (error: unknown) {
             const errorMessage = extractErrorMessage(error);
             logger.error(
@@ -404,99 +327,18 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.processBuffer();
   }
 
-  private handleDetectedXMLToolCallForOllama(
-    referenceChunk: ReferenceChunk,
-  ): boolean {
-    const bufferContent = this.toolCallBuffer.getContent();
-    logger.debug(
-      "[STREAM PROCESSOR] FC: Attempting to handle detected tool call XML for Ollama:",
-      bufferContent,
-    );
-    try {
-      const toolCalls: ExtractedToolCall[] = extractToolCallsUnified(
-        bufferContent,
-        this.knownToolNames,
-        this.toolSchemas,
-      );
-
-      if (toolCalls.length === 0) {
-        logger.debug(
-          "[STREAM PROCESSOR] FC: Failed to parse buffered XML as tool call.",
-        );
-        return false;
-      }
-
-      const ollamaToolCall = ollamaToolCallChunk(
-        this.ollamaEndpoint,
-        this.model ?? referenceChunk.model ?? "unknown-model",
-        toolCalls,
-      );
-
-      this.processBuffer();
-      this.enqueueWrite(() => this.writeOllamaChunk(ollamaToolCall));
-      logger.debug("[STREAM PROCESSOR] FC: Sent Ollama tool_call chunk.");
-
-      // Sending done here would end the client stream before the provider's final frame.
-
-      this.toolCallAlreadySent = true;
-
-      return true;
-    } catch (error: unknown) {
-      const errorMessage = extractErrorMessage(error);
-      logger.error(
-        "[STREAM PROCESSOR] FC: Error handling XML tool call for Ollama:",
-        errorMessage,
-      );
-      return false;
+  private sendCallsToOllama({ calls, firstIndex }: Detected): void {
+    if (calls.length === 0) {
+      return;
     }
-  }
-
-  private flushXMLBufferAsTextForOllama(referenceChunk: ReferenceChunk): void {
-    const bufferContent = this.toolCallBuffer.getContent();
-    logger.debug(
-      "[STREAM PROCESSOR] FC: Flushing XML tool call buffer as text for Ollama:",
-      bufferContent,
+    this.processBuffer();
+    const chunk = ollamaToolCallChunk(
+      this.ollamaEndpoint,
+      this.model ?? "unknown-model",
+      calls,
+      firstIndex,
     );
-    if (bufferContent) {
-      const chunk = ollamaTextChunk(
-        this.ollamaEndpoint,
-        this.model ?? referenceChunk.model ?? "unknown-model",
-        bufferContent,
-      );
-      this.enqueueWrite(() => this.writeOllamaChunk(chunk));
-    }
-    this.resetToolCallState();
-  }
-
-  private handleEndOfStreamWhileBufferingXML(): void {
-    logger.debug(
-      "[STREAM PROCESSOR] FC: Stream ended while buffering XML. Final check.",
-    );
-
-    try {
-      const handled = this.handleDetectedXMLToolCallForOllama({
-        model: this.model ?? undefined,
-      });
-      if (handled) {
-        logger.debug(
-          "[STREAM PROCESSOR] FC: Successfully handled tool call at end of stream.",
-        );
-        this.resetToolCallState();
-        return;
-      }
-    } catch (error: unknown) {
-      const errorMessage = extractErrorMessage(error);
-      logger.debug(
-        "[STREAM PROCESSOR] FC: Error processing XML at end of stream:",
-        errorMessage,
-      );
-    }
-
-    logger.debug(
-      "[STREAM PROCESSOR] FC: Failed to handle/validate XML at end of stream, flushing as text.",
-    );
-    this.flushXMLBufferAsTextForOllama({ model: this.model ?? undefined });
-    this.enqueueDone();
+    this.enqueueWrite(() => this.writeOllamaChunk(chunk));
   }
 
   private enqueueConversion(
@@ -609,12 +451,6 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     this.sendErrorToClient(`Error processing stream chunk: ${errorMessage}`);
   }
 
-  private resetToolCallState(): void {
-    this.isPotentialToolCall = false;
-    this.toolCallBuffer.clear();
-    logger.debug("[STREAM PROCESSOR] FC: Tool call state reset.");
-  }
-
   private chunkHasNativeToolCalls(chunk: unknown): boolean {
     if (chunk === null || typeof chunk !== "object") {
       return false;
@@ -638,53 +474,19 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     return false;
   }
 
-  private flushPendingTextToOpenAI(): void {
-    if (!this.unifiedDetectionBuffer.hasContent()) {
-      return;
+  private sendTextToOpenAI(text: string): void {
+    if (text) {
+      const model = this.model ?? "unknown-model";
+      this.enqueueSSEChunks([
+        this.openaiConverter.createStreamChunk(null, model, text, null),
+      ]);
     }
-    const textChunk = this.openaiConverter.createStreamChunk(
-      null,
-      this.model ?? "unknown-model",
-      this.unifiedDetectionBuffer.getContent(),
-      null,
-    );
-    this.enqueueSSEChunks([textChunk]);
-    this.unifiedDetectionBuffer.clear();
   }
 
-  private sendCompleteToolCallToOpenAI(
-    extraction: PartialExtractionResult,
-  ): void {
-    const calls = extractedCalls(extraction);
-    if (!extraction.complete || calls.length === 0) {
-      return;
-    }
-
-    const xmlContent = extraction.content ?? "";
-    const detectionBufferContent = this.unifiedDetectionBuffer.getContent();
-    const idx =
-      extraction.startIndex ?? detectionBufferContent.indexOf(xmlContent);
-
-    const preface = idx > 0 ? detectionBufferContent.substring(0, idx) : "";
-    if (preface) {
-      const textChunk = this.openaiConverter.createStreamChunk(
-        null,
-        this.model ?? "unknown-model",
-        preface,
-        null,
-      );
-      this.enqueueSSEChunks([textChunk]);
-    }
-
-    this.enqueueSSEChunks(
-      createToolCallStreamChunks(calls, this.model ?? "unknown-model"),
-    );
-
-    this.toolCallAlreadySent = true;
-    this.xmlToolCallsSent = true;
-    this.unifiedDetectionBuffer.clear();
-    this.partialToolCallState = null;
-    this.isPotentialToolCall = false;
+  private sendToOpenAI({ text, calls, firstIndex }: Detected): void {
+    this.sendTextToOpenAI(text);
+    const model = this.model ?? "unknown-model";
+    this.enqueueSSEChunks(createToolCallStreamChunks(calls, model, firstIndex));
   }
 
   private forwardThinkingToOpenAI(chunk: OllamaStreamChunkFields): boolean {
@@ -716,24 +518,20 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       logger.debug(
         "[STREAM PROCESSOR] FC: Detected native Ollama tool_calls; routing through translation layer",
       );
-      this.flushPendingTextToOpenAI();
-      this.resetToolCallState();
-      this.toolCallAlreadySent = true;
+      this.sendTextToOpenAI(this.detector.release());
+      this.nativeCallsSeen = true;
       return false;
     }
 
-    if (this.xmlToolCallsSent) {
-      return ollamaChunk.done !== true;
-    }
-
-    if (this.toolCallAlreadySent) {
+    if (this.nativeCallsSeen && !this.detector.hasCalls) {
       logger.debug(
         "[STREAM PROCESSOR] FC: Tool call already sent, bypassing further accumulation",
       );
       return false;
     }
 
-    const thinkingSent = this.forwardThinkingToOpenAI(ollamaChunk);
+    const thinkingSent =
+      !this.detector.hasCalls && this.forwardThinkingToOpenAI(ollamaChunk);
     const responseContent =
       (typeof ollamaChunk.response === "string" ? ollamaChunk.response : "") ||
       (typeof ollamaChunk.message?.content === "string"
@@ -743,62 +541,17 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       "";
 
     if (!responseContent) {
-      return thinkingSent && ollamaChunk.done !== true;
+      return (
+        (thinkingSent || this.detector.hasCalls) && ollamaChunk.done !== true
+      );
     }
 
     logger.debug(
       `[STREAM PROCESSOR] FC: Got content: "${responseContent.substring(0, 50)}..." (${responseContent.length} chars)`,
     );
 
-    this.unifiedDetectionBuffer.append(responseContent);
-
-    const extraction = attemptPartialToolCallExtraction(
-      this.unifiedDetectionBuffer.getContent(),
-      this.knownToolNames,
-      this.partialToolCallState ?? null,
-      { schemas: this.toolSchemas, added: responseContent },
-    );
-
-    if (extraction.complete && extraction.toolCall) {
-      this.sendCompleteToolCallToOpenAI(extraction);
-      return true;
-    }
-
-    this.partialToolCallState = extraction.partialState ?? null;
-
-    if (this.partialToolCallState?.mightBeToolCall) {
-      logger.debug("[STREAM PROCESSOR] FC: Buffering for potential tool call");
-      return true;
-    }
-
-    this.flushPendingTextToOpenAI();
-
-    return true;
-  }
-
-  private handleDoneSignalWithPendingBuffer(): void {
-    if (
-      this.targetFormat !== FORMAT_OPENAI ||
-      !this.unifiedDetectionBuffer.hasContent()
-    ) {
-      return;
-    }
-
-    if (!this.xmlToolCallsSent) {
-      const finalExtraction = attemptPartialToolCallExtraction(
-        this.unifiedDetectionBuffer.getContent(),
-        this.knownToolNames,
-        this.partialToolCallState ?? null,
-        { final: true, schemas: this.toolSchemas },
-      );
-      if (finalExtraction.complete && finalExtraction.toolCall) {
-        this.sendCompleteToolCallToOpenAI(finalExtraction);
-        return;
-      }
-      this.flushPendingTextToOpenAI();
-    }
-    this.unifiedDetectionBuffer.clear();
-    this.partialToolCallState = null;
+    this.sendToOpenAI(this.detector.add(responseContent));
+    return !this.detector.hasCalls || ollamaChunk.done !== true;
   }
 
   private processOpenAISourcePiece(piece: string): unknown | null {
@@ -881,18 +634,20 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
         "[STREAM PROCESSOR] Detected 'done: true' from Ollama source.",
       );
 
-      this.handleDoneSignalWithPendingBuffer();
-
       if (this.targetFormat === FORMAT_OPENAI) {
+        this.sendToOpenAI(this.detector.finish());
         const chunkPayload = sourceJson as
           OpenAIResponse | OllamaStreamChunkFields;
-        if (!this.xmlToolCallsSent) {
+        if (!this.detector.hasCalls) {
           this.enqueueConversion(
             () => this.convertAndSendChunk(chunkPayload),
             piece,
           );
         } else {
-          this.enqueueSSEChunks([ollamaUsageChunk(sourceJson, this.model)]);
+          this.enqueueSSEChunks([
+            createToolCallFinishChunk(this.model ?? "unknown-model"),
+            ollamaUsageChunk(sourceJson, this.model),
+          ]);
         }
         this.enqueueDone();
         return { shouldContinue: true };
@@ -910,13 +665,6 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   private processBuffer(): void {
-    if (this.isPotentialToolCall && this.targetFormat === FORMAT_OLLAMA) {
-      logger.debug(
-        "[STREAM PROCESSOR] FC: Holding buffer processing while accumulating XML.",
-      );
-      return;
-    }
-
     let boundary;
     const separator = this.sourceFormat === FORMAT_OPENAI ? "\n\n" : "\n";
     let bufferContent = this.mainBuffer.getContent();
@@ -986,17 +734,11 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     }
 
     if (
-      this.isPotentialToolCall &&
-      this.toolCallBuffer &&
-      this.targetFormat === FORMAT_OLLAMA
-    ) {
-      this.handleEndOfStreamWhileBufferingXML();
-    } else if (
       this.sourceFormat === FORMAT_OLLAMA &&
       this.targetFormat === FORMAT_OPENAI &&
-      this.unifiedDetectionBuffer.hasContent()
+      this.detector.isHolding
     ) {
-      this.handleDoneSignalWithPendingBuffer();
+      this.sendToOpenAI(this.detector.finish());
     } else if (this.mainBuffer.hasContent()) {
       logger.debug(
         "[STREAM PROCESSOR] Processing final buffer content:",
@@ -1010,55 +752,22 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
 
     if (
       this.sourceFormat === FORMAT_OPENAI &&
-      this.targetFormat === FORMAT_OLLAMA &&
-      this.unifiedDetectionBufferOpenAI.hasContent()
+      this.targetFormat === FORMAT_OLLAMA
     ) {
-      logger.debug(
-        "[STREAM PROCESSOR] Flushing pending OpenAI->Ollama buffer at end of stream",
-      );
-      let content = this.unifiedDetectionBufferOpenAI.getContent();
-      const flushText = (text: string): void => {
-        const syntheticChunk = {
-          id: `chatcmpl-${Date.now()}`,
-          object: "chat.completion.chunk",
-          created: Math.floor(Date.now() / 1000),
-          model: this.model ?? "unknown-model",
-          choices: [
-            { index: 0, delta: { content: text }, finish_reason: null },
-          ],
-        };
+      const found = this.detector.finish();
+      if (found.text) {
+        const chunk = this.openaiConverter.createStreamChunk(
+          null,
+          this.model ?? "unknown-model",
+          found.text,
+          null,
+        );
         this.enqueueConversion(
-          () => this.convertAndSendChunk(syntheticChunk),
-          text,
+          () => this.convertAndSendChunk(chunk),
+          found.text,
         );
-      };
-
-      const finalExtraction = attemptPartialToolCallExtraction(
-        content,
-        this.knownToolNames,
-        this.partialToolCallStateOpenAI,
-        { final: true, schemas: this.toolSchemas },
-      );
-      if (finalExtraction.complete && finalExtraction.content) {
-        const idx = Math.max(
-          finalExtraction.startIndex ??
-            content.indexOf(finalExtraction.content),
-          0,
-        );
-        if (idx > 0) {
-          flushText(content.slice(0, idx));
-        }
-        this.toolCallBuffer.setContent(finalExtraction.content);
-        content = this.handleDetectedXMLToolCallForOllama({
-          model: this.model ?? undefined,
-        })
-          ? ""
-          : content.slice(idx);
       }
-      if (content) {
-        flushText(content);
-      }
-      this.unifiedDetectionBufferOpenAI.clear();
+      this.sendCallsToOllama(found);
     }
 
     this.flushNativeToolCalls();

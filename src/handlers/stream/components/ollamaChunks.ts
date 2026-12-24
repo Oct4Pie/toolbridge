@@ -41,12 +41,13 @@ export const ollamaToolCallChunk = (
   endpoint: OllamaEndpoint,
   model: string,
   calls: ExtractedToolCall[],
+  firstIndex = 0,
 ): Chunk => {
   const stamp = Date.now();
   const toolCalls = calls.map((call, index) => ({
-    id: `call_${stamp}_${index}`,
+    id: `call_${stamp}_${firstIndex + index}`,
     function: {
-      index,
+      index: firstIndex + index,
       name: call.name,
       arguments: toArguments(call.arguments),
     },

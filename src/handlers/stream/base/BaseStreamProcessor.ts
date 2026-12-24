@@ -1,32 +1,17 @@
 import { logger } from "../../../logging/index.js";
-import {
-  attemptPartialToolCallExtraction,
-  toolSchemasOf,
-} from "../../../parsers/xml/index.js";
+import { toolSchemasOf } from "../../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../../translation/converters/openai-simple.js";
 import { handleStreamingBackendError } from "../../../utils/http/errorResponseHandler.js";
-import {
-  createToolCallStreamChunks,
-  extractedCalls,
-} from "../components/toolCallChunks.js";
+import { CallDetector } from "../components/callDetector.js";
 
 import type { OpenAITool, OpenAIStreamChunk } from "../../../types/openai.js";
 import type {
-  ExtractedToolCall,
-  PartialExtractionResult,
-  PartialToolCallState,
   StreamProcessor,
   ToolSchemas,
 } from "../../../types/toolbridge.js";
 import type { Response } from "express";
 
-export interface ToolDetectionState {
-  unifiedBuffer: string;
-  partialToolCallState: PartialToolCallState | null;
-  toolCallAlreadySent: boolean;
-}
-
-export interface BaseStreamState extends ToolDetectionState {
+export interface BaseStreamState {
   closed: boolean;
   buffer: string;
   knownToolNames: string[];
@@ -34,14 +19,6 @@ export interface BaseStreamState extends ToolDetectionState {
   model: string;
   includeUsage: boolean;
   chunkCount: number;
-}
-
-export interface ToolExtractionResult {
-  handled: boolean;
-  prefaceContent?: string | undefined;
-  toolCallChunks?: OpenAIStreamChunk[] | undefined;
-  toolCalls?: ExtractedToolCall[] | undefined;
-  remainder?: string | undefined;
 }
 
 export abstract class BaseStreamProcessor implements StreamProcessor {
@@ -57,9 +34,6 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
       closed: false,
       buffer: "",
       knownToolNames: [],
-      unifiedBuffer: "",
-      partialToolCallState: null,
-      toolCallAlreadySent: false,
       model: "",
       includeUsage: false,
       chunkCount: 0,
@@ -95,119 +69,8 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
 
   abstract processChunk(chunk: Buffer | string): void;
 
-  private generateToolCallResult(
-    extraction: PartialExtractionResult,
-    bufferContent: string,
-    toolState: ToolDetectionState,
-  ): ToolExtractionResult {
-    const xmlContent = extraction.content ?? "";
-    const idx = extraction.startIndex ?? bufferContent.indexOf(xmlContent);
-    const preface = idx > 0 ? bufferContent.substring(0, idx) : "";
-
-    const toolCalls = extractedCalls(extraction);
-    const toolCallChunks = createToolCallStreamChunks(
-      toolCalls,
-      this.state.model || "unknown",
-    );
-
-    toolState.toolCallAlreadySent = true;
-    const endPos = idx + xmlContent.length;
-    const remainder =
-      endPos < bufferContent.length ? bufferContent.substring(endPos) : "";
-    toolState.unifiedBuffer = remainder;
-    toolState.partialToolCallState = null;
-
-    return {
-      handled: true,
-      prefaceContent: preface || undefined,
-      toolCallChunks,
-      toolCalls,
-      remainder: remainder || undefined,
-    };
-  }
-
-  protected processToolCallDetection(
-    content: string,
-    toolState: ToolDetectionState = this.state,
-  ): ToolExtractionResult {
-    if (
-      toolState.toolCallAlreadySent ||
-      this.state.knownToolNames.length === 0
-    ) {
-      return { handled: false };
-    }
-
-    toolState.unifiedBuffer += content;
-
-    const extraction = attemptPartialToolCallExtraction(
-      toolState.unifiedBuffer,
-      this.state.knownToolNames,
-      toolState.partialToolCallState,
-      { schemas: this.state.toolSchemas, added: content },
-    );
-
-    if (extraction.complete && extraction.toolCall) {
-      return this.generateToolCallResult(
-        extraction,
-        toolState.unifiedBuffer,
-        toolState,
-      );
-    }
-
-    toolState.partialToolCallState = extraction.partialState ?? null;
-
-    if (!toolState.partialToolCallState?.mightBeToolCall) {
-      const contentToFlush = toolState.unifiedBuffer;
-      toolState.unifiedBuffer = "";
-      return { handled: false, prefaceContent: contentToFlush };
-    }
-
-    return { handled: true };
-  }
-
-  protected flushUnifiedBuffer(
-    toolState: ToolDetectionState = this.state,
-  ): string | null {
-    if (!toolState.unifiedBuffer) {
-      return null;
-    }
-    const content = toolState.unifiedBuffer;
-    toolState.unifiedBuffer = "";
-    toolState.partialToolCallState = null;
-    return content;
-  }
-
-  protected finalizeToolCallDetection(
-    toolState: ToolDetectionState = this.state,
-  ): ToolExtractionResult {
-    if (
-      toolState.toolCallAlreadySent ||
-      this.state.knownToolNames.length === 0 ||
-      !toolState.unifiedBuffer
-    ) {
-      const remaining = this.flushUnifiedBuffer(toolState);
-      return { handled: false, prefaceContent: remaining ?? undefined };
-    }
-
-    const extraction = attemptPartialToolCallExtraction(
-      toolState.unifiedBuffer,
-      this.state.knownToolNames,
-      toolState.partialToolCallState,
-      { final: true, schemas: this.state.toolSchemas },
-    );
-
-    if (extraction.complete && extraction.toolCall) {
-      const result = this.generateToolCallResult(
-        extraction,
-        toolState.unifiedBuffer,
-        toolState,
-      );
-      toolState.unifiedBuffer = "";
-      return result;
-    }
-
-    const remaining = this.flushUnifiedBuffer(toolState);
-    return { handled: false, prefaceContent: remaining ?? undefined };
+  protected createDetector(): CallDetector {
+    return new CallDetector(this.state.knownToolNames, this.state.toolSchemas);
   }
 
   protected sendSSE(chunk: OpenAIStreamChunk): void {

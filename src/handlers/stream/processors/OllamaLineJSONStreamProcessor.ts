@@ -1,8 +1,5 @@
 import { logger } from "../../../logging/index.js";
-import {
-  BaseStreamProcessor,
-  type ToolExtractionResult,
-} from "../base/BaseStreamProcessor.js";
+import { BaseStreamProcessor } from "../base/BaseStreamProcessor.js";
 import {
   ollamaDoneChunk,
   ollamaTextChunk,
@@ -14,18 +11,27 @@ import type {
   OllamaEndpoint,
   OllamaStreamChunkFields,
 } from "../../../types/ollama.js";
+import type { OpenAITool } from "../../../types/openai.js";
+import type { CallDetector, Detected } from "../components/callDetector.js";
 import type { Response } from "express";
 
 export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   protected readonly processorName = "Ollama Line-JSON Processor";
   private readonly endpoint: OllamaEndpoint;
+  private detector: CallDetector;
 
   constructor(res: Response, options: { endpoint?: OllamaEndpoint } = {}) {
     super(res);
     this.endpoint = options.endpoint ?? "chat";
+    this.detector = this.createDetector();
     this.res.setHeader("Content-Type", "application/x-ndjson");
     this.res.setHeader("Cache-Control", "no-cache");
     this.res.setHeader("Connection", "keep-alive");
+  }
+
+  override setTools(tools?: OpenAITool[]): void {
+    super.setTools(tools);
+    this.detector = this.createDetector();
   }
 
   processChunk(chunk: Buffer | string): void {
@@ -69,16 +75,14 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     }
   }
 
-  private writeDetection(result: ToolExtractionResult): void {
+  private writeDetected({ text, calls, firstIndex }: Detected): void {
     const model = this.state.model || "unknown-model";
-    if (result.prefaceContent) {
-      this.writeLine(
-        ollamaTextChunk(this.endpoint, model, result.prefaceContent),
-      );
+    if (text) {
+      this.writeLine(ollamaTextChunk(this.endpoint, model, text));
     }
-    if (result.toolCalls && result.toolCalls.length > 0) {
+    if (calls.length > 0) {
       this.writeLine(
-        ollamaToolCallChunk(this.endpoint, model, result.toolCalls),
+        ollamaToolCallChunk(this.endpoint, model, calls, firstIndex),
       );
     }
   }
@@ -108,12 +112,12 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     const hasNativeToolCalls =
       Array.isArray(nativeToolCalls) && nativeToolCalls.length > 0;
 
-    if (!this.state.toolCallAlreadySent) {
+    if (this.detector.hasCalls) {
+      this.writeDetected(this.detector.add(content));
+    } else {
       if (this.state.knownToolNames.length === 0 || hasNativeToolCalls) {
-        this.writeDetection({
-          handled: false,
-          prefaceContent: this.flushUnifiedBuffer() ?? undefined,
-        });
+        const text = this.detector.release();
+        this.writeDetected({ text, calls: [], firstIndex: 0 });
         if (!response.done) {
           this.writeLine(
             toOllamaShape(
@@ -150,7 +154,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
           );
         }
         if (content) {
-          this.writeDetection(this.processToolCallDetection(content));
+          this.writeDetected(this.detector.add(content));
         }
       }
     }
@@ -165,9 +169,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
       return;
     }
 
-    if (!this.state.toolCallAlreadySent) {
-      this.writeDetection(this.finalizeToolCallDetection());
-    }
+    this.writeDetected(this.detector.finish());
     this.markClosed();
 
     const model = this.state.model || "unknown-model";

@@ -81,12 +81,11 @@ export const maskThinkingTags = (text: string): string => {
   return out + text.slice(pos);
 };
 
+/** What is in each wrapper, in the order written. */
 export const unwrapToolCalls = (
   text: string,
   knownToolNames: string[],
-): string | null => {
-  const contents = wrapperContents(removeThinkingTags(text), knownToolNames)
+): string[] =>
+  wrapperContents(removeThinkingTags(text), knownToolNames)
     .map((content) => content.trim().replace(/^```\w*\s*/, ""))
     .filter((content) => content.startsWith("<") && content.includes(">"));
-  return contents.at(-1) ?? null;
-};
