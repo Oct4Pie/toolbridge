@@ -308,8 +308,11 @@ export const IS_OLLAMA_MODE = BACKEND_MODE === "ollama";
 export const IS_OPENAI_MODE = BACKEND_MODE === "openai";
 
 const defaultBackendUrls = config.backends.defaultBaseUrls;
+// Without a config.json nobody chose the default URL, so the key must not go there.
 export const OPENAI_BACKEND_URL =
-  getEnv("BACKEND_LLM_BASE_URL") ?? defaultBackendUrls?.openai ?? "";
+  getEnv("BACKEND_LLM_BASE_URL") ??
+  (CONFIG_FILE_FOUND ? defaultBackendUrls?.openai : undefined) ??
+  "";
 export const OLLAMA_BACKEND_URL =
   getEnv("BACKEND_LLM_BASE_URL") ??
   defaultBackendUrls?.ollama ??
@@ -443,7 +446,7 @@ export function validateConfig(): void {
 
   if (BACKEND_LLM_BASE_URL === "") {
     errors.push(
-      "BACKEND_LLM_BASE_URL is required. Configure backends.defaultBaseUrls in config.json",
+      "BACKEND_LLM_BASE_URL is required. Set it, or backends.defaultBaseUrls in config.json. For a local Ollama, set BACKEND_MODE=ollama instead.",
     );
   }
 
@@ -457,12 +460,6 @@ export function validateConfig(): void {
 
   if (Number.isNaN(PROXY_PORT) || PROXY_PORT < 1 || PROXY_PORT > 65_535) {
     errors.push("PROXY_PORT must be a valid port number between 1 and 65535");
-  }
-
-  if (!CONFIG_FILE_FOUND && getEnv("BACKEND_LLM_BASE_URL") === undefined) {
-    errors.push(
-      "config.json not found: set BACKEND_LLM_BASE_URL so the backend key is not sent to a default URL",
-    );
   }
 
   if (TOOLBRIDGE_API_KEYS.some((key) => key.length < 16)) {
@@ -482,9 +479,9 @@ export function validateConfig(): void {
   }
 
   if (errors.length > 0) {
-    const errorMessage = `Configuration validation failed:\n${errors.map((error) => `- ${error}`).join("\n")}`;
-    logger.error(errorMessage);
-    throw new Error(errorMessage);
+    throw new Error(
+      `Configuration validation failed:\n${errors.map((error) => `- ${error}`).join("\n")}`,
+    );
   }
 
   logger.info("ToolBridge configuration:");

@@ -11,7 +11,7 @@ Use Node.js 22 or later and a running inference server with a model installed.
 ```sh
 npm ci
 npm pack
-npx --yes --package ./toolbridge-1.0.0.tgz -- toolbridge doctor \
+npx --yes --package ./oct4pie-toolbridge-2.1.0.tgz -- toolbridge doctor \
   --url http://127.0.0.1:11434 --model qwen2.5:1.5b --out diagnosis.json
 ```
 
