@@ -74,14 +74,12 @@ export function toChatRequest(body: unknown): ChatConversion {
   }
   rejectStateful(body);
   const tools: ToolMap = new Map();
+  const chatTools = toChatTools(body["tools"], tools);
   const chat: UnknownRecord = {
     model: body["model"],
-    messages: toChatMessages(body["input"], body["instructions"]),
+    messages: toChatMessages(body["input"], body["instructions"], tools),
   };
-  const selected = toChatToolChoice(
-    body["tool_choice"],
-    toChatTools(body["tools"], tools),
-  );
+  const selected = toChatToolChoice(body["tool_choice"], chatTools, tools);
   if (selected.tools.length > 0) {
     chat["tools"] = selected.tools;
     if (selected.choice !== undefined) {

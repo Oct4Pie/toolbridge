@@ -161,6 +161,10 @@ export function textPart(text: string): UnknownRecord {
   return { type: "output_text", text, annotations: [], logprobs: [] };
 }
 
+export function refusalPart(refusal: string): UnknownRecord {
+  return { type: "refusal", refusal };
+}
+
 export function messageItem(
   id: string,
   content: UnknownRecord[],

@@ -6,7 +6,7 @@ import {
 } from "../../../translation/utils/typeGuards.js";
 
 import { ResponsesRequestError } from "./errors.js";
-import { chatToolName } from "./tools.js";
+import { chatNameOf, type ToolMap } from "./tools.js";
 
 type ChatMessage = UnknownRecord & { role: string };
 
@@ -105,7 +105,7 @@ function messageFromItem(item: UnknownRecord): ChatMessage {
   };
 }
 
-function callFromItem(item: UnknownRecord): UnknownRecord {
+function callFromItem(item: UnknownRecord, tools: ToolMap): UnknownRecord {
   const name = String(item["name"] ?? "");
   const args =
     item["type"] === "custom_tool_call"
@@ -115,8 +115,39 @@ function callFromItem(item: UnknownRecord): UnknownRecord {
   return {
     id: String(item["call_id"] ?? item["id"] ?? ""),
     type: "function",
-    function: { name: chatToolName(name, namespace), arguments: args },
+    function: { name: chatNameOf(tools, name, namespace), arguments: args },
   };
+}
+
+/** Text after a call belongs to the same turn, and can't stand before the result. */
+function appendMessage(messages: ChatMessage[], message: ChatMessage): void {
+  const last = messages.at(-1);
+  if (message.role === "assistant" && last?.["tool_calls"]) {
+    last["content"] =
+      [last["content"], message["content"]].filter(Boolean).join("\n\n") ||
+      null;
+    return;
+  }
+  messages.push(message);
+}
+
+/** Chat APIs want a result right after the message with its call. */
+function addResult(messages: ChatMessage[], result: ChatMessage): void {
+  const hasCall = ({ tool_calls: calls }: UnknownRecord): boolean =>
+    Array.isArray(calls) &&
+    calls.some((c) => isRecord(c) && c["id"] === result["tool_call_id"]);
+  let place = messages.length;
+  while (place > 0 && !hasCall(messages[place - 1] ?? {})) {
+    place--;
+  }
+  if (place === 0) {
+    messages.push(result);
+    return;
+  }
+  while (messages[place]?.role === "tool") {
+    place++;
+  }
+  messages.splice(place, 0, result);
 }
 
 function appendCall(messages: ChatMessage[], call: UnknownRecord): void {
@@ -152,14 +183,17 @@ function toolOutput(item: UnknownRecord): ChatMessage {
 
 const ITEM_HANDLERS: Record<
   string,
-  (messages: ChatMessage[], item: UnknownRecord) => void
+  (messages: ChatMessage[], item: UnknownRecord, tools: ToolMap) => void
 > = {
-  message: (messages, item) => messages.push(messageFromItem(item)),
-  function_call: (messages, item) => appendCall(messages, callFromItem(item)),
-  custom_tool_call: (messages, item) =>
-    appendCall(messages, callFromItem(item)),
-  function_call_output: (messages, item) => messages.push(toolOutput(item)),
-  custom_tool_call_output: (messages, item) => messages.push(toolOutput(item)),
+  message: (messages, item) => appendMessage(messages, messageFromItem(item)),
+  function_call: (messages, item, tools) =>
+    appendCall(messages, callFromItem(item, tools)),
+  custom_tool_call: (messages, item, tools) =>
+    appendCall(messages, callFromItem(item, tools)),
+  function_call_output: (messages, item) =>
+    addResult(messages, toolOutput(item)),
+  custom_tool_call_output: (messages, item) =>
+    addResult(messages, toolOutput(item)),
   item_reference: () => {
     throw new ResponsesRequestError(
       "Item references need stored responses, which ToolBridge does not keep",
@@ -168,14 +202,14 @@ const ITEM_HANDLERS: Record<
   },
 };
 
-function addItem(messages: ChatMessage[], item: unknown): void {
+function addItem(messages: ChatMessage[], item: unknown, tools: ToolMap): void {
   if (!isRecord(item)) {
     throw new ResponsesRequestError("Each input item must be an object");
   }
   const type = String(item["type"] ?? "message");
   const handler = ITEM_HANDLERS[type];
   if (handler) {
-    handler(messages, item);
+    handler(messages, item, tools);
   } else if (!DROPPED_ITEMS.has(type)) {
     logger.warn(`[RESPONSES] Dropping input item ${type}`);
   }
@@ -184,6 +218,7 @@ function addItem(messages: ChatMessage[], item: unknown): void {
 export function toChatMessages(
   input: unknown,
   instructions: unknown,
+  tools: ToolMap,
 ): ChatMessage[] {
   const messages: ChatMessage[] = [];
   if (isString(instructions) && instructions !== "") {
@@ -192,7 +227,7 @@ export function toChatMessages(
   if (isString(input)) {
     messages.push({ role: "user", content: input });
   } else if (Array.isArray(input)) {
-    input.forEach((item) => addItem(messages, item));
+    input.forEach((item) => addItem(messages, item, tools));
   } else {
     throw new ResponsesRequestError("input must be a string or array", "input");
   }
