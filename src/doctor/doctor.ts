@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { findBalancedElement } from "../parsers/xml/core/XmlBalancer.js";
 
+import { HttpError, requestFailure } from "./failures.js";
 import {
   probesFor,
   protocols,
@@ -65,12 +66,6 @@ export function endpoint(base: string, path: string): URL {
   url.pathname =
     url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "") + "/v1" + path;
   return url;
-}
-
-class HttpError extends Error {
-  constructor(readonly status: number) {
-    super(`HTTP ${status}`);
-  }
 }
 
 function headers(key?: string, protocol?: Protocol): Headers {
@@ -332,6 +327,9 @@ export function inspect(
   if (leak) {
     return leak;
   }
+  if (got.fault) {
+    return { verdict: "server/parser bug", detail: got.fault };
+  }
   const calls = validatedCalls(got);
   if (!Array.isArray(calls)) {
     return calls;
@@ -378,29 +376,6 @@ function sameWrongIntent(
   } catch {
     return false;
   }
-}
-
-function requestFailure(error: unknown): { verdict: Verdict; detail: string } {
-  const failure = (verdict: Verdict, detail: string) => ({ verdict, detail });
-  if (error instanceof HttpError) {
-    if ([404, 405, 501].includes(error.status)) {
-      return failure("unsupported", error.message);
-    }
-    if ([400, 415, 422, 500].includes(error.status)) {
-      return failure(
-        "server/parser bug",
-        `probe was rejected: ${error.message}`,
-      );
-    }
-    return failure("inconclusive", error.message);
-  }
-  if (error instanceof SyntaxError) {
-    return failure("server/parser bug", "invalid JSON on the wire");
-  }
-  return failure(
-    "inconclusive",
-    `request failed (${error instanceof Error ? error.name : "unknown"})`,
-  );
 }
 
 async function check(

@@ -23,11 +23,16 @@ The 34 probes cover single and parallel calls, nested arguments, automatic text
 replies, tool-result history, terminal signals, and Responses namespace and
 freeform tools. Chat and Messages assemble deltas by index. Responses prefers
 the final snapshot when it contains output because it can repeat streamed items.
+When it's empty, Doctor uses the streamed items.
 
 A server/parser bug verdict means Doctor found a wire violation or recovered the
 expected call from a leak or control. The control changes the prompt and can
 change decoding, so its success locates an API-path difference. Model failure
 requires the same wrong output on both paths. Ambiguous cases stay inconclusive.
+
+An error in the middle of a stream gets the verdict of the HTTP status the
+server could no longer send. A rate limit or an overloaded server is
+inconclusive.
 
 The matrix groups by suite, model, quantization, weight digest, server, runtime
 profile, and source. It compares the preceding measured release and keeps
