@@ -4,7 +4,6 @@ import { logTransformation } from "../base.js";
 import {
   effortFromThink,
   extractOllamaExtensions,
-  resolveModel,
   thinkFromEffort,
 } from "./OllamaHelpers.js";
 
@@ -207,7 +206,7 @@ export class OllamaRequestConverter {
     );
 
     const ollamaRequest: Partial<OllamaRequest> = {
-      model: await resolveModel(request.model),
+      model: request.model,
       messages: this.convertMessagesFromGeneric(request.messages),
       ...(request.stream !== undefined && { stream: request.stream }),
       ...(request.responseFormat === "json_object" && { format: "json" }),

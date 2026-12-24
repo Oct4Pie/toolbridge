@@ -22,7 +22,6 @@ export type {
   OllamaProviderConfig,
   ProviderConfig,
   ParameterMapping,
-  ModelMapping,
   FeatureCompatibility,
   EndpointPattern,
 } from "./providers.js";

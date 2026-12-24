@@ -1,4 +1,4 @@
-import { MODEL_MAPPINGS, PROVIDER_CAPABILITIES } from "../types/providers.js";
+import { PROVIDER_CAPABILITIES } from "../types/providers.js";
 import { createConversionContext } from "../utils/contextFactory.js";
 import {
   isRecord,
@@ -208,7 +208,7 @@ export class OpenAIConverter extends BaseConverter {
 
     const openaiRequest: Partial<OpenAIRequest> = {
       ...openaiExtensions?.extra,
-      model: await this.resolveModel(request.model),
+      model: request.model,
       messages: normalizedMessages as OpenAIMessage[],
       ...(typeof request.maxTokens === "number" && {
         [maxTokensKey]: request.maxTokens,
@@ -502,15 +502,6 @@ export class OpenAIConverter extends BaseConverter {
     }
 
     return openaiChunk;
-  }
-
-  private async resolveModel(model: string): Promise<string> {
-    await Promise.resolve();
-    const mapping = MODEL_MAPPINGS.find((m) => m.generic === model);
-    if (mapping?.openai !== undefined && typeof mapping.openai === "string") {
-      return mapping.openai;
-    }
-    return model;
   }
 
   private normalizeContent(content: unknown): GenericMessageContent {

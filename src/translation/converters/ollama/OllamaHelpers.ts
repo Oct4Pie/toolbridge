@@ -1,4 +1,3 @@
-import { MODEL_MAPPINGS } from "../../types/providers.js";
 import { isRecord, type UnknownRecord } from "../../utils/typeGuards.js";
 
 import type { OllamaRequest } from "../../../types/ollama.js";
@@ -140,20 +139,4 @@ export function normalizeOllamaToolCalls(rawToolCalls: unknown): Array<{
   }
 
   return normalized;
-}
-
-export async function resolveModel(model: string): Promise<string> {
-  await Promise.resolve();
-  const mapping = MODEL_MAPPINGS.find((m) => m.generic === model);
-  if (
-    mapping?.ollama !== undefined &&
-    Array.isArray(mapping.ollama) &&
-    mapping.ollama.length > 0
-  ) {
-    const firstModel = mapping.ollama[0];
-    if (firstModel) {
-      return firstModel;
-    }
-  }
-  return model;
 }

@@ -143,55 +143,6 @@ export const PROVIDER_CAPABILITIES: Record<LLMProvider, ProviderCapabilities> =
     },
   };
 
-export interface ModelMapping {
-  generic: string;
-  openai?: string;
-  ollama?: string[];
-  aliases?: string[];
-  capabilities?: Partial<ProviderCapabilities>;
-}
-
-export const MODEL_MAPPINGS: ModelMapping[] = [
-  {
-    generic: "gpt-4o",
-    openai: "gpt-4o",
-    aliases: ["gpt4o", "gpt-4-o"],
-  },
-  {
-    generic: "gpt-4o-mini",
-    openai: "gpt-4o-mini",
-    aliases: ["gpt4o-mini"],
-  },
-  {
-    generic: "gpt-4-turbo",
-    openai: "gpt-4-turbo",
-  },
-  {
-    generic: "gpt-3.5-turbo",
-    openai: "gpt-3.5-turbo",
-  },
-  {
-    generic: "llama3.1",
-    ollama: ["llama3.1:8b", "llama3.1:70b", "llama3.1:405b"],
-    capabilities: {
-      toolCalls: false,
-      structuredOutputs: false,
-    },
-  },
-  {
-    generic: "llama3.2",
-    ollama: ["llama3.2:1b", "llama3.2:3b", "llama3.2:11b", "llama3.2:90b"],
-  },
-  {
-    generic: "codellama",
-    ollama: ["codellama:7b", "codellama:13b", "codellama:34b"],
-  },
-  {
-    generic: "mistral",
-    ollama: ["mistral:7b", "mistral:latest"],
-  },
-];
-
 export interface FeatureCompatibility {
   from: LLMProvider;
   to: LLMProvider;
