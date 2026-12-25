@@ -86,7 +86,7 @@ export class CallDetector {
       this.count += calls.length;
       this.afterCall = "";
       this.held = this.held.slice(start + (result.content ?? "").length);
-      this.partial = null;
+      this.partial = result.partialState ?? null;
       added = this.held;
     }
     if (this.stopped) {

@@ -11,7 +11,7 @@ import {
   findBalancedElement,
   synthesizeRegionForUnbalancedElement,
 } from "./core/XmlBalancer.js";
-import { attemptPartialToolCallExtraction as attemptPartialExtraction } from "./processing/PartialToolExtractor.js";
+import { findNextCalls } from "./processing/nextCalls.js";
 import { escapeRegExp } from "./utils/escapeRegExp.js";
 import { unwrapFencedArguments } from "./utils/markdownFences.js";
 import { preprocessForParsing } from "./utils/xmlCleaning.js";
@@ -231,6 +231,7 @@ export const extractToolCallsFromWrapper = (
 
 /** How to read a call once it is found, with its arguments' declared types. */
 export const extractorsFor = (schemas?: ToolSchemas): CallExtractors => ({
+  schemas,
   extractOne: (text, tools) => extractToolCall(text, tools, schemas),
   extractWrapped: (text, tools) =>
     extractToolCallsFromWrapper(text, tools, schemas),
@@ -247,7 +248,7 @@ export const attemptPartialToolCallExtraction = (
     added?: string;
   } = {},
 ): PartialExtractionResult =>
-  attemptPartialExtraction(
+  findNextCalls(
     content,
     knownToolNames,
     previousState,
