@@ -12,11 +12,12 @@ import {
 import { formatSSEChunk, parseSSEDataLine } from "../../utils/http/index.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
-import { CUT_OFF } from "./base/BaseStreamProcessor.js";
+import { CUT_OFF, SSE_KEEP_ALIVE } from "./base/BaseStreamProcessor.js";
 import { BufferManager } from "./components/BufferManager.js";
 import { CallDetector, type Detected } from "./components/callDetector.js";
 import {
   ollamaDoneChunk,
+  ollamaTextChunk,
   ollamaToolCallChunk,
   toOllamaShape,
 } from "./components/ollamaChunks.js";
@@ -207,6 +208,20 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       calls,
     );
     this.enqueueWrite(() => this.writeOllamaChunk(chunk));
+  }
+
+  keepAlive(): void {
+    if (this.streamClosed) {
+      return;
+    }
+    const model = this.model ?? "unknown-model";
+    this.enqueueWrite(() => {
+      if (this.targetFormat === FORMAT_OPENAI) {
+        this.res.write(SSE_KEEP_ALIVE);
+      } else {
+        this.writeOllamaChunk(ollamaTextChunk(this.ollamaEndpoint, model, ""));
+      }
+    });
   }
 
   private writeOllamaDone(): void {

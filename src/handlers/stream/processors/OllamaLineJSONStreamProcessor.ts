@@ -34,6 +34,14 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     this.detector = this.createDetector();
   }
 
+  /** NDJSON has no comments, so this is an empty piece of text. */
+  override keepAlive(): void {
+    if (!this.isClosed()) {
+      const model = this.state.model || "unknown-model";
+      this.writeLine(ollamaTextChunk(this.endpoint, model, ""));
+    }
+  }
+
   processChunk(chunk: Buffer | string): void {
     if (this.isClosed()) {
       return;

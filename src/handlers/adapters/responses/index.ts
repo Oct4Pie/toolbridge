@@ -81,6 +81,11 @@ export function responsesHandler(chat: ChatHandler): RequestHandler {
         }
       },
       chunk: (chunk) => stream?.chunk(chunk),
+      comment: (text) => {
+        if (!res.writableEnded) {
+          out.send(text);
+        }
+      },
       done: () => stream?.done(),
     });
     if (conversion.body["stream"] === true) {

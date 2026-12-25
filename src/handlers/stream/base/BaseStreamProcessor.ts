@@ -12,6 +12,8 @@ import type {
 import type { Response } from "express";
 
 export const CUT_OFF = "Backend stream ended before completion";
+/** An SSE comment. */
+export const SSE_KEEP_ALIVE = ": keep-alive\n\n";
 
 export interface BaseStreamState {
   closed: boolean;
@@ -70,6 +72,12 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
   }
 
   abstract processChunk(chunk: Buffer | string): void;
+
+  keepAlive(): void {
+    if (!this.state.closed) {
+      this.res.write(SSE_KEEP_ALIVE);
+    }
+  }
 
   protected createDetector(): CallDetector {
     return new CallDetector(this.state.knownToolNames, this.state.toolSchemas);

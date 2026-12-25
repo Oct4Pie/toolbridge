@@ -62,6 +62,8 @@ ToolBridge waits up to 10 minutes for the backend to start its reply, or to fini
 streamed. Change this in milliseconds with `performance.streamConnectionTimeout` and
 `performance.connectionTimeout` in `config.json`. A request that timed out isn't sent again, since the
 backend may still be working on it. When the client leaves, the backend request is cancelled.
+A tool call is sent once it is complete. While the model writes a long one, a streamed reply gets a
+keep-alive every 10 seconds.
 
 Anthropic clients can use `POST /v1/messages` and `/v1/messages/count_tokens` (a rough
 estimate). Requests become chat completions, so XML tool calls work there too. Thinking
