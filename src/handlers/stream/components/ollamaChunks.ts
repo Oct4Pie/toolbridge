@@ -109,9 +109,11 @@ export const toOllamaShape = (
         ? messageRecord["content"]
         : "";
   const thinking = messageRecord?.["thinking"];
+  const calls = messageRecord?.["tool_calls"];
   return {
     ...rest,
     response: text,
     ...(typeof thinking === "string" && thinking !== "" && { thinking }),
+    ...(Array.isArray(calls) && calls.length > 0 && { tool_calls: calls }),
   };
 };

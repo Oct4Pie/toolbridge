@@ -234,6 +234,75 @@ describe("Ollama client response shapes", () => {
       expect(lines[lines.length - 1]?.done).to.equal(true);
     });
 
+    const callLine = (
+      message: Record<string, unknown> = {},
+      end: Record<string, unknown> = {},
+    ): string =>
+      `${JSON.stringify({
+        model: "m",
+        created_at: "2024-01-01T00:00:00Z",
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [
+            { function: { name: "search", arguments: { query: "cats" } } },
+          ],
+          ...message,
+        },
+        done: false,
+        ...end,
+      })}\n`;
+    const end = { done: true, done_reason: "stop", eval_count: 5 };
+
+    for (const [name, reply, text] of [
+      ["in a line of its own", callLine() + chatLine("", true), "Sure. "],
+      ["in the last line", callLine({}, end), "Sure. "],
+      [
+        "with text in the last line",
+        callLine({ content: "Ok." }, end),
+        "Sure. Ok.",
+      ],
+    ] as const) {
+      for (const endpoint of ["chat", "generate"] as const) {
+        for (const withTools of [true, false]) {
+          it(`/api/${endpoint}: keeps a native tool call ${name}, ${withTools ? "with" : "without"} known tools`, async () => {
+            const res = await run(
+              [chatLine("Sure. ") + reply],
+              FORMAT_OLLAMA,
+              endpoint,
+              withTools,
+            );
+            const lines = parseLines(res.content);
+            const parts = lines.map((line) =>
+              endpoint === "chat"
+                ? {
+                    text: line.message?.content,
+                    calls: line.message?.tool_calls,
+                  }
+                : { text: line.response, calls: line.tool_calls },
+            );
+            expect(parts.map((part) => part.text).join("")).to.equal(text);
+            expect(parts.flatMap((part) => part.calls ?? [])).to.deep.equal([
+              { function: { name: "search", arguments: { query: "cats" } } },
+            ]);
+            expect(lines.map((line) => line.done).lastIndexOf(false)).to.equal(
+              lines.length - 2,
+            );
+            expect(lines.at(-1)).to.include(end);
+          });
+        }
+      }
+    }
+
+    it("keeps thinking in the last line", async () => {
+      const thinking = "Hm.";
+      const last = callLine({ thinking, tool_calls: undefined }, end);
+      const chat = await run([last], FORMAT_OLLAMA, "chat", false);
+      expect(parseLines(chat.content)[0]?.message).to.include({ thinking });
+      const generate = await run([last], FORMAT_OLLAMA, "generate", false);
+      expect(parseLines(generate.content)[0]).to.include({ thinking });
+    });
+
     it("processor used directly defaults to /api/chat shape", () => {
       const res = new MockResponse();
       const processor = new OllamaLineJSONStreamProcessor(
