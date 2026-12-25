@@ -1,0 +1,159 @@
+name: ai-review
+
+# An AI review of each pull request, once its ci has passed. A 🔴 finding fails
+# the "ai-review" check. Then the author can fix it, or answer in a comment,
+# which starts a new review that takes the answer into account:
+#
+#   /ai-review 1 can't happen, parse() already checks it
+#
+# People with write access can also pass the check without a new review:
+#
+#   /ai-review override <reason>
+#
+# This is off until the repository variable AI_REVIEW says whose AI to use. Its
+# key goes in a repository secret:
+#
+#   AI_REVIEW   Secret
+#   claude      ANTHROPIC_API_KEY, or for a Claude subscription
+#               CLAUDE_CODE_OAUTH_TOKEN (from "claude setup-token")
+#   openai      OPENAI_API_KEY
+#   gemini      GEMINI_API_KEY
+#
+# The variable AI_REVIEW_MODEL picks another model than the tool's default. To
+# block merging, add "ai-review" to the required checks of the main branch.
+#
+# These events run this file and its script from the default branch, with the
+# secrets, also for a pull request from a fork. So never check out or run
+# anything from the pull request here. The model gets it as text, in a job
+# that can't write to the repository. Claude and Gemini can only read files.
+# Codex can also run commands, in a sandbox without network or write access.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  start:
+    if: >-
+      vars.AI_REVIEW != '' &&
+      ((github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/ai-review')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    outputs:
+      pr: ${{ steps.start.outputs.pr }}
+      sha: ${{ steps.start.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: start
+        run: node scripts/ai-review.mjs start
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  review:
+    needs: start
+    if: needs.start.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A newer review of the same pull request replaces this one.
+    concurrency:
+      group: ai-review-${{ needs.start.outputs.pr }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      PROMPT: Review the pull request as .github/ai-review.md says. Answer with the review only.
+    outputs:
+      skipped: ${{ steps.collect.outputs.skipped }}
+      # GitHub leaves an output out if it has a secret in it.
+      review: ${{ steps.claude-text.outputs.review || steps.openai.outputs.final-message || steps.gemini.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: collect
+        run: node scripts/ai-review.mjs collect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ needs.start.outputs.pr }}
+          SHA: ${{ needs.start.outputs.sha }}
+          AI_REVIEW: ${{ vars.AI_REVIEW }}
+          HAS_CLAUDE_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_GEMINI_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
+
+      # The start job has checked who may start a review, so the checks of the
+      # actions, which only let people with write access in, are off.
+      - id: claude
+        if: vars.AI_REVIEW == 'claude'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allow_fork_prs: "true"
+          allowed_non_write_users: "*"
+          prompt: ${{ env.PROMPT }}
+          claude_args: >-
+            --restricted --strict-mcp-config --tools Read,Grep,Glob --effort high
+            ${{ vars.AI_REVIEW_MODEL && format('--model {0}', vars.AI_REVIEW_MODEL) }}
+      - id: claude-text
+        if: vars.AI_REVIEW == 'claude'
+        run: node scripts/ai-review.mjs claude-text
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+
+      - id: openai
+        if: vars.AI_REVIEW == 'openai'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          allow-users: "*"
+          permission-profile: ":read-only"
+          effort: high
+          model: ${{ vars.AI_REVIEW_MODEL }}
+          prompt: ${{ env.PROMPT }}
+
+      - id: gemini
+        if: vars.AI_REVIEW == 'gemini'
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ vars.AI_REVIEW_MODEL }}
+          prompt: ${{ env.PROMPT }}
+          settings: >-
+            {"tools": {"core": ["read_file", "read_many_files", "list_directory", "glob", "grep_search"]}}
+
+  report:
+    needs: [start, review]
+    if: always() && needs.start.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node scripts/ai-review.mjs report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ needs.start.outputs.pr }}
+          SHA: ${{ needs.start.outputs.sha }}
+          REVIEW: ${{ needs.review.outputs.review }}
+          SKIPPED: ${{ needs.review.outputs.skipped }}
