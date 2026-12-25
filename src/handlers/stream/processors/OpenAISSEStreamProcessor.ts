@@ -33,6 +33,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   private doneSeen = false;
   private totalPromptTokens: number = 0;
   private totalCompletionTokens: number = 0;
+  private maxCalls = Infinity;
   private usageChunk: OpenAIStreamChunk | null = null;
   private readonly indexers = new Map<number, ToolCallIndexer>();
 
@@ -186,6 +187,16 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
         (e as Error).message,
       );
     }
+  }
+
+  limitCalls(maxCalls: number): void {
+    this.maxCalls = maxCalls;
+  }
+
+  protected override createDetector(): CallDetector {
+    const detector = super.createDetector();
+    detector.maxCalls = this.maxCalls;
+    return detector;
   }
 
   private stateFor(index: number): ChoiceState {

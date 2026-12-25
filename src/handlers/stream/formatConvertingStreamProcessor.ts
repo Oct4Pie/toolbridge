@@ -234,6 +234,10 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       this.knownToolNames.length > 0;
   }
 
+  limitCalls(maxCalls: number): void {
+    this.detector.maxCalls = maxCalls;
+  }
+
   processChunk(chunk: Buffer | string): void {
     if (this.streamClosed) {
       return;

@@ -84,6 +84,7 @@ class TranslationServiceImpl implements TranslationService {
       clientRequestBody?: unknown;
       ollamaEndpoint?: OllamaEndpoint;
       onStreamError?: () => void;
+      maxCalls?: number | undefined;
     },
   ): void {
     setupStreamHandler(
@@ -96,6 +97,7 @@ class TranslationServiceImpl implements TranslationService {
       options?.clientRequestBody,
       options?.ollamaEndpoint,
       options?.onStreamError,
+      options?.maxCalls,
     );
   }
 }
