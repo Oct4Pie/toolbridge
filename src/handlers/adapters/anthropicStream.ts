@@ -19,7 +19,7 @@ function argumentText(args: unknown): string {
 }
 
 interface Block {
-  kind: "text" | "tool";
+  kind: "text" | "thinking" | "tool";
   start: UnknownRecord;
   callId?: unknown;
   /** The text or the arguments received so far. */
@@ -28,7 +28,7 @@ interface Block {
 
 /** Whether nothing more can come for a block, so the next one can start. */
 function isComplete({ kind, received }: Block): boolean {
-  if (kind === "text") {
+  if (kind !== "tool") {
     return true;
   }
   if (!received.trimEnd().endsWith("}")) {
@@ -39,6 +39,17 @@ function isComplete({ kind, received }: Block): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+function deltaOf(kind: Block["kind"], piece: string): UnknownRecord {
+  switch (kind) {
+    case "text":
+      return { type: "text_delta", text: piece };
+    case "thinking":
+      return { type: "thinking_delta", thinking: piece };
+    case "tool":
+      return { type: "input_json_delta", partial_json: piece };
   }
 }
 
@@ -66,6 +77,9 @@ export class MessageStream {
     private readonly sink: StreamSink,
     private readonly model: string,
     private readonly inputEstimate: number,
+    /** The thinking in a delta, if the client wants to see it. */
+    private readonly thinkingOf: (delta: unknown) => string | undefined = () =>
+      undefined,
   ) {}
 
   chunk(chunk: UnknownRecord): void {
@@ -84,6 +98,7 @@ export class MessageStream {
     if (!choice) {
       return;
     }
+    this.thinking(this.thinkingOf(choice["delta"]));
     const delta = isRecord(choice["delta"]) ? choice["delta"] : {};
     if (typeof delta["content"] === "string" && delta["content"] !== "") {
       this.text(delta["content"]);
@@ -179,6 +194,23 @@ export class MessageStream {
     );
   }
 
+  private thinking(thinking: string | undefined): void {
+    if (!thinking) {
+      return;
+    }
+    const last = this.blocks.at(-1);
+    this.add(
+      last?.kind === "thinking"
+        ? last
+        : this.queue("thinking", {
+            type: "thinking",
+            thinking: "",
+            signature: "",
+          }),
+      thinking,
+    );
+  }
+
   private tool(call: UnknownRecord): void {
     const fn = isRecord(call["function"]) ? call["function"] : {};
     const key = call["index"] ?? call["id"] ?? `call-${this.calls.size}`;
@@ -222,6 +254,9 @@ export class MessageStream {
 
   /** Ends the first block and sends what the one after it has so far. */
   private next(): void {
+    if (this.blocks[0]?.kind === "thinking") {
+      this.sendDelta({ type: "signature_delta", signature: "" });
+    }
     this.event("content_block_stop", {
       type: "content_block_stop",
       index: this.index,
@@ -244,15 +279,16 @@ export class MessageStream {
 
   private delta({ kind }: Block, piece: string): void {
     if (piece !== "") {
-      this.event("content_block_delta", {
-        type: "content_block_delta",
-        index: this.index,
-        delta:
-          kind === "text"
-            ? { type: "text_delta", text: piece }
-            : { type: "input_json_delta", partial_json: piece },
-      });
+      this.sendDelta(deltaOf(kind, piece));
     }
+  }
+
+  private sendDelta(delta: UnknownRecord): void {
+    this.event("content_block_delta", {
+      type: "content_block_delta",
+      index: this.index,
+      delta,
+    });
   }
 
   private event(name: string, data: UnknownRecord): void {

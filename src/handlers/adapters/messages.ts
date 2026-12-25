@@ -1,5 +1,8 @@
 import { logger } from "../../logging/index.js";
-import { isRecord } from "../../translation/utils/typeGuards.js";
+import {
+  isRecord,
+  type UnknownRecord,
+} from "../../translation/utils/typeGuards.js";
 import { acceptLateErrors } from "../../utils/http/errorResponseHandler.js";
 import chatCompletionsHandler from "../chatHandler.js";
 
@@ -7,6 +10,7 @@ import { MessagesRequestError, toChatRequest } from "./anthropicRequest.js";
 import { anthropicError, toMessage } from "./anthropicResponse.js";
 import { MessageStream } from "./anthropicStream.js";
 import { captureChatOutput, type ChatOutput } from "./chatCapture.js";
+import { thinkingFor, withThinking } from "./thinking.js";
 import { estimateBackendTokens, estimateTokens } from "./tokenEstimate.js";
 
 import type { NextFunction, Request, Response } from "express";
@@ -44,16 +48,19 @@ function streamSink(res: Response, output: () => ChatOutput) {
 
 function encodeAnthropic(
   res: Response,
-  model: string,
+  request: UnknownRecord,
   inputEstimate: number,
   streaming: boolean,
 ): void {
+  const model = String(request["model"]);
+  const thinkingOf = thinkingFor(request);
   let output: ChatOutput | undefined;
   const stream = streaming
     ? new MessageStream(
         streamSink(res, () => output as ChatOutput),
         model,
         inputEstimate,
+        thinkingOf,
       )
     : undefined;
   const timer = stream ? setInterval(() => stream.ping(), PING_MS) : undefined;
@@ -76,7 +83,8 @@ function encodeAnthropic(
           anthropicError(status, body),
         );
       } else {
-        output?.sendJson(200, toMessage(body, model, inputEstimate));
+        const message = toMessage(body, model, inputEstimate);
+        output?.sendJson(200, withThinking(message, body, thinkingOf));
       }
     },
     chunk: (chunk) => stream?.chunk(chunk),
@@ -134,7 +142,7 @@ export function prepareMessages(
   logger.debug("[MESSAGES] Converted request:", chatBody);
   encodeAnthropic(
     res,
-    String(body["model"]),
+    body,
     estimateTokens(chatBody["messages"], chatBody["tools"]),
     chatBody["stream"] === true,
   );

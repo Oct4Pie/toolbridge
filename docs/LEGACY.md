@@ -64,8 +64,9 @@ streamed. Change this in milliseconds with `performance.streamConnectionTimeout`
 backend may still be working on it. When the client leaves, the backend request is cancelled.
 
 Anthropic clients can use `POST /v1/messages` and `/v1/messages/count_tokens` (a rough
-estimate). Requests become chat completions, so XML tool calls work there too. Thinking
-blocks are not returned. For Claude Code:
+estimate). Requests become chat completions, so XML tool calls work there too. The model's thinking
+is returned to clients that ask for its text. Claude Code asks for it with
+`"showThinkingSummaries": true` in its settings. To use Claude Code:
 
 ```sh
 export ANTHROPIC_BASE_URL=http://localhost:3100
