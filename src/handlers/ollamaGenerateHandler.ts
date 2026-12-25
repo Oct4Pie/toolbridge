@@ -165,7 +165,7 @@ const ollamaGenerateHandler = async (
           clientProvider,
           backendProvider,
           knownToolNames,
-          configService.shouldPassTools(req.headers),
+          configService.shouldPassTools(req.headers, req.body.model),
         );
     logger.debugJson(
       "[CONVERTED REQUEST] Payload for backend:",

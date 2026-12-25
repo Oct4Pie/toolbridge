@@ -6,6 +6,7 @@ import { configService } from "../configService.js";
 
 import { modelFetcher, type ModelFetcher } from "./ModelFetcher.js";
 import { modelFormatter } from "./ModelFormatter.js";
+import { renamed, withOtherNames } from "./otherNames.js";
 
 import type { UniversalModel } from "../../translation/types/models.js";
 import type { ShowResponse } from "../../types/generated/ollama/show.js";
@@ -127,11 +128,14 @@ class ModelServiceImpl implements ModelService {
     );
 
     const universalModels = await this.getUniversalModels(authHeader);
+    const otherNames = configService.getOtherModelNames();
 
     if (outputFormat === "ollama") {
-      return modelFormatter.formatAsOllamaResponse(universalModels);
+      const { models } = modelFormatter.formatAsOllamaResponse(universalModels);
+      return { models: withOtherNames(models, otherNames) };
     } else {
-      return modelFormatter.formatAsOpenAIResponse(universalModels);
+      const list = modelFormatter.formatAsOpenAIResponse(universalModels);
+      return { ...list, data: withOtherNames(list.data, otherNames) };
     }
   }
 
@@ -146,12 +150,13 @@ class ModelServiceImpl implements ModelService {
       `[ModelService] Getting model info: model=${modelName}, backend=${backendMode}, outputFormat=${outputFormat}`,
     );
 
+    const backendName = configService.getBackendModel(modelName);
     if (backendMode === "ollama" && outputFormat === "ollama") {
-      return this.fetcher.fetchOllamaModelInfo(modelName, authHeader);
+      return this.fetcher.fetchOllamaModelInfo(backendName, authHeader);
     }
 
     const universalModels = await this.getUniversalModels(authHeader);
-    const model = universalModels.find((m) => m.id === modelName);
+    const model = universalModels.find((m) => m.id === backendName);
 
     if (!model) {
       throw new Error(`Model not found: ${modelName}`);
@@ -161,7 +166,8 @@ class ModelServiceImpl implements ModelService {
       return modelFormatter.createOllamaModelInfo(model);
     }
 
-    return modelConverter.toOpenAI(model);
+    const info = modelConverter.toOpenAI(model);
+    return backendName === modelName ? info : renamed(info, modelName);
   }
 
   async preloadModelCache(authHeader?: string): Promise<void> {

@@ -61,6 +61,9 @@ export interface BackendService {
 export interface ConfigService {
   getBackendUrl(): string;
   getBackendApiKey(): string;
+  /** The name that the backend knows a model by. */
+  getBackendModel(model: string): string;
+  getOtherModelNames(): [name: string, model: string][];
   getBackendMode(): "openai" | "ollama";
   getServingMode(): "openai" | "ollama";
   getOpenAIBackendUrl(): string;
@@ -74,6 +77,7 @@ export interface ConfigService {
   getMediaPolicy(): "pass" | "strip";
   shouldPassTools(
     headers?: Record<string, string | string[] | undefined>,
+    model?: unknown,
   ): boolean;
   getToolReinjectionConfig(): {
     enabled: boolean;

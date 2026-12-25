@@ -52,7 +52,7 @@ export async function estimateBackendTokens(
       "openai",
       configService.getBackendMode(),
       extractToolNames(tools),
-      configService.shouldPassTools(headers),
+      configService.shouldPassTools(headers, chatBody["model"]),
     );
     if (isRecord(sent)) {
       return estimateTokens(sent["messages"], sent["tools"]);

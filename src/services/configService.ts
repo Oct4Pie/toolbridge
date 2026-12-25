@@ -18,9 +18,12 @@ import {
   SERVING_MODE,
   parseBooleanFlag,
 } from "../config.js";
+import { SettingsPerModel } from "../modelSettings.js";
 import { currentBackendApiKey } from "../utils/backendKeys.js";
 
 import type { ConfigService } from "./contracts.js";
+
+const settingsPerModel = new SettingsPerModel(config.models);
 
 class ConfigServiceImpl implements ConfigService {
   getBackendUrl(): string {
@@ -29,6 +32,14 @@ class ConfigServiceImpl implements ConfigService {
 
   getBackendApiKey(): string {
     return currentBackendApiKey();
+  }
+
+  getBackendModel(model: string): string {
+    return settingsPerModel.get(model).model ?? model;
+  }
+
+  getOtherModelNames(): [name: string, model: string][] {
+    return settingsPerModel.otherNames;
   }
 
   getBackendMode(): "openai" | "ollama" {
@@ -77,10 +88,12 @@ class ConfigServiceImpl implements ConfigService {
 
   shouldPassTools(
     headers?: Record<string, string | string[] | undefined>,
+    model?: unknown,
   ): boolean {
     const header = headers?.[PASS_TOOLS_HEADER];
     return (
       parseBooleanFlag(typeof header === "string" ? header : undefined) ??
+      settingsPerModel.get(model).passTools ??
       PASS_TOOLS
     );
   }

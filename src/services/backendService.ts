@@ -244,8 +244,12 @@ class BackendServiceImpl implements BackendService {
       provider,
     );
 
-    const backendPayload = payload as BackendPayload;
-    backendPayload.stream = stream;
+    const { model } = payload as BackendPayload;
+    const backendPayload: BackendPayload = {
+      ...(payload as BackendPayload),
+      model: configService.getBackendModel(model),
+      stream,
+    };
 
     let apiUrl: string;
     let endpointPath = "";
