@@ -27,6 +27,7 @@ import {
 import { prepareMediaForOllama } from "../utils/media/mediaPolicy.js";
 import { validateTools } from "../utils/toolValidation.js";
 
+import { withSecondTry } from "./askAgain/index.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
 import { handleNonStreamingResponse } from "./nonStreamingHandler.js";
 
@@ -229,6 +230,7 @@ const chatCompletionsHandler = async (
 
     const translateForBackend = async (
       targetFormat: RequestFormat,
+      body = requestBody,
     ): Promise<unknown> => {
       const targetProviderForTranslate =
         formatDetectionService.getProviderFromFormat(targetFormat);
@@ -245,8 +247,8 @@ const chatCompletionsHandler = async (
 
       const translated = await translationService.translateRequest(
         !managed && targetFormat === FORMAT_OLLAMA
-          ? prepareMediaForOllama(req.body)
-          : req.body,
+          ? prepareMediaForOllama(body)
+          : body,
         clientProvider,
         targetProviderForTranslate,
         knownToolNames,
@@ -275,6 +277,7 @@ const chatCompletionsHandler = async (
         OpenAIResponse | OllamaResponse | Readable;
     } else {
       const signal = clientSignal(res);
+      let authHeader = clientAuthHeader;
       let backendPayload: unknown =
         await translateForBackend(backendTargetFormat);
 
@@ -314,6 +317,7 @@ const chatCompletionsHandler = async (
         backendTargetFormat = FORMAT_OLLAMA;
         backendPayload = await translateForBackend(backendTargetFormat);
         targetProvider = "ollama";
+        authHeader = undefined;
         logger.debug(
           `[FORMAT] Target backend format after fallback: ${backendTargetFormat}`,
         );
@@ -329,6 +333,30 @@ const chatCompletionsHandler = async (
           undefined,
           clientHeaders,
           signal,
+        )) as OpenAIResponse | OllamaResponse | Readable;
+      }
+
+      if (!passTools && configService.shouldAskAgain()) {
+        backendResponseOrStream = (await withSecondTry(
+          backendResponseOrStream,
+          {
+            request: requestBody as unknown as Record<string, unknown>,
+            toolNames: responseToolNames,
+            schemas: toolSchemasOf(originalTools),
+            send: async ({ stream_options: _options, ...request }) =>
+              backendService.sendRequest(
+                await translateForBackend(backendTargetFormat, {
+                  ...request,
+                  stream: false,
+                } as unknown as typeof requestBody),
+                false,
+                backendTargetFormat,
+                targetProvider,
+                authHeader,
+                clientHeaders,
+                signal,
+              ),
+          },
         )) as OpenAIResponse | OllamaResponse | Readable;
       }
     }

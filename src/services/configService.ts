@@ -13,6 +13,7 @@ import {
   TOOL_REINJECTION_TOKEN_COUNT,
   TOOL_REINJECTION_TYPE,
   PASS_TOOLS,
+  ASK_AGAIN,
   PASS_TOOLS_HEADER,
   config,
   SERVING_MODE,
@@ -83,6 +84,10 @@ class ConfigServiceImpl implements ConfigService {
       parseBooleanFlag(typeof header === "string" ? header : undefined) ??
       PASS_TOOLS
     );
+  }
+
+  shouldAskAgain(): boolean {
+    return ASK_AGAIN;
   }
 
   getToolReinjectionConfig(): {

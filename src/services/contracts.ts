@@ -75,6 +75,8 @@ export interface ConfigService {
   shouldPassTools(
     headers?: Record<string, string | string[] | undefined>,
   ): boolean;
+  /** Whether to ask the model once more for a tool call that can't be read. */
+  shouldAskAgain(): boolean;
   getToolReinjectionConfig(): {
     enabled: boolean;
     messageCount: number;
