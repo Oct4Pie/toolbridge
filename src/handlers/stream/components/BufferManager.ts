@@ -20,10 +20,6 @@ export class BufferManager {
     return this.buffer;
   }
 
-  clear(): void {
-    this.setContent("");
-  }
-
   hasContent(): boolean {
     return this.buffer.length > 0;
   }

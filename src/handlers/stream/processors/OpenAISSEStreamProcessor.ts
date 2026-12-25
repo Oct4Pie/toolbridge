@@ -408,8 +408,4 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       );
     }
   }
-
-  close(): void {
-    this.end();
-  }
 }

@@ -11,14 +11,3 @@ export function formatToProvider(format: RequestFormat): LLMProvider {
       return "openai";
   }
 }
-
-export function providerToFormat(provider: LLMProvider): RequestFormat {
-  switch (provider) {
-    case "openai":
-      return "openai";
-    case "ollama":
-      return "ollama";
-    default:
-      return "openai";
-  }
-}

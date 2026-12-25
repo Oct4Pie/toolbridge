@@ -5,7 +5,6 @@ export { backendService } from "./backendService.js";
 export { modelService } from "./model/index.js";
 
 export type {
-  RequestContext,
   TranslationService,
   BackendService,
   ConfigService,

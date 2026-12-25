@@ -58,13 +58,6 @@ export interface StreamProcessor {
   limitCalls?(maxCalls: number): void;
 }
 
-export interface ToolCallHandlerConfig {
-  enableToolReinjection: boolean;
-  toolReinjectionMessageCount: number;
-  toolReinjectionTokenCount: number;
-  toolReinjectionType: "system" | "user";
-}
-
 export interface ProxyConfig {
   proxyPort: number;
   proxyHost: string;
@@ -85,27 +78,6 @@ export interface BackendError extends Error {
     data: unknown;
   };
   request?: unknown;
-}
-
-export interface RequestContext {
-  clientRequestFormat: RequestFormat;
-  backendTargetFormat: RequestFormat;
-  originalTools: OpenAITool[];
-  clientRequestedStream: boolean;
-  clientAuthHeader: string;
-  clientHeaders: Record<string, string>;
-}
-
-export interface XMLParserStrategy {
-  canHandle(text: string, toolName: string): boolean;
-  extract(text: string, toolName: string): ExtractedToolCall | null;
-}
-
-export interface XMLParsingResult {
-  success: boolean;
-  toolCall: ExtractedToolCall | null;
-  strategy: string;
-  error?: string;
 }
 
 export interface InternalStreamChunk {

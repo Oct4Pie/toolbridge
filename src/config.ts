@@ -308,7 +308,6 @@ export const BACKEND_MODE = (
   getEnv("BACKEND_MODE") ?? config.backends.defaultMode
 ).toLowerCase() as "openai" | "ollama";
 export const IS_OLLAMA_MODE = BACKEND_MODE === "ollama";
-export const IS_OPENAI_MODE = BACKEND_MODE === "openai";
 
 const defaultBackendUrls = config.backends.defaultBaseUrls;
 // Without a config.json nobody chose the default URL, so the key must not go there.
@@ -404,13 +403,6 @@ export const STREAM_CONNECTION_TIMEOUT =
 
 export const HTTP_REFERER = config.headers.httpReferer;
 export const X_TITLE = config.headers.xTitle;
-
-export const OPENAI_API_KEY = getEnv("OPENAI_API_KEY") ?? "";
-
-export const TEST_MODEL = config.testing?.models?.openai ?? "gpt-4o";
-export const TEST_MODEL_OPENAI = config.testing?.models?.openai ?? "gpt-4o";
-export const TEST_MODEL_OLLAMA =
-  config.testing?.models?.ollama ?? "qwen3:latest";
 
 const sanitizedBackendBaseUrl = BACKEND_LLM_BASE_URL.replace(/\/+$/, "");
 const normalizedChatPath = BACKEND_LLM_CHAT_PATH.startsWith("/")

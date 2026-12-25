@@ -14,14 +14,4 @@ export type {
   ConversionContext,
   ProviderCapabilities,
   TranslationError,
-  UnsupportedFeatureError,
 } from "./generic.js";
-
-export type {
-  OpenAIProviderConfig,
-  OllamaProviderConfig,
-  ProviderConfig,
-  ParameterMapping,
-  FeatureCompatibility,
-  EndpointPattern,
-} from "./providers.js";
