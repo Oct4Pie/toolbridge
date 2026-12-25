@@ -357,11 +357,7 @@ export default [
   },
 
   {
-    files: [
-      "src/test/utils/*.ts",
-      "src/test/runners/*.ts",
-      "scripts/manual/*.ts",
-    ],
+    files: ["src/test/utils/*.ts", "src/test/runners/*.ts"],
     rules: {
       "max-lines": "warn",
       "max-lines-per-function": "warn",

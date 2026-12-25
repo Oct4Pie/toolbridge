@@ -7,7 +7,7 @@ installed or downloaded.
 1. Copy .env.example to .env and set BACKEND_LLM_API_KEY in it. An Ollama
    backend needs no key.
 2. In config.json, set your backend: "defaultMode" and "defaultBaseUrls"
-   under "backends". README.md explains the settings.
+   under "backends". docs\LEGACY.md explains the settings.
 3. Start it:
 
      toolbridge.cmd

@@ -24,10 +24,6 @@ interface ToolBridgeConfig {
       openai?: string;
       ollama?: string;
     };
-    ollama: {
-      defaultContextLength: number;
-      defaultUrl: string;
-    };
   };
   tools: {
     passTools: boolean;
@@ -35,13 +31,11 @@ interface ToolBridgeConfig {
     reinjectionMessageCount: number;
     reinjectionTokenCount: number;
     reinjectionType: "system" | "user";
-    maxIterations: number;
   };
   media: {
     policy: "pass" | "strip";
   };
   performance: {
-    maxBufferSize: number;
     connectionTimeout: number;
     streamConnectionTimeout: number;
   };
@@ -77,10 +71,6 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
       openai: "https://api.openai.com/v1",
       ollama: "http://localhost:11434",
     },
-    ollama: {
-      defaultContextLength: 32768,
-      defaultUrl: "http://localhost:11434",
-    },
   },
   tools: {
     passTools: false,
@@ -88,13 +78,11 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
     reinjectionMessageCount: 10,
     reinjectionTokenCount: 3000,
     reinjectionType: "system",
-    maxIterations: 5,
   },
   media: {
     policy: "pass",
   },
   performance: {
-    maxBufferSize: 1024 * 1024,
     connectionTimeout: 600_000,
     streamConnectionTimeout: 600_000,
   },
@@ -213,14 +201,6 @@ export const config: ToolBridgeConfig = {
       modelsPath: fileConfig.backends.modelsPath,
     }),
     defaultBaseUrls: resolvedBaseUrls,
-    ollama: {
-      defaultContextLength:
-        fileConfig.backends?.ollama?.defaultContextLength ??
-        DEFAULT_CONFIG.backends.ollama.defaultContextLength,
-      defaultUrl:
-        fileConfig.backends?.ollama?.defaultUrl ??
-        DEFAULT_CONFIG.backends.ollama.defaultUrl,
-    },
   },
   server: {
     defaultHost:
@@ -246,16 +226,11 @@ export const config: ToolBridgeConfig = {
       DEFAULT_CONFIG.tools.reinjectionTokenCount,
     reinjectionType:
       fileConfig.tools?.reinjectionType ?? DEFAULT_CONFIG.tools.reinjectionType,
-    maxIterations:
-      fileConfig.tools?.maxIterations ?? DEFAULT_CONFIG.tools.maxIterations,
   },
   media: {
     policy: fileConfig.media?.policy ?? DEFAULT_CONFIG.media.policy,
   },
   performance: {
-    maxBufferSize:
-      fileConfig.performance?.maxBufferSize ??
-      DEFAULT_CONFIG.performance.maxBufferSize,
     connectionTimeout:
       fileConfig.performance?.connectionTimeout ??
       DEFAULT_CONFIG.performance.connectionTimeout,
@@ -314,18 +289,13 @@ export const OPENAI_BACKEND_URL =
   (CONFIG_FILE_FOUND ? defaultBackendUrls?.openai : undefined) ??
   "";
 export const OLLAMA_BACKEND_URL =
-  getEnv("BACKEND_LLM_BASE_URL") ??
-  defaultBackendUrls?.ollama ??
-  config.backends.ollama.defaultUrl;
+  getEnv("BACKEND_LLM_BASE_URL") ?? defaultBackendUrls?.ollama ?? "";
 
 export const BACKEND_LLM_BASE_URL = IS_OLLAMA_MODE
   ? OLLAMA_BACKEND_URL
   : OPENAI_BACKEND_URL;
 
 const BACKEND_LLM_CHAT_PATH = config.backends.defaultChatPath;
-
-export const OLLAMA_DEFAULT_CONTEXT_LENGTH =
-  config.backends.ollama.defaultContextLength;
 
 export const OLLAMA_EFFECTIVE_BACKEND_URL = IS_OLLAMA_MODE
   ? BACKEND_LLM_BASE_URL
@@ -365,7 +335,6 @@ export const OLLAMA_MANAGEMENT_ENABLED =
     ? TOOLBRIDGE_API_KEYS.length === 0
     : OLLAMA_MANAGEMENT_ENV === "true" || OLLAMA_MANAGEMENT_ENV === "1";
 
-export const MAX_TOOL_ITERATIONS = config.tools.maxIterations;
 export function parseBooleanFlag(
   value: string | undefined,
 ): boolean | undefined {
@@ -392,7 +361,6 @@ export const TOOL_REINJECTION_TOKEN_COUNT = config.tools.reinjectionTokenCount;
 export const TOOL_REINJECTION_TYPE: "system" | "user" =
   config.tools.reinjectionType;
 
-export const MAX_BUFFER_SIZE = config.performance.maxBufferSize;
 export const CONNECTION_TIMEOUT = config.performance.connectionTimeout;
 export const STREAM_CONNECTION_TIMEOUT =
   config.performance.streamConnectionTimeout;
