@@ -36,6 +36,11 @@ export class CallDetector {
     return this.count > 0;
   }
 
+  /** Whether some text waits, since it may be the start of a call. */
+  get isHolding(): boolean {
+    return this.held !== "";
+  }
+
   add(text: string): Detected {
     return this.read(text, false);
   }
