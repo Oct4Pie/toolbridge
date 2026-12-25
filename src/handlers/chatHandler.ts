@@ -259,20 +259,12 @@ const chatCompletionsHandler = async (
       let backendPayload: unknown =
         await translateForBackend(backendTargetFormat);
 
-      let targetProvider = explicitOllamaAuth
-        ? "ollama"
-        : formatDetectionService.determineProvider(
-            backendTargetFormat,
-            configService.getBackendUrl(),
-          );
-      logger.debug(`[PROVIDER] Target provider determined: ${targetProvider}`);
-
       try {
         backendResponseOrStream = (await backendService.sendRequest(
           backendPayload,
           clientRequestedStream,
           backendTargetFormat,
-          targetProvider,
+          backendTargetFormat,
           clientAuthHeader,
           clientHeaders,
           signal,
@@ -294,19 +286,15 @@ const chatCompletionsHandler = async (
         );
         backendTargetFormat = FORMAT_OLLAMA;
         backendPayload = await translateForBackend(backendTargetFormat);
-        targetProvider = "ollama";
         logger.debug(
           `[FORMAT] Target backend format after fallback: ${backendTargetFormat}`,
-        );
-        logger.debug(
-          `[PROVIDER] Target provider determined: ${targetProvider}`,
         );
 
         backendResponseOrStream = (await backendService.sendRequest(
           backendPayload,
           clientRequestedStream,
           backendTargetFormat,
-          targetProvider,
+          backendTargetFormat,
           undefined,
           clientHeaders,
           signal,

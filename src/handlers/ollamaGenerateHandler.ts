@@ -175,16 +175,12 @@ const ollamaGenerateHandler = async (
     const clientRequestedStream = Boolean(req.body.stream);
     const clientAuthHeader = req.headers.authorization;
     const clientHeaders = req.headers;
-    const targetProvider = formatDetectionService.determineProvider(
-      backendTargetFormat,
-      configService.getBackendUrl(),
-    );
 
     const backendResponseOrStream = (await backendService.sendRequest(
       backendPayload,
       clientRequestedStream,
       backendTargetFormat,
-      targetProvider,
+      backendTargetFormat,
       typeof clientAuthHeader === "string" ? clientAuthHeader : undefined,
       clientHeaders,
       clientSignal(res),
