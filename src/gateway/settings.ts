@@ -8,6 +8,8 @@ export interface ProviderSettings {
   timeoutMs: number;
   streamIdleMs: number;
   streamUsage: boolean;
+  /** Request fields to pass on besides the usual ones. */
+  extraFields: string[];
   retries: number;
 }
 
@@ -101,6 +103,19 @@ function providerCredential(
   return { apiKey: required(env, name) };
 }
 
+function fieldNames(value: unknown, id: string): string[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (
+    !Array.isArray(value) ||
+    !value.every((name): name is string => typeof name === "string")
+  ) {
+    throw new Error(`Invalid extraFields for provider ${id}`);
+  }
+  return value;
+}
+
 function loadProviders(
   value: unknown,
   env: Env,
@@ -134,6 +149,7 @@ function loadProviders(
         "streamIdleMs",
       ),
       streamUsage: entry["streamUsage"] === true,
+      extraFields: fieldNames(entry["extraFields"], id),
       retries: integer(entry["retries"], 1, [0, 3], "retries"),
     });
   }
