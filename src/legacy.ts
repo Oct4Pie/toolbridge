@@ -18,6 +18,7 @@ import {
   OLLAMA_EFFECTIVE_BACKEND_URL,
   TOOLBRIDGE_API_KEYS,
   OLLAMA_MANAGEMENT_ENABLED,
+  IS_LOCAL_ONLY,
   IS_OLLAMA_MODE,
   validateConfig,
 } from "./config.js";
@@ -220,7 +221,10 @@ function getNetworkIP(): string {
 }
 
 function startServer(): void {
-  const server: Server = app.listen(PROXY_PORT, PROXY_HOST, () => {
+  const server: Server = app.listen(PROXY_PORT, PROXY_HOST, (error) => {
+    if (error) {
+      return; // The "error" listener below reports it.
+    }
     const addressInfo = server.address() as AddressInfo | null;
 
     const actualPort = addressInfo?.port ?? Number(PROXY_PORT);
@@ -369,13 +373,23 @@ function startServer(): void {
     );
     logger.info(
       createAlignedLine(
-        chalk.cyan(`  Network: http://${getNetworkIP()}:${actualPort}/`),
+        chalk.cyan(
+          IS_LOCAL_ONLY
+            ? "  Network: off (PROXY_HOST=0.0.0.0 turns it on)"
+            : `  Network: http://${getNetworkIP()}:${actualPort}/`,
+        ),
       ),
     );
     logger.info(bottomBorder + "\n");
   });
 
   server.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.syscall === "getaddrinfo" || error.code === "EADDRNOTAVAIL") {
+      logger.error(
+        `\n[ERROR] Cannot listen on ${PROXY_HOST}. Set PROXY_HOST to 127.0.0.1, 0.0.0.0 or an address of this computer.`,
+      );
+      process.exit(1);
+    }
     if (error.syscall !== "listen") {
       throw error;
     }

@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 
 import { runDoctor, type Result } from "./doctor/doctor.js";
 import { parseReport, runtimeFields } from "./doctor/report.js";
+import { startDefaults } from "./startDefaults.js";
 
 const usage = `ToolBridge
 
@@ -19,7 +20,10 @@ const usage = `ToolBridge
 
 start reads .env and config.json from the current folder. Both are optional.
 For a local Ollama, BACKEND_MODE=ollama is enough. For another service, set
-BACKEND_LLM_BASE_URL and BACKEND_LLM_API_KEY. PROXY_PORT changes the port, 3100.`;
+BACKEND_LLM_BASE_URL and BACKEND_LLM_API_KEY. PROXY_PORT changes the port, 3100.
+
+Only this computer can connect. To let others in, set TOOLBRIDGE_API_KEYS and
+PROXY_HOST=0.0.0.0, or server.defaultHost in config.json.`;
 
 const doctorUsage = `ToolBridge Doctor
 
@@ -210,6 +214,7 @@ async function start(args: string[]) {
   }
   // Like the --no-deprecation of npm start.
   Object.assign(process, { noDeprecation: true });
+  startDefaults.host = "127.0.0.1";
   await import("./index.js");
 }
 

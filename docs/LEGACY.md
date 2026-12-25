@@ -32,6 +32,10 @@ docker build -t toolbridge .
 docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge
 ```
 
+`npm start` and Docker listen on all network interfaces, and `toolbridge start` on `127.0.0.1` only.
+`PROXY_HOST`, or `server.defaultHost` in `config.json`, sets another address. In Docker, leave
+`PROXY_HOST` unset: with `127.0.0.1`, only the container itself can connect.
+
 Set `TOOLBRIDGE_API_KEYS` to comma-separated client keys for shared access. The image runs
 in production mode and requires keys on non-loopback binds unless you set
 `TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true`. Reserve that setting for local use or an authenticating

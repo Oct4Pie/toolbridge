@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import { createLogger } from "./logging/configLogger.js";
+import { startDefaults } from "./startDefaults.js";
 import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
 
 type DeepPartial<T> = {
@@ -65,7 +66,7 @@ interface ToolBridgeConfig {
 
 const DEFAULT_CONFIG: ToolBridgeConfig = {
   server: {
-    defaultHost: "0.0.0.0",
+    defaultHost: startDefaults.host,
     defaultPort: "3100",
     servingMode: "openai",
     defaultDebugMode: false,
@@ -298,8 +299,10 @@ export const SERVING_MODE = config.server.servingMode.toLowerCase() as
 export const PROXY_PORT = Number(
   getEnv("PROXY_PORT") ?? config.server.defaultPort,
 );
-export const PROXY_HOST = config.server.defaultHost;
-const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
+export const PROXY_HOST = getEnv("PROXY_HOST") ?? config.server.defaultHost;
+export const IS_LOCAL_ONLY = ["127.0.0.1", "localhost", "::1"].includes(
+  PROXY_HOST,
+);
 
 export const BACKEND_MODE = (
   getEnv("BACKEND_MODE") ?? config.backends.defaultMode
@@ -468,7 +471,7 @@ export function validateConfig(): void {
 
   if (
     TOOLBRIDGE_API_KEYS.length === 0 &&
-    !LOOPBACK_HOSTS.includes(PROXY_HOST) &&
+    !IS_LOCAL_ONLY &&
     process.env["NODE_ENV"] === "production" &&
     getEnv("TOOLBRIDGE_ALLOW_UNAUTHENTICATED")?.toLowerCase() !== "true"
   ) {
@@ -499,10 +502,7 @@ export function validateConfig(): void {
   logger.info(
     `  Client Auth: ${TOOLBRIDGE_API_KEYS.length > 0 ? `ENABLED (${TOOLBRIDGE_API_KEYS.length} key(s))` : "DISABLED"}`,
   );
-  if (
-    TOOLBRIDGE_API_KEYS.length === 0 &&
-    !LOOPBACK_HOSTS.includes(PROXY_HOST)
-  ) {
+  if (TOOLBRIDGE_API_KEYS.length === 0 && !IS_LOCAL_ONLY) {
     logger.warn(
       `  WARNING: listening on ${PROXY_HOST} without TOOLBRIDGE_API_KEYS. Anyone who can reach this port can use the backend API key.`,
     );

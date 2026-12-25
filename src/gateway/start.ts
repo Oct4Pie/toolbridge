@@ -11,7 +11,10 @@ export function startGateway(): void {
   const settings = loadGatewaySettings();
   const tracing = startTracing();
   const gateway = createGateway(settings);
-  const server = gateway.app.listen(PROXY_PORT, PROXY_HOST, () => {
+  const server = gateway.app.listen(PROXY_PORT, PROXY_HOST, (error) => {
+    if (error) {
+      throw error;
+    }
     structuredLog("gateway_listening", { host: PROXY_HOST, port: PROXY_PORT });
   });
   const shutdown = (): void => {
