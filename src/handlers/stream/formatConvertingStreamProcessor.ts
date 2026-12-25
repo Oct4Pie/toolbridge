@@ -720,6 +720,22 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     }
   }
 
+  stopEarly(): boolean {
+    if (!this.detector.stopped || this.sourceDoneSeen || this.streamClosed) {
+      return false;
+    }
+    if (this.targetFormat === FORMAT_OPENAI) {
+      this.enqueueSSEChunks([
+        createToolCallFinishChunk(this.model ?? "unknown-model"),
+      ]);
+    }
+    this.sseLineRemainder = "";
+    this.mainBuffer.setContent("");
+    this.sourceDoneSeen = true;
+    this.end();
+    return true;
+  }
+
   end(): void {
     if (this.streamClosed) {
       return;
