@@ -28,12 +28,3 @@ export const htmlStartRegex = new RegExp(
   `^\\s*<(${COMMON_HTML_TAGS.join("|")})\\b`,
   "i",
 );
-
-export const startsWithHtmlTag = (text: string): boolean => {
-  return htmlStartRegex.test(text);
-};
-
-export const getHtmlTagName = (text: string): string | null => {
-  const match = text.match(htmlStartRegex);
-  return match?.[1] ?? null;
-};

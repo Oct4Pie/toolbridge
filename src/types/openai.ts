@@ -24,10 +24,6 @@ export type {
   Delta as OpenAIStreamDelta,
 } from "./generated/openai/index.js";
 
-// Streaming delta can have partial fields during streaming (first chunk has role, content chunks have content)
-import type { Delta } from "./generated/openai/index.js";
-export type StreamingDelta = Partial<Delta>;
-
 export interface OpenAIFunction {
   name: string;
   description?: string;

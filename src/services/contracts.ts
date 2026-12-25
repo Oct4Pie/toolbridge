@@ -8,17 +8,8 @@ import type {
   ModelsListResponse,
   Datum as OpenAIModel,
 } from "../types/generated/openai/models-list.js";
-import type { OpenAITool, RequestFormat, ToolSchemas } from "../types/index.js";
+import type { RequestFormat, ToolSchemas } from "../types/index.js";
 import type { Readable } from "stream";
-
-export interface RequestContext {
-  clientFormat: RequestFormat;
-  backendFormat: RequestFormat;
-  tools: OpenAITool[];
-  stream: boolean;
-  authHeader?: string;
-  headers: Record<string, string | string[] | undefined>;
-}
 
 export interface TranslationService {
   translateRequest(
@@ -36,14 +27,6 @@ export interface TranslationService {
     toolNames: string[],
     toolSchemas?: ToolSchemas,
   ): Promise<unknown>;
-
-  translateStream(
-    stream: Readable,
-    from: LLMProvider,
-    to: LLMProvider,
-    tools: OpenAITool[],
-    streamOptions?: { include_usage?: boolean },
-  ): Readable;
 }
 
 export interface BackendService {
@@ -62,12 +45,10 @@ export interface ConfigService {
   getBackendUrl(): string;
   getBackendApiKey(): string;
   getBackendMode(): "openai" | "ollama";
-  getServingMode(): "openai" | "ollama";
   getOpenAIBackendUrl(): string;
   getOpenAIChatUrl(): string;
   getOpenAIModelsPath(): string | undefined;
   getOllamaBackendUrl(): string;
-  detectBackendForModel(): "openai" | "ollama";
   getProxyPort(): number;
   getProxyHost(): string;
   isDebugMode(): boolean;

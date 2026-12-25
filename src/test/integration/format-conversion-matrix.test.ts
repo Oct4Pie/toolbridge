@@ -100,25 +100,6 @@ describe("Format Conversion Matrix Tests", function () {
       expect(chunk.choices?.[0]?.delta?.content).to.equal("Hello, world!");
     });
 
-    it("create tool call stream sequence", function () {
-      const toolCall = {
-        name: "search",
-        arguments: { query: "test" },
-      };
-
-      const chunks = openaiConverter.createToolCallStreamSequence(
-        toolCall,
-        "test-id",
-        "gpt-4",
-      );
-
-      expect(chunks).to.be.an("array");
-      expect(chunks.length).to.be.greaterThan(0);
-
-      const toolChunk = chunks.find((c) => c.choices[0]?.delta?.tool_calls);
-      expect(toolChunk).to.exist;
-    });
-
     it("handle empty content", function () {
       const chunk = openaiConverter.createStreamChunk(
         "test-id",

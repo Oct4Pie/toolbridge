@@ -61,18 +61,6 @@ class TranslationServiceImpl implements TranslationService {
     return result.data;
   }
 
-  translateStream(
-    _stream: Readable,
-    _from: LLMProvider,
-    _to: LLMProvider,
-    _tools: OpenAITool[],
-    _streamOptions?: { include_usage?: boolean },
-  ): Readable {
-    throw new Error(
-      "Stream translation requires Response object - use setupStreamHandler directly for now",
-    );
-  }
-
   setupStreamTranslation(
     backendStream: Readable,
     res: Response,
