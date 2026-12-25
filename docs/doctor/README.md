@@ -17,6 +17,8 @@ npx --yes --package ./oct4pie-toolbridge-2.1.0.tgz -- toolbridge doctor \
 
 Use your server's URL and model ID. Start llama-server with `--jinja`. With Docker, run `npm run build && npm run doctor:site` to browse the matrix.
 
+`toolbridge doctor recommend --url URL --model ID` compares the two `passTools` settings of the [original proxy](../LEGACY.md) for a model: native tool calls, or calls in XML that ToolBridge asks for in the prompt.
+
 Across 12 matched runs, Ollama passed 160/204 checks and llama.cpp passed 156/204. [Measurements and reproduction](RESULTS.md)
 
 [CLI and probe design](DESIGN.md) · [Deploy the matrix](../../deploy/README.md#doctor-matrix) · [Original proxy](../LEGACY.md) · [MIT](../../LICENSE)

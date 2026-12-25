@@ -109,7 +109,7 @@ curl http://localhost:3100/v1/chat/completions \
   }'
 ```
 
-If your model already supports tools, set `TOOLBRIDGE_PASS_TOOLS=true` to send them natively.
+If your model already supports tools, set `TOOLBRIDGE_PASS_TOOLS=true` to send them natively. To find out, run `node dist/src/cli.js doctor recommend --url http://127.0.0.1:11434 --model your-model`.
 
 > [!IMPORTANT]
 > The proxy listens on all network interfaces by default. Set `TOOLBRIDGE_API_KEYS` before others can reach it, or anyone who can will be able to use your backend and its key.
