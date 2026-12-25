@@ -12,6 +12,8 @@ import type { Response } from "express";
 export interface ChatCapture {
   json(status: number, body: unknown): void;
   chunk(chunk: UnknownRecord): void;
+  /** Gets the SSE comments, which keep the connection open. */
+  comment?(text: string): void;
   done(): void;
 }
 
@@ -69,6 +71,9 @@ class SSEReader {
   }
 
   private read(event: string): void {
+    if (event.startsWith(":")) {
+      this.capture.comment?.(`${event}\n\n`);
+    }
     for (const data of dataLines(event)) {
       if (data === "[DONE]") {
         this.markDone();

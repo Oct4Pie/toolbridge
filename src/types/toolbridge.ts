@@ -41,6 +41,8 @@ export interface BackendPayload {
 export interface StreamProcessor {
   res?: import("express").Response | undefined;
   processChunk(chunk: Buffer | string): void | Promise<void>;
+  /** Sends something that clients ignore, so that the connection stays open. */
+  keepAlive(): void;
   setTools?(tools: OpenAITool[]): void;
   setStreamOptions?(options?: { include_usage?: boolean }): void;
   handleDone?(): void;
