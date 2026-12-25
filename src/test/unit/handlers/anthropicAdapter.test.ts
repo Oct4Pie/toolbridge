@@ -347,7 +347,12 @@ describe("Anthropic Messages stream encoding", () => {
     expect(list[9]?.data).to.deep.equal({
       type: "message_delta",
       delta: { stop_reason: "tool_use", stop_sequence: null },
-      usage: { input_tokens: 9, output_tokens: 4 },
+      usage: {
+        input_tokens: 9,
+        output_tokens: 4,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
     });
     expect(out.text).to.not.include("secret");
   });

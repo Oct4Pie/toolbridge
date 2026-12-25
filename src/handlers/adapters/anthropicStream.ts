@@ -107,7 +107,7 @@ export class MessageStream {
         stop_sequence: null,
       },
       usage: {
-        input_tokens: usage.input_tokens,
+        ...usage,
         output_tokens:
           usage.output_tokens || estimatedTokens(this.outputLength),
       },

@@ -120,9 +120,17 @@ export const estimatedTokens = (characters: number): number =>
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && value > 0;
 
+/** How many tokens of the prompt came from the backend's cache. */
+function cachedTokens(usage: UnknownRecord): number {
+  const details = usage["prompt_tokens_details"];
+  const cached = isRecord(details) ? details["cached_tokens"] : undefined;
+  return isCount(cached) ? cached : 0;
+}
+
 /**
  * The tokens the backend counted. Without them, or with 0, an estimate: clients
- * go by these numbers to see how full the context is.
+ * go by these numbers to see how full the context is. Unlike `prompt_tokens`,
+ * `input_tokens` leaves out the cached ones, and clients add them up.
  */
 export function usageFrom(
   usage: unknown,
@@ -132,11 +140,12 @@ export function usageFrom(
   const record = isRecord(usage) ? usage : {};
   const input = record["prompt_tokens"];
   const output = record["completion_tokens"];
+  const cached = isCount(input) ? Math.min(cachedTokens(record), input) : 0;
   return {
-    input_tokens: isCount(input) ? input : inputEstimate,
+    input_tokens: isCount(input) ? input - cached : inputEstimate,
     output_tokens: isCount(output) ? output : estimatedTokens(outputCharacters),
     cache_creation_input_tokens: 0,
-    cache_read_input_tokens: 0,
+    cache_read_input_tokens: cached,
   };
 }
 
