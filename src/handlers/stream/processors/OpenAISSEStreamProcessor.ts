@@ -36,7 +36,10 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
   private usageChunk: OpenAIStreamChunk | null = null;
   private readonly indexers = new Map<number, ToolCallIndexer>();
 
-  constructor(res: Response) {
+  constructor(
+    res: Response,
+    private readonly choiceCount = 1,
+  ) {
     super(res);
     this.initializeSSEHeaders();
   }
@@ -319,6 +322,25 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
 
     logger.debug(`[${this.processorName}] Emitting final usage chunk`);
     this.sendSSE(finalChunk);
+  }
+
+  stopEarly(): boolean {
+    const choices = [...this.choiceStates];
+    if (
+      this.isClosed() ||
+      this.isComplete() ||
+      choices.length < this.choiceCount ||
+      !choices.every(
+        ([index, { detector }]) =>
+          detector.stopped || this.finishSeen.get(index),
+      )
+    ) {
+      return false;
+    }
+    this.state.buffer = "";
+    this.doneSeen = true;
+    this.end();
+    return true;
   }
 
   end(): void {

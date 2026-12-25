@@ -24,7 +24,8 @@ export class CallDetector {
   private partial: PartialToolCallState | null = null;
   private count = 0;
   private afterCall = "";
-  private stopped = false;
+  /** The model made up the result of a call. The rest isn't read. */
+  stopped = false;
 
   constructor(
     private readonly toolNames: string[],

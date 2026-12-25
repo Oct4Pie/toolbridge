@@ -1,6 +1,7 @@
 import { once } from "node:events";
 
 import { logger } from "../logging/index.js";
+import { isRecord } from "../translation/utils/typeGuards.js";
 import { describeError } from "../utils/http/errorResponseHandler.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
@@ -41,6 +42,12 @@ async function pipeTranslated(
       await processor.processChunk(chunk);
       if (processor instanceof FormatConvertingStreamProcessor) {
         await processor.flushWrites();
+      }
+      // The gateway, which has its own error handler, reads on to the end: the
+      // token usage comes last. Leaving the loop closes the backend's stream.
+      if (!onStreamError && processor.stopEarly?.()) {
+        logger.debug("[STREAM] Stopped the model: it made up a tool result.");
+        break;
       }
       if (
         res.writableNeedDrain &&
@@ -87,7 +94,7 @@ export function setupStreamHandler(
   backendFormat: RequestFormat = FORMAT_OPENAI,
   tools: OpenAITool[] = [],
   streamOptions?: { include_usage?: boolean },
-  _clientRequestBody?: unknown,
+  clientRequestBody?: unknown,
   ollamaEndpoint: OllamaEndpoint = "chat",
   onStreamError?: () => void,
 ): void {
@@ -109,7 +116,11 @@ export function setupStreamHandler(
   ) {
     logger.debug("[STREAM] Using OpenAI SSE processor (OpenAI backend).");
     logger.debug("[STREAM DEBUG] Using OpenAI SSE processor");
-    const baseProcessor = new OpenAISSEStreamProcessor(res);
+    const n = isRecord(clientRequestBody) ? clientRequestBody["n"] : undefined;
+    const baseProcessor = new OpenAISSEStreamProcessor(
+      res,
+      typeof n === "number" ? n : 1,
+    );
     baseProcessor.setStreamOptions(streamOptions);
     processor = baseProcessor;
     if (processor.setTools) {

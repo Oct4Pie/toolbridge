@@ -44,6 +44,11 @@ export interface StreamProcessor {
   setTools?(tools: OpenAITool[]): void;
   setStreamOptions?(options?: { include_usage?: boolean }): void;
   handleDone?(): void;
+  /**
+   * Ends the reply if the model called a tool and then made up its result, and
+   * says whether it did. What the backend still sends would be based on that.
+   */
+  stopEarly?(): boolean;
   end(): void;
   closeStream?(message?: string | null): void;
   closeStreamWithError?(errorMessage: string): void;

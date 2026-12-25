@@ -186,6 +186,14 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     }
   }
 
+  stopEarly(): boolean {
+    if (this.isClosed() || !this.detector.stopped) {
+      return false;
+    }
+    this.finish(null);
+    return true;
+  }
+
   private stats(last: OllamaStreamChunkFields): Record<string, unknown> {
     const keys = [
       "done_reason",
