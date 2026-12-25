@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runDoctor } from "../../../doctor/doctor.js";
-import { parseReport } from "../../../doctor/report.js";
+import { parseReport, type MatrixReport } from "../../../doctor/report.js";
 
 const cli = fileURLToPath(new URL("../../../cli.js", import.meta.url));
 const model = "qwen3:typo";
@@ -171,6 +171,44 @@ describe("Doctor: a wrong model, key or URL", () => {
     } finally {
       server.closeAllConnections();
       server.close();
+    }
+  });
+});
+
+describe("Doctor: reading a report", () => {
+  const file = "../../../../../data/doctor";
+  let report: MatrixReport;
+  before(async () => {
+    const folder = fileURLToPath(new URL(file, import.meta.url));
+    const [name = ""] = await readdir(folder);
+    report = JSON.parse(await readFile(join(folder, name), "utf8"));
+  });
+
+  it("refuses what the matrix database can't store", () => {
+    const half = "\ud83d";
+    const [first, ...others] = report.results;
+    for (const change of [
+      { model: half },
+      { model: `ok ${half} ok` },
+      { model: "\ude80" },
+      { runtime: { ...report.runtime, version: half } },
+      { results: [{ ...first, detail: half }, ...others] },
+      { startedAt: "0000-01-01T00:00:00.000Z" },
+    ]) {
+      const changed = JSON.parse(JSON.stringify({ ...report, ...change }));
+      assert.throws(() => parseReport(changed), JSON.stringify(change));
+    }
+  });
+
+  it("accepts emoji and early dates", () => {
+    for (const change of [
+      { model: "\ud83d\ude80 model" },
+      { startedAt: "0001-01-01T00:00:00.000Z" },
+    ]) {
+      assert.deepEqual(parseReport({ ...report, ...change }), {
+        ...report,
+        ...change,
+      });
     }
   });
 });

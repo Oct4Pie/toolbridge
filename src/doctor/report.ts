@@ -32,12 +32,13 @@ const labels = new Set([
 ]);
 const controls = new Set(["unneeded", "pass", "fail", "unavailable"]);
 
+/** Postgres can't store NUL or half of a surrogate pair. */
 function safeString(value: unknown, max: number): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&
     value.length <= max &&
-    !/[\u0000-\u001f\u007f]/u.test(value)
+    !/[\u0000-\u001f\u007f\p{Surrogate}]/u.test(value)
   );
 }
 function hash(value: unknown) {
@@ -76,7 +77,8 @@ export function runtimeFields(runtime: Record<string, unknown>): Runtime {
 function validTimestamp(value: unknown): value is string {
   return (
     safeString(value, 24) &&
-    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+    // Postgres has no year 0.
+    /^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
     Number.isFinite(Date.parse(value)) &&
     new Date(value).toISOString() === value
   );

@@ -71,23 +71,18 @@ assert.equal(
   401,
 );
 assert.equal((await post(Buffer.alloc(65537), headers)).status, 413);
-const invalid = Buffer.from(
-  JSON.stringify({
-    ...communityReport,
-    results: communityReport.results.slice(1),
-  }),
-);
-assert.equal(
-  (
-    await post(invalid, {
-      ...headers,
-      "x-doctor-signature": sign(null, invalid, privateKey).toString(
-        "base64url",
-      ),
-    })
-  ).status,
-  422,
-);
+for (const change of [
+  { results: communityReport.results.slice(1) },
+  { model: "half an emoji \ud83d" },
+  { startedAt: "0000-01-01T00:00:00.000Z" },
+]) {
+  const invalid = Buffer.from(JSON.stringify({ ...communityReport, ...change }));
+  const response = await post(invalid, {
+    ...headers,
+    "x-doctor-signature": sign(null, invalid, privateKey).toString("base64url"),
+  });
+  assert.equal(response.status, 422, Object.keys(change)[0]);
+}
 const pending = JSON.parse((await database("pending")).stdout);
 assert.equal(pending[0].id, submitted.id);
 await database("approve", submitted.id);
