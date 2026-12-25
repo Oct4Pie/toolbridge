@@ -26,6 +26,12 @@ describe("validateTools", () => {
     }
   });
 
+  it("accepts custom tools only where they are supported", () => {
+    const custom = { type: "custom", custom: { name: "patch" } };
+    expect(validateTools([custom], true)).to.equal(null);
+    expect(validateTools([tool("a"), custom])).to.match(/OpenAI endpoints/);
+  });
+
   it("rejects non-arrays and oversized lists", () => {
     expect(validateTools({})).to.be.a("string");
     expect(
