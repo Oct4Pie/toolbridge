@@ -15,7 +15,7 @@ import type { ExtractedToolCall, ToolSchemas } from "../../../types/index.js";
 function preprocessText(text: string, knownToolNames: string[]): string {
   let processed = text;
 
-  processed = removeThinkingTags(processed);
+  processed = removeThinkingTags(processed, knownToolNames);
 
   if (processed.includes("```")) {
     processed = removeFencesAroundCalls(processed, knownToolNames);
