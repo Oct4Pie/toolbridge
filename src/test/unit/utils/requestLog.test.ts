@@ -238,4 +238,32 @@ describe("The log line of a request", () => {
       assert.deepEqual(warnings, [], reply);
     }
   });
+
+  for (const stream of [false, true]) {
+    const how = stream ? "streamed" : "whole";
+    const warningsFor = async (reply: string): Promise<number> => {
+      lines = [];
+      warnings = [];
+      backendSends(stream ? chatStream(reply) : chatBody(reply));
+      await lineFor("/v1/chat/completions", { stream });
+      return warnings.length;
+    };
+
+    it(`doesn't warn when the model only mentions a call, ${how}`, async () => {
+      for (const reply of [
+        "<think>I could use <toolbridge_calls>.</think>It's 4.",
+        // The opening tag can be part of the prompt.
+        "I could use <toolbridge_calls>.</think>It's 4.",
+        "Write `<toolbridge_calls>` first.",
+      ]) {
+        assert.equal(await warningsFor(reply), 0, reply);
+      }
+    });
+
+    it(`warns about a call after the thinking, ${how}`, async () => {
+      const call = "<toolbridge_calls>\n</toolbridge_calls>";
+      const reply = `<think>I'll look.</think>Sure.\n${call}`;
+      assert.equal(await warningsFor(reply), 1);
+    });
+  }
 });

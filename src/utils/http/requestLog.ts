@@ -1,20 +1,9 @@
 import { logger } from "../../logging/index.js";
-import { escapeRegExp } from "../../parsers/xml/utils/escapeRegExp.js";
 import { isRecord } from "../../translation/utils/typeGuards.js";
 
+import { CallFinder } from "./callFinder.js";
+
 import type { NextFunction, Request, Response } from "express";
-
-/** How tool calls start, in the formats that models are trained on. */
-const CALL_STARTS = [
-  "<(?:\\w+:)?(?:toolbridge_calls|tool_calls?|function_calls?)>",
-  "<function=",
-  "<invoke name=",
-  "\\[TOOL_CALLS]",
-  "<[|｜][^<>\\s]*(?:tool|function|python|channel|DSML)",
-];
-
-/** Enough of the text so far for a start that is split between two pieces. */
-const TAIL = 200;
 
 const count = (amount: number, what: string): string =>
   `${amount} ${what}${amount === 1 ? "" : "s"}`;
@@ -30,18 +19,13 @@ function toolNames(tools: unknown): string[] {
 
 /** Gathers what the log says about a reply, from its chat chunks or body. */
 class ReplySummary {
-  private readonly callStart: RegExp;
+  private readonly finder: CallFinder;
   private readonly calls = new Set<unknown>();
-  private tail = "";
   private finish: unknown;
   private failed = false;
-  /** The start of a call in the text. */
-  private found: string | undefined;
 
   constructor(private readonly tools: string[]) {
-    const names = tools.map(escapeRegExp).join("|");
-    const json = `"name"\\s*:\\s*"(?:${names})"\\s*,\\s*"(?:arguments|parameters)"`;
-    this.callStart = new RegExp([...CALL_STARTS, json].join("|"), "i");
+    this.finder = new CallFinder(tools);
   }
 
   add(data: unknown): void {
@@ -56,7 +40,8 @@ class ReplySummary {
         choice["finish_reason"] ?? choice["done_reason"] ?? this.finish;
       if (isRecord(message)) {
         this.addCalls(message["tool_calls"], choice["index"] ?? position);
-        this.addText(message["content"] ?? choice["response"]);
+        const text = message["content"] ?? choice["response"];
+        this.finder.add(typeof text === "string" ? text : "");
       }
     });
   }
@@ -64,7 +49,7 @@ class ReplySummary {
   /** The start of a call that the client got as text. */
   get unreadCall(): string | undefined {
     return this.tools.length > 0 && this.calls.size === 0
-      ? this.found
+      ? this.finder.found?.text
       : undefined;
   }
 
@@ -86,15 +71,6 @@ class ReplySummary {
       const id = call?.index ?? call?.id ?? this.calls.size;
       this.calls.add(`${String(choice)}:${String(id)}`);
     }
-  }
-
-  private addText(text: unknown): void {
-    if (typeof text !== "string" || text === "" || this.found) {
-      return;
-    }
-    this.tail += text;
-    this.found = this.callStart.exec(this.tail)?.[0];
-    this.tail = this.tail.slice(-TAIL);
   }
 }
 
