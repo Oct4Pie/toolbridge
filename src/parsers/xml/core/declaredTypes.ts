@@ -288,7 +288,7 @@ export class DeclaredTypeReader {
     return fields;
   }
 
-  private readValue(name: string, raw: string, schema: unknown): unknown {
+  readValue(name: string, raw: string, schema: unknown): unknown {
     const types = allowedTypes(schema, this.root);
     if (types.size === 0) {
       return this.guess(name, raw);
@@ -358,3 +358,15 @@ export class DeclaredTypeReader {
       : NOT_THIS_TYPE;
   }
 }
+
+/** Reads the text of an argument, as it is, by the type its tool declares. */
+export const readDeclared = (
+  name: string,
+  text: string,
+  schema: Schema | undefined,
+): unknown =>
+  new DeclaredTypeReader(schema, () => text).readValue(
+    name,
+    `<![CDATA[${text.replaceAll("]]>", "]]]]><![CDATA[>")}]]>`,
+    fieldSchema(schema, name),
+  );
