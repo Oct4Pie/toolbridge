@@ -1,5 +1,6 @@
 import { logger } from "../../../logging/index.js";
 import { parseSSEDataLine } from "../../../utils/http/index.js";
+import { noteReply } from "../../../utils/http/requestLog.js";
 import { BaseStreamProcessor, CUT_OFF } from "../base/BaseStreamProcessor.js";
 import {
   createToolCallFinishChunk,
@@ -177,6 +178,7 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
       return;
     }
     this.markClosed();
+    noteReply(this.res, chunk);
     try {
       this.res.write(`data: ${JSON.stringify(chunk)}\n\n`);
       this.res.end();
