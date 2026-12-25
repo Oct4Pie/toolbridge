@@ -1,4 +1,4 @@
-import { logger } from "../../../logging/index.js";
+import { logDropped } from "../../../logging/index.js";
 import { RAW_TEXT_PARAMETERS } from "../../../parsers/xml/index.js";
 import {
   isRecord,
@@ -97,7 +97,7 @@ function convertTool(
     const ns = String(tool["name"] ?? "");
     return tool["tools"].flatMap((inner) => convertTool(inner, tools, ns));
   }
-  logger.warn(`[RESPONSES] Dropping unsupported tool ${String(tool["type"])}`);
+  logDropped("[RESPONSES] Dropping unsupported tool", tool["type"]);
   return [];
 }
 

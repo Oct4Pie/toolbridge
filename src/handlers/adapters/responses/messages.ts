@@ -1,4 +1,4 @@
-import { logger } from "../../../logging/index.js";
+import { logDropped } from "../../../logging/index.js";
 import { moveToolAttachments } from "../../../translation/utils/toolAttachments.js";
 import {
   isRecord,
@@ -41,7 +41,7 @@ function textOf(content: unknown): string {
 
 function imagePart(part: UnknownRecord): UnknownRecord | undefined {
   if (!isString(part["image_url"])) {
-    logger.warn("[RESPONSES] Dropping input_image without image_url");
+    logDropped("[RESPONSES] Dropping input_image without image_url");
     return undefined;
   }
   const detail = isString(part["detail"]) ? part["detail"] : undefined;
@@ -59,7 +59,7 @@ function filePart(part: UnknownRecord): UnknownRecord | undefined {
     }
   }
   if (file["file_id"] === undefined && file["file_data"] === undefined) {
-    logger.warn("[RESPONSES] Dropping input_file without file_id or data");
+    logDropped("[RESPONSES] Dropping input_file without file_id or data");
     return undefined;
   }
   return { type: "file", file };
@@ -79,7 +79,7 @@ function contentPart(part: unknown): UnknownRecord | undefined {
   if (part["type"] === "input_file") {
     return filePart(part);
   }
-  logger.warn(`[RESPONSES] Dropping content part ${String(part["type"])}`);
+  logDropped("[RESPONSES] Dropping content part", part["type"]);
   return undefined;
 }
 
@@ -174,7 +174,7 @@ function addItem(messages: ChatMessage[], item: unknown): void {
   if (handler) {
     handler(messages, item);
   } else if (!DROPPED_ITEMS.has(type)) {
-    logger.warn(`[RESPONSES] Dropping input item ${type}`);
+    logDropped("[RESPONSES] Dropping input item", type);
   }
 }
 
