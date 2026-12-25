@@ -135,13 +135,19 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
               response as unknown as Record<string, unknown>,
             ),
           );
-        } else if (content) {
+        } else if (
+          content ||
+          hasNativeToolCalls ||
+          response.message?.thinking
+        ) {
+          // The last line can have the end of the message too. finish() only
+          // writes its statistics.
+          const model = this.state.model || "unknown-model";
           this.writeLine(
-            ollamaTextChunk(
-              this.endpoint,
-              this.state.model || "unknown-model",
-              content,
-            ),
+            toOllamaShape(this.endpoint, {
+              ...ollamaTextChunk("chat", model, content),
+              message: { ...response.message, content },
+            }),
           );
         }
       } else {
