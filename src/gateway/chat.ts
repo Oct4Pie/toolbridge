@@ -46,17 +46,15 @@ export function newChatAccounting(): ChatAccounting {
   };
 }
 
-function limit(value: unknown, max: number): number {
+function limit(value: unknown, max?: number): number {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
     value < 1 ||
-    value > max
+    (max !== undefined && value > max)
   ) {
-    throw new GatewayError(
-      400,
-      `Completion limit must be an integer in [1, ${max}]`,
-    );
+    const range = max === undefined ? "of at least 1" : `in [1, ${max}]`;
+    throw new GatewayError(400, `Completion limit must be an integer ${range}`);
   }
   return value;
 }
@@ -74,8 +72,9 @@ function completionOptions(
   if (specified.length > 1) {
     throw new GatewayError(400, "Specify one completion token limit");
   }
-  const max = limit(
-    specified.length ? specified[0] : settings.defaultCompletionTokens,
+  // Coding agents ask for as much as their model can write, on every request.
+  const max = Math.min(
+    limit(specified.length ? specified[0] : settings.defaultCompletionTokens),
     settings.maxCompletionTokens,
   );
   const n = limit(body["n"] === undefined ? 1 : body["n"], 8);

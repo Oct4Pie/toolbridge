@@ -279,6 +279,32 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(await responseText(await call(b.base, token)), "primary");
   });
 
+  it("lowers a completion limit that is too high", async () => {
+    const max = settings.maxCompletionTokens;
+    const high = { max_tokens: max + 1 };
+    const requests = [
+      ["/v1/chat/completions", { ...original, ...high }, "max_tokens"],
+      ["/v1/messages", { ...original, ...high }, "max_completion_tokens"],
+      [
+        "/v1/chat/completions",
+        { ...original, max_completion_tokens: 32_000 },
+        "max_completion_tokens",
+      ],
+    ] as const;
+    for (const [path, body, field] of requests) {
+      const response = await call(a.base, key, body, path);
+      assert.equal(response.status, 200, await response.text());
+      assert.equal(primary.state.lastBody[field], max);
+    }
+
+    const { secret } = await identity.issueKey(tenant, ["ollama-demo"], 9, 1e6);
+    const ollama = { ...original, model: "ollama-demo" };
+    const body = { ...ollama, stream: false, options: { num_predict: 32_000 } };
+    assert.equal((await call(a.base, secret, body, "/api/chat")).status, 200);
+    const options = ollamaProvider.state.lastBody["options"];
+    assert.deepEqual(options, { num_predict: max });
+  });
+
   it("enforces one request bucket across independent gateways under concurrent load", async () => {
     const shared = (await identity.issueKey(tenant, ["demo"], 5, 1_000_000))
       .secret;
@@ -728,7 +754,6 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       { ...original, max_tokens: 0 },
       { ...original, max_tokens: 1.5 },
       { ...original, max_tokens: "16" },
-      { ...original, max_tokens: settings.maxCompletionTokens + 1 },
       { ...original, max_tokens: 1, max_completion_tokens: 1 },
       { ...original, n: 9 },
     ]) {
