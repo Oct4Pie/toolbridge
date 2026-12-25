@@ -33,7 +33,7 @@ const functions = (tools: Tool[]): object[] =>
 const endOf = (reason: unknown): Outcome["end"] =>
   /length|max/.test(String(reason))
     ? "cut off"
-    : String(reason).includes('tool')
+    : String(reason).includes("tool")
       ? "calls"
       : "done";
 

@@ -1,5 +1,7 @@
+import { escapeRegExp } from "../xml/utils/escapeRegExp.js";
+
 import {
-  OPENINGS,
+  readFunctionCall,
   readJsonCalls,
   readTagged,
   type Tools,
@@ -62,20 +64,26 @@ const readNext = (
   const isJson = text.at("{") || text.at("[");
   return isJson && (isMarked || startsJsonCall(text, tools))
     ? readJsonCalls(text, tools)
-    : readTagged(text, tools);
+    : (readTagged(text, tools) ?? readFunctionCall(text, tools));
+};
+
+/** The backticks here, if there are any. A language may follow them. */
+const readFence = (text: TextReader): string | undefined => {
+  text.space();
+  const fence = ["```", "``", "`"].find((ticks) => text.take(ticks));
+  if (fence === "```") {
+    text.skip(/[\w+#.-]*/y);
+  }
+  return fence;
 };
 
 /** The calls of a text that is nothing but calls, maybe in a code block. */
-const readOnlyCalls = (
+export const readOnlyCalls = (
   text: TextReader,
   tools: Tools,
-  isMarked: boolean,
+  isMarked = false,
 ): ExtractedToolCall[] | null => {
-  text.space();
-  const isFenced = text.take("```");
-  if (isFenced) {
-    text.skip(/[\w+#.-]*/y);
-  }
+  const fence = readFence(text);
   const calls: ExtractedToolCall[] = [];
   let next = readNext(text, tools, isMarked);
   while (next) {
@@ -83,8 +91,8 @@ const readOnlyCalls = (
     text.skip(/(?:[\s;,]|<\/[^<>]*>|<[|｜][^<>|｜]*end[|｜]>)*/y);
     next = readNext(text, tools, isMarked);
   }
-  if (calls.length === 0 || (isFenced && !text.end("```"))) {
-    text.waitFor &&= isFenced ? ["```"] : [];
+  if (calls.length === 0 || (fence && !text.end(fence))) {
+    text.waitFor &&= fence ? [fence] : [];
     return null;
   }
   text.space();
@@ -104,80 +112,22 @@ export const readMarkedCalls = (
 ): ExtractedToolCall[] =>
   readOnlyCalls(new TextReader(text, 0, true), tools, true) ?? [];
 
-export interface KnownCalls {
-  start: number;
-  end: number;
-  /** Empty if the call may go on. */
-  calls: ExtractedToolCall[];
-  waitFor?: string[] | undefined;
-}
-
-interface Reply {
-  text: string;
-  /** The same text, with the model's thinking blanked out. */
-  visible: string;
-  /** Where the text starts that wasn't looked at before. */
-  from: number;
-  before: TextBefore;
-  final: boolean;
-}
-
-const resultOf = (
-  reader: TextReader,
-  start: number,
-  calls: ExtractedToolCall[] | null,
-): KnownCalls | null =>
-  calls
-    ? { start, end: reader.pos, calls }
-    : reader.ranOut && !reader.final
-      ? { start, end: start, calls: [], waitFor: reader.waitFor }
-      : null;
-
-const OPENING = new RegExp(
-  OPENINGS.map((tag) => tag.replace(/[[\]|]/g, "\\$&")).join("|"),
-  "g",
-);
-
-/** The first call that is written in a format that models know. */
-export const findKnownCalls = (
-  { text, visible, from, before, final }: Reply,
+/** The calls written as name({...}), whatever is around them. */
+export const parseFunctionCalls = (
+  text: string,
   tools: Tools,
-): KnownCalls | null => {
-  if (tools.names.length === 0) {
-    return null;
-  }
-  const first = visible.slice(from).search(/\S/) + from;
-  if (!before.hasText && /[`{[]/.test(visible.charAt(first))) {
-    const reader = new TextReader(text, first, final);
-    const result = resultOf(reader, first, readOnlyCalls(reader, tools, false));
-    if (result) {
-      return result;
+): ExtractedToolCall[] => {
+  const names = tools.names.map(escapeRegExp).join("|");
+  const opening = new RegExp(`(?<![\\w.-])(?:${names})\\s*\\(?\\s*{`, "gi");
+  const calls: ExtractedToolCall[] = [];
+  for (let match = opening.exec(text); match; match = opening.exec(text)) {
+    const reader = new TextReader(text, match.index, true);
+    const found = readFunctionCall(reader, tools);
+    if (reader.ranOut) {
+      break; // Cut off, so whatever follows is part of its arguments.
     }
+    calls.push(...(found ?? []));
+    opening.lastIndex = found ? reader.pos : opening.lastIndex;
   }
-  let context = before;
-  let end = from;
-  for (const match of visible.slice(from).matchAll(OPENING)) {
-    const start = from + match.index;
-    context = textAfter(context, visible.slice(end, start));
-    end = start;
-    // In a code span or block, it is an example.
-    if ((context.code + context.ticks).length > 0) {
-      continue;
-    }
-    const reader = new TextReader(text, start, final);
-    const result = resultOf(reader, start, readTagged(reader, tools));
-    if (result) {
-      return result;
-    }
-  }
-  return null;
-};
-
-/** Where the tag of such a call may start at the end of a text, or -1. */
-export const openingAtEnd = (text: string): number => {
-  const start = Math.max(text.lastIndexOf("<"), text.lastIndexOf("["));
-  const tail = text.slice(start);
-  return start >= 0 && OPENINGS.some((opening) => opening.startsWith(tail))
-    ? start
-    : -1;
+  return calls;
 };

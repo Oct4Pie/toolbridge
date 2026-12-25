@@ -2,13 +2,10 @@ import assert from "assert";
 
 import { before, describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../handlers/toolCallHandler.js";
-import { extractToolCall } from "../../parsers/xml/index.js";
+import { CallDetector } from "../../parsers/callDetector.js";
+import { firstCall } from "../utils/toolCalls.js";
 
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../types/index.js";
+import type { ExtractedToolCall } from "../../types/index.js";
 
 const htmlToolContent: string = `<!DOCTYPE html>
 <html lang="en">
@@ -90,7 +87,7 @@ describe("HTML in Tool Parameters Tests", function () {
       completeXml += "</insert_edit_into_file>";
 
       const knownToolNames: string[] = ["insert_edit_into_file"];
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         completeXml,
         knownToolNames,
       );
@@ -135,54 +132,17 @@ describe("HTML in Tool Parameters Tests", function () {
   describe("Accumulated buffer parsing with HTML in tool", function () {
     it("process and accumulate XML with HTML content", function () {
       const knownToolNames: string[] = ["insert_edit_into_file"];
-      let buffer = "";
-      let isComplete = false;
-      let isPotential = false;
-      let toolCallResult: ExtractedToolCall | null = null;
+      const contents = chunks.map((chunk) => {
+        const data = chunk.match(/data: (\{.*\})\n\n/)?.[1];
+        return data
+          ? (JSON.parse(data).choices?.[0]?.delta?.content ?? "")
+          : "";
+      });
+      const detector = new CallDetector(knownToolNames);
+      const [toolCallResult] = contents.flatMap(
+        (content) => detector.add(content).calls,
+      );
 
-      for (let i = 0; i < chunks.length - 1; i++) {
-        const chunk = chunks[i];
-        if (!chunk) {
-          continue;
-        }
-        const match = chunk.match(/data: (.*)\n\n/);
-        if (match?.[1]) {
-          try {
-            const data = JSON.parse(match[1]);
-            const contentDelta = data.choices?.[0]?.delta?.content;
-            if (contentDelta) {
-              buffer += contentDelta;
-
-              const potential: ToolCallDetectionResult =
-                detectPotentialToolCall(buffer, knownToolNames);
-              isPotential = potential.isPotential;
-
-              if (potential.isCompletedXml) {
-                isComplete = true;
-                try {
-                  toolCallResult = extractToolCall(buffer, knownToolNames);
-                  break;
-                } catch (_err: unknown) {
-                  const errorMessage =
-                    _err instanceof Error ? _err.message : "Unknown error";
-                  console.log(
-                    "Expected parse error during test:",
-                    errorMessage,
-                  );
-                }
-              }
-            }
-          } catch (_err: unknown) {
-            const errorMessage =
-              _err instanceof Error ? _err.message : "Unknown error";
-            console.log("Error during HTML tool test:", errorMessage);
-          }
-        }
-      }
-
-      assert.ok(buffer.length > 0, "Buffer should accumulate content");
-      assert.ok(isPotential, "Should detect potential tool call");
-      assert.ok(isComplete, "Should detect completed XML");
       assert.ok(toolCallResult, "Should successfully parse tool call");
       assert.strictEqual(
         toolCallResult.name,

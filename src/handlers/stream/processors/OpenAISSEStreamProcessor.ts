@@ -8,8 +8,8 @@ import {
 } from "../components/toolCallChunks.js";
 import { ToolCallIndexer } from "../components/toolCallIndex.js";
 
+import type { CallDetector, Detected } from "../../../parsers/callDetector.js";
 import type { OpenAIStreamChunk } from "../../../types/openai.js";
-import type { CallDetector, Detected } from "../components/callDetector.js";
 import type { Response } from "express";
 
 type Choice = OpenAIStreamChunk["choices"][number];

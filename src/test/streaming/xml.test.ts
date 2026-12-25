@@ -1,9 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../handlers/toolCallHandler.js";
-
-import type { ToolCallDetectionResult } from "../../types/index.js";
+import { startOf } from "../utils/toolCalls.js";
 
 describe("Streaming XML Detection Tests", function () {
   const knownToolNames: string[] = [
@@ -15,44 +13,11 @@ describe("Streaming XML Detection Tests", function () {
     "get_errors",
   ];
 
-  interface StreamingResult {
-    detected: boolean;
-    isPotential: boolean;
-    mightBeToolCall: boolean;
-    rootTagName: string | null;
-    finalBuffer: string;
-  }
-
-  function simulateStreaming(chunks: string[]): StreamingResult {
-    let buffer = "";
-    let detected = false;
-    let isPotential = false;
-    let mightBeToolCall = false;
-    let rootTagName: string | null = null;
-
-    for (const chunk of chunks) {
-      buffer += chunk;
-      const result: ToolCallDetectionResult = detectPotentialToolCall(
-        buffer,
-        knownToolNames,
-      );
-
-      if (result.isPotential && result.mightBeToolCall) {
-        detected = true;
-        isPotential = result.isPotential;
-        mightBeToolCall = result.mightBeToolCall;
-        rootTagName = result.rootTagName;
-      }
-    }
-
-    return {
-      detected,
-      isPotential,
-      mightBeToolCall,
-      rootTagName,
-      finalBuffer: buffer,
-    };
-  }
+  /** What is known after each chunk. */
+  const statesOf = (chunks: string[]): string[] =>
+    chunks.map((_, index) =>
+      startOf(chunks.slice(0, index + 1).join(""), knownToolNames),
+    );
 
   it("detect tool call in streamed chunks", function () {
     const toolCallChunks: string[] = [
@@ -62,11 +27,7 @@ describe("Streaming XML Detection Tests", function () {
       "lyze>",
     ];
 
-    const result: StreamingResult = simulateStreaming(toolCallChunks);
-    expect(result.detected).to.be.true;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("analyze");
+    expect(statesOf(toolCallChunks).at(-1)).to.equal("call analyze");
   });
 
   it("not detect HTML as tool calls", function () {
@@ -77,8 +38,7 @@ describe("Streaming XML Detection Tests", function () {
       "dy>\n</html>",
     ];
 
-    const result: StreamingResult = simulateStreaming(htmlChunks);
-    expect(result.detected).to.be.false;
+    expect(statesOf(htmlChunks).at(-1)).to.equal("text");
   });
 
   it("detect tool call in mixed content", function () {
@@ -89,11 +49,7 @@ describe("Streaming XML Detection Tests", function () {
       "lyze>\n\nAs you can see from my analysis...",
     ];
 
-    const result: StreamingResult = simulateStreaming(mixedChunks);
-    expect(result.detected).to.be.true;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("analyze");
+    expect(statesOf(mixedChunks).at(-1)).to.equal("call analyze");
   });
 
   it("handle malformed XML in streams", function () {
@@ -103,10 +59,7 @@ describe("Streaming XML Detection Tests", function () {
       "closing brackets </ana",
     ];
 
-    const result: StreamingResult = simulateStreaming(malformedChunks);
-    expect(result.detected).to.be.true;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
+    expect(statesOf(malformedChunks).at(-1)).to.equal("maybe a call");
   });
 
   it("handle nested tags in streamed content", function () {
@@ -117,11 +70,9 @@ describe("Streaming XML Detection Tests", function () {
       "de>\n</insert_edit_into_file>",
     ];
 
-    const result: StreamingResult = simulateStreaming(nestedChunks);
-    expect(result.detected).to.be.true;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("insert_edit_into_file");
+    expect(statesOf(nestedChunks).at(-1)).to.equal(
+      "call insert_edit_into_file",
+    );
   });
 
   it("handle unicode characters in streamed content", function () {
@@ -131,10 +82,6 @@ describe("Streaming XML Detection Tests", function () {
       "lyze>",
     ];
 
-    const result: StreamingResult = simulateStreaming(unicodeChunks);
-    expect(result.detected).to.be.true;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("analyze");
+    expect(statesOf(unicodeChunks).at(-1)).to.equal("call analyze");
   });
 });

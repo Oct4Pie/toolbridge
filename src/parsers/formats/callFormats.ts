@@ -7,8 +7,18 @@ import type { ExtractedToolCall, ToolSchemas } from "../../types/index.js";
 
 export interface Tools {
   names: string[];
+  byLowerName: ReadonlyMap<string, string>;
   schemas?: ToolSchemas | undefined;
 }
+
+export const toolsOf = (
+  names: string[],
+  schemas: ToolSchemas | undefined,
+): Tools => ({
+  names,
+  byLowerName: new Map(names.map((name) => [name.toLowerCase(), name])),
+  schemas,
+});
 
 type ReadCalls = (text: TextReader, tools: Tools) => ExtractedToolCall[] | null;
 
@@ -19,12 +29,11 @@ type Reader = (
   readTagged: ReadCalls,
 ) => ExtractedToolCall[] | null;
 
-const callIn = (item: unknown, { names }: Tools): ExtractedToolCall[] => {
+const callIn = (item: unknown, { byLowerName }: Tools): ExtractedToolCall[] => {
   if (!isRecord(item) || typeof item["name"] !== "string") {
     return [];
   }
-  const written = item["name"].toLowerCase();
-  const name = names.find((tool) => tool.toLowerCase() === written);
+  const name = byLowerName.get(item["name"].toLowerCase());
   const args = item["arguments"] ?? item["parameters"];
   const values = typeof args === "string" ? parseJson(args) : args;
   if (name === undefined || !isRecord(values)) {
@@ -54,6 +63,32 @@ export const readJsonCalls = (
   // More of them may follow, unless the reply ends without the closing tag.
   const isOpen = close !== undefined && !text.end(close) && text.hasMore();
   return isOpen || calls.length === 0 ? null : calls;
+};
+
+/** Models also write objects without quotes around the names, or with `'`. */
+const parseLoosely = (json: string): unknown =>
+  parseJson(json) ??
+  parseJson(
+    json
+      .replace(/'/g, '"')
+      .replace(/(\w+):/g, '"$1":')
+      .replace(/,\s*}/g, "}"),
+  );
+
+/** `get_time({"zone": "UTC"})`, with or without the parentheses. */
+export const readFunctionCall: ReadCalls = (text, { names }) => {
+  const name = text.toolName(names);
+  text.space();
+  const hasParenthesis = name !== undefined && text.take("(");
+  text.space();
+  if (name === undefined || !text.at("{")) {
+    return null;
+  }
+  const args = text.json(undefined, parseLoosely);
+  if (hasParenthesis && isRecord(args)) {
+    text.end(")");
+  }
+  return isRecord(args) ? [{ name, arguments: args }] : null;
 };
 
 const readValue = (

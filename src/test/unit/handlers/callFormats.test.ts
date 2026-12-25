@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 
-import { CallDetector } from "../../../handlers/stream/components/callDetector.js";
 import { toolSchemasOf } from "../../../parsers/xml/core/declaredTypes.js";
-import {
-  extractToolCallsUnified,
-  textBeforeCalls,
-} from "../../../parsers/xml/index.js";
+import { CallDetector, findToolCalls } from "../../../parsers/callDetector.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -47,13 +43,7 @@ interface Read {
   calls: ExtractedToolCall[];
 }
 
-const whole = (reply: string): Read => {
-  const calls = extractToolCallsUnified(reply, names, schemas);
-  return {
-    calls,
-    text: calls.length > 0 ? textBeforeCalls(reply, names) : reply,
-  };
-};
+const whole = (reply: string): Read => findToolCalls(reply, names, schemas);
 
 const streamed =
   (size: number) =>

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 
-import {
-  extractToolCallsUnified,
-  toolSchemasOf,
-} from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { toolSchemasOf } from "../../../parsers/xml/index.js";
 import { buildXMLToolInstructionsFromGeneric } from "../../../translation/tools/promptUtils.js";
 
 import type { GenericTool } from "../../../translation/types/index.js";
@@ -29,8 +27,8 @@ const describeParameter = (schema: unknown, rest: object = {}): string => {
 const exampleArguments = (parameters: Record<string, unknown>): unknown => {
   const tool = toolWith({ type: "object", ...parameters });
   const prompt = buildXMLToolInstructionsFromGeneric([tool]);
-  const example = /<examples>([\s\S]*)<\/examples>/.exec(prompt)?.[1];
-  return extractToolCallsUnified(example, ["save"], toolSchemasOf([tool]))[0]
+  const example = /<examples>([\s\S]*)<\/examples>/.exec(prompt)?.[1] ?? "";
+  return findToolCalls(example, ["save"], toolSchemasOf([tool])).calls[0]
     ?.arguments;
 };
 

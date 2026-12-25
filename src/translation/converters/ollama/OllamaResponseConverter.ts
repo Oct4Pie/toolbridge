@@ -1,7 +1,4 @@
-import {
-  extractToolCallsUnified,
-  textBeforeCalls,
-} from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
 import { isRecord, type UnknownRecord } from "../../utils/typeGuards.js";
 import { logTransformation } from "../base.js";
 
@@ -178,7 +175,7 @@ export class OllamaResponseConverter {
         responseContent &&
         firstChoice
       ) {
-        const extractedCalls = extractToolCallsUnified(
+        const { text, calls: extractedCalls } = findToolCalls(
           responseContent,
           knownToolNames,
           context.toolSchemas,
@@ -198,10 +195,7 @@ export class OllamaResponseConverter {
             }),
           );
 
-          setText(
-            firstChoice.message,
-            textBeforeCalls(responseContent, knownToolNames),
-          );
+          setText(firstChoice.message, text);
           firstChoice.finishReason = "tool_calls";
           logTransformation(
             context,

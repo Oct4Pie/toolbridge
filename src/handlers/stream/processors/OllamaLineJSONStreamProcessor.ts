@@ -8,12 +8,12 @@ import {
   toOllamaShape,
 } from "../components/ollamaChunks.js";
 
+import type { CallDetector, Detected } from "../../../parsers/callDetector.js";
 import type {
   OllamaEndpoint,
   OllamaStreamChunkFields,
 } from "../../../types/ollama.js";
 import type { OpenAITool } from "../../../types/openai.js";
-import type { CallDetector, Detected } from "../components/callDetector.js";
 import type { Response } from "express";
 
 export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {

@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 describe("Mutation Testing for XML Parser", function () {
   const knownToolNames: string[] = [
@@ -86,7 +86,7 @@ describe("Mutation Testing for XML Parser", function () {
       mutations.forEach((mutation, i) => {
         totalTests++;
         try {
-          extractToolCall(mutation, knownToolNames);
+          firstCall(mutation, knownToolNames);
           passedTests++;
         } catch (error: unknown) {
           if (error && (error as Error).message) {

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 
-import {
-  extractToolCallsUnified,
-  toolSchemasOf,
-} from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { toolSchemasOf } from "../../../parsers/xml/index.js";
 
 type Schema = Record<string, unknown>;
 
@@ -14,7 +12,7 @@ function read(raw: string, schema: Schema, $defs: Schema = {}): unknown {
     { type: "function", function: { name: "set", parameters } },
   ]);
   const reply = `<set><value>${raw}</value></set>`;
-  const [call] = extractToolCallsUnified(reply, ["set"], schemas);
+  const [call] = findToolCalls(reply, ["set"], schemas).calls;
   return (call?.arguments as Schema | undefined)?.["value"];
 }
 

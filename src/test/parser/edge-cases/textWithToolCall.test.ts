@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -54,7 +54,7 @@ describe("Testing XML extraction with surrounding text", function () {
 
   testCases.forEach((testCase) => {
     it(`${testCase.name}`, function () {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         testCase.input,
         knownToolNames,
       );

@@ -1,17 +1,12 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
-import { extractToolCall } from "../../../parsers/xml/index.js";
-
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../../types/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
 
 interface TestCase {
   name: string;
   content: string;
+  parameters: string[];
 }
 
 describe("Testing Tool Call Validation with Problematic Content in Parameters", function () {
@@ -40,6 +35,7 @@ describe("Testing Tool Call Validation with Problematic Content in Parameters", 
 </body>
 </html></code>
 </insert_edit_into_file>`,
+      parameters: ["explanation", "filePath", "code"],
     },
 
     {
@@ -52,6 +48,7 @@ describe("Testing Tool Call Validation with Problematic Content in Parameters", 
   <p>This is a paragraph with a self-closing tag <br> and unclosed angle brackets size < 10</p>
 </div></code>
 </insert_edit_into_file>`,
+      parameters: ["explanation", "filePath", "code"],
     },
 
     {
@@ -68,6 +65,7 @@ describe("Testing Tool Call Validation with Problematic Content in Parameters", 
   return 0;
 }</code>
 </insert_edit_into_file>`,
+      parameters: ["explanation", "filePath", "code"],
     },
 
     {
@@ -81,6 +79,7 @@ describe("Testing Tool Call Validation with Problematic Content in Parameters", 
 # Testing with list comprehension
 filtered = [x for x in range(20) if x < 15]</code>
 </insert_edit_into_file>`,
+      parameters: ["explanation", "filePath", "code"],
     },
 
     {
@@ -99,37 +98,15 @@ filtered = [x for x in range(20) if x < 15]</code>
   </appSettings>
 </configuration></content>
 </create_file>`,
+      parameters: ["filePath", "content"],
     },
   ];
 
   testCases.forEach((testCase) => {
     it(`handle ${testCase.name}`, function () {
-      const detection: ToolCallDetectionResult = detectPotentialToolCall(
-        testCase.content,
-        knownTools,
-      );
-      expect(detection).to.not.be.null;
-      expect(detection.mightBeToolCall).to.be.true;
-
-      try {
-        const parsedResult: ExtractedToolCall | null = extractToolCall(
-          testCase.content,
-        );
-
-        if (parsedResult) {
-          const args = parsedResult.arguments;
-          const hasRequiredParams = Object.keys(args).length > 0;
-          expect(hasRequiredParams).to.be.true;
-        } else {
-          console.log(
-            `XML parsing failed for ${testCase.name} - this is expected for HTML content`,
-          );
-        }
-      } catch (_error: unknown) {
-        console.log(
-          `XML parsing threw error for ${testCase.name} - this is expected for HTML content`,
-        );
-      }
+      const calls = findToolCalls(testCase.content, knownTools).calls;
+      expect(calls).to.have.length(1);
+      expect(calls[0]?.arguments).to.have.all.keys(testCase.parameters);
     });
   });
 });

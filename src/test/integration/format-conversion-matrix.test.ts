@@ -2,7 +2,7 @@ import { expect } from "chai";
 import { describe, it } from "mocha";
 
 import { OpenAIConverter } from "../../translation/converters/openai-simple.js";
-import { extractToolCallUnified } from "../../parsers/xml/index.js";
+import { firstCall } from "../utils/toolCalls.js";
 
 import type { OpenAIStreamChunk } from "../../types/openai.js";
 
@@ -36,7 +36,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "<search><query>TypeScript generics</query></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -51,7 +51,7 @@ describe("Format Conversion Matrix Tests", function () {
         "I'll search for that. <search><query>test</query></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -64,7 +64,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "<search><query>你好世界 🌍 こんにちは</query></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -78,7 +78,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "<div><span>HTML content</span></div>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -117,7 +117,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "<search><query>test</query><limit>10</limit></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -133,7 +133,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = `<search><query>${largeQuery}</query></search>`;
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -148,7 +148,7 @@ describe("Format Conversion Matrix Tests", function () {
         "First <search><query>q1</query></search> then <search><query>q2</query></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -161,7 +161,7 @@ describe("Format Conversion Matrix Tests", function () {
         "<insert_edit><file>test.html</file><content><div><h1>Title</h1></div></content></insert_edit>";
       const tools = createTools("insert_edit");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -174,7 +174,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "<search><query>```code block```</query></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -187,7 +187,7 @@ describe("Format Conversion Matrix Tests", function () {
     it("handle empty tool list", function () {
       const content = "<search><query>test</query></search>";
 
-      const result = extractToolCallUnified(content, []);
+      const result = firstCall(content, []);
 
       expect(result).to.be.null;
     });
@@ -196,7 +196,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "   <search><query>  test  </query></search>   ";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -208,7 +208,7 @@ describe("Format Conversion Matrix Tests", function () {
       const content = "<search><query>line1\nline2\nline3</query></search>";
       const tools = createTools("search");
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );

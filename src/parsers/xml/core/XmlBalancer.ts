@@ -34,9 +34,10 @@ const searchOnce = (
 const sectionSkipper = (
   text: string,
   elementName: string,
+  final: boolean,
 ): ((index: number) => number) => {
   const elementEnd = new RegExp(
-    `</(?:[\\w.-]+:)?${escapeRegExp(elementName)}\\s*>\\s*<`,
+    `</(?:[\\w.-]+:)?${escapeRegExp(elementName)}\\s*>\\s*${final ? "(?:<|$)" : "<"}`,
     "gi",
   );
   const findElementEnd = searchOnce((from) => {
@@ -67,14 +68,20 @@ const sectionSkipper = (
   };
 };
 
+interface SearchOptions {
+  /** Where elements without a closing tag start, so each is looked at once. */
+  unclosed?: Set<number>;
+  /** Whether this is all the text there will be. */
+  final?: boolean;
+}
+
 export const findBalancedElement = (
   text: string,
   targetLocalName: string,
   startIndex = 0,
-  /** Where elements without a closing tag start, so each is looked at once. */
-  unclosed = new Set<number>(),
+  { unclosed = new Set(), final = true }: SearchOptions = {},
 ): ElementRegion | null => {
-  const skipSection = sectionSkipper(text, targetLocalName);
+  const skipSection = sectionSkipper(text, targetLocalName, final);
   let pointer = startIndex;
   while (pointer < text.length) {
     const nextLt = text.indexOf("<", pointer);
@@ -88,6 +95,9 @@ export const findBalancedElement = (
     }
 
     const startTag = parseStartTag(text, nextLt);
+    if (startTag?.isOpen && !final) {
+      return null;
+    }
     if (startTag) {
       if (!isNamed(startTag.name, targetLocalName)) {
         pointer = startTag.end;
@@ -119,6 +129,9 @@ export const findBalancedElement = (
         }
         if (text[innerLt + 1] === "/") {
           const endTag = parseEndTag(text, innerLt);
+          if (endTag?.isOpen && !final) {
+            return null;
+          }
           if (endTag && isNamed(endTag.name, targetLocalName)) {
             open.pop();
             if (open.length === 0) {

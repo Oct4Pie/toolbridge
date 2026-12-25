@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { describe, it } from "mocha";
 
-import { extractToolCallsUnified } from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
 import { exampleArguments } from "../../../translation/tools/describeParameters.js";
 import { flattenToolHistory } from "../../../translation/utils/toolHistory.js";
 
@@ -93,11 +93,11 @@ describe("Earlier calls with passTools=false", () => {
       ],
       options: {},
     };
-    const calls = extractToolCallsUnified(
+    const calls = findToolCalls(
       shown(args),
       ["TodoWrite"],
       new Map([["todowrite", parameters]]),
-    );
+    ).calls;
     assert.deepEqual(calls, [{ name: "TodoWrite", arguments: args }]);
   });
 
