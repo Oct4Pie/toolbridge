@@ -43,14 +43,36 @@ function parseArguments(args: unknown): unknown {
   }
 }
 
+const ELEMENT_NAME = /^[A-Za-z_][\w.-]*$/;
+// The indent grows with each level, so deeper values stay JSON.
+const MAX_INDENT = 20;
+
+/** An argument as the prompt asks for it: an element per entry and field. */
+function renderElement(name: string, value: unknown, indent: string): string {
+  const children: Array<[string, unknown]> = Array.isArray(value)
+    ? value.map((entry) => ["item", entry])
+    : isRecord(value)
+      ? Object.entries(value)
+      : [];
+  const isNested =
+    children.length > 0 &&
+    indent.length < MAX_INDENT &&
+    children.every(([child]) => ELEMENT_NAME.test(child));
+  const content = isNested
+    ? `\n${children
+        .map(([child, inner]) => renderElement(child, inner, `${indent}  `))
+        .join("\n")}\n${indent}`
+    : xmlText(typeof value === "string" ? value : JSON.stringify(value));
+  return `${indent}<${name}>${content}</${name}>`;
+}
+
 function renderToolCallAsXML(toolCall: GenericToolCall): string {
   const { name } = toolCall.function;
   const args = parseArguments(toolCall.function.arguments);
   const params = isRecord(args)
-    ? Object.entries(args).map(([key, value]) => {
-        const text = typeof value === "string" ? value : JSON.stringify(value);
-        return `    <${key}>${xmlText(text)}</${key}>`;
-      })
+    ? Object.entries(args).map(([key, value]) =>
+        renderElement(key, value, "    "),
+      )
     : [];
 
   const idAttr = toolCall.id ? ` id="${escapeAttribute(toolCall.id)}"` : "";
