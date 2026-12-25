@@ -27,6 +27,9 @@ export class CallDetector {
   /** The model made up the result of a call. The rest isn't read. */
   stopped = false;
 
+  /** How many calls to read. The rest of the reply is left out. */
+  maxCalls = Infinity;
+
   constructor(
     private readonly toolNames: string[],
     private readonly schemas?: ToolSchemas,
@@ -83,8 +86,13 @@ export class CallDetector {
       if (this.stopped) {
         break;
       }
-      found.calls.push(...calls);
-      this.count += calls.length;
+      const wanted = calls.slice(0, this.maxCalls - this.count);
+      found.calls.push(...wanted);
+      this.count += wanted.length;
+      if (wanted.length < calls.length) {
+        this.stopped = true;
+        break;
+      }
       this.afterCall = "";
       this.held = this.held.slice(start + (result.content ?? "").length);
       this.partial = result.partialState ?? null;

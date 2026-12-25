@@ -130,6 +130,9 @@ function buildToolChoiceDirective(
   return "";
 }
 
+const ONE_CALL =
+  "\nCall at most one tool in a reply, and wait for its result before you call another.";
+
 function convertToolsToInstructions(tools: unknown[]): string {
   type ToolType = {
     function: { name: string; description?: string; parameters?: unknown };
@@ -176,9 +179,9 @@ function injectToolInstructions(
   {
     tools,
     toolChoice,
-  }: {
+    parallelToolCalls,
+  }: Pick<GenericLLMRequest, "toolChoice" | "parallelToolCalls"> & {
     tools: NonNullable<GenericLLMRequest["tools"]>;
-    toolChoice: GenericToolChoice | undefined;
   },
   context: ConversionContext,
   logStep: LogStep,
@@ -189,7 +192,8 @@ function injectToolInstructions(
   }
   const exclusiveNotice =
     "\nIMPORTANT: The tools listed above are the ONLY tools you may use. Only return XML tool calls when you genuinely need tool assistance.";
-  const instructionsBlock = `${primaryInstructions}${exclusiveNotice}${buildToolChoiceDirective(toolChoice)}`;
+  const oneCall = parallelToolCalls === false ? ONE_CALL : "";
+  const instructionsBlock = `${primaryInstructions}${exclusiveNotice}${buildToolChoiceDirective(toolChoice)}${oneCall}`;
   addToSystemMessage(
     messages,
     instructionsBlock,
@@ -238,7 +242,7 @@ function applyXmlToolMode(
     if (toolChoice === "none") {
       injectToolsDisabled(messages, context, logStep);
     } else {
-      injectToolInstructions(messages, { tools, toolChoice }, context, logStep);
+      injectToolInstructions(messages, { ...request, tools }, context, logStep);
     }
     transformed = stripNativeToolFields(
       { ...transformed, messages },

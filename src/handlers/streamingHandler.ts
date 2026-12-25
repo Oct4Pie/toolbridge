@@ -105,6 +105,7 @@ export function setupStreamHandler(
   clientRequestBody?: unknown,
   ollamaEndpoint: OllamaEndpoint = "chat",
   onStreamError?: () => void,
+  maxCalls?: number,
 ): void {
   logger.debug(
     `[STREAM] Setting up handler: client=${clientRequestFormat}, backend=${backendFormat}`,
@@ -168,5 +169,8 @@ export function setupStreamHandler(
     }
   }
 
+  if (maxCalls !== undefined) {
+    processor.limitCalls?.(maxCalls);
+  }
   void pipeTranslated(backendStream, res, processor, onStreamError);
 }
