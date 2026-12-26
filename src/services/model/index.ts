@@ -5,7 +5,11 @@ import { modelConverter } from "../../translation/converters/modelConverter.js";
 import { HTTPError } from "../../utils/http/errorResponseHandler.js";
 import { configService } from "../configService.js";
 
-import { modelFetcher, type ModelFetcher } from "./ModelFetcher.js";
+import {
+  modelFetcher,
+  modelListAuth,
+  type ModelFetcher,
+} from "./ModelFetcher.js";
 import { modelFormatter } from "./ModelFormatter.js";
 
 import type { UniversalModel } from "../../translation/types/models.js";
@@ -19,6 +23,8 @@ import type { ModelService } from "../contracts.js";
 
 /** How long a model list is served before the backend is asked again. */
 const MODEL_LIST_TTL_MS = 5 * 60_000;
+/** Without a key of its own, ToolBridge has a list for each client's key. */
+const MAX_MODEL_LISTS = 100;
 
 class ModelServiceImpl implements ModelService {
   private readonly cache = new Map<
@@ -54,6 +60,11 @@ class ModelServiceImpl implements ModelService {
   }
 
   private store(cacheKey: string, models: UniversalModel[]): void {
+    this.cache.delete(cacheKey);
+    const [oldest] = this.cache.keys();
+    if (oldest !== undefined && this.cache.size >= MAX_MODEL_LISTS) {
+      this.cache.delete(oldest);
+    }
     this.cache.set(cacheKey, {
       models,
       expiresAt: Date.now() + MODEL_LIST_TTL_MS,
@@ -64,7 +75,10 @@ class ModelServiceImpl implements ModelService {
     backendMode: "openai" | "ollama",
     authHeader?: string,
   ): Promise<UniversalModel[]> {
-    const cacheKey = this.buildCacheKey(backendMode, authHeader);
+    const cacheKey = this.buildCacheKey(
+      backendMode,
+      modelListAuth(backendMode, authHeader),
+    );
 
     const cached = this.cache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {

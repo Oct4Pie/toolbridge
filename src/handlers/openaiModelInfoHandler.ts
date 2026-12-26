@@ -15,7 +15,7 @@ export default async function openaiModelInfoHandler(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const modelId = req.params["model"] ?? req.params["modelId"];
+  const modelId = [req.params["model"] ?? []].flat().join("/");
 
   if (!modelId) {
     sendValidationError(
