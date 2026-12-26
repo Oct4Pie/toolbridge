@@ -48,6 +48,11 @@ Each chat request gets a line in the log: its path, status, duration and model, 
 tool calls there were, but none of the text. A warning follows when a reply looks like a tool call
 that ToolBridge couldn't read.
 
+ToolBridge can ask the model once more in that case, and send the new call to the client instead. Set
+`tools.askAgain` to `true` in `config.json`, or `TOOLBRIDGE_ASK_AGAIN=true`. It then also asks again when
+`tool_choice` requires a call and the reply has none. It's off by default, since the second request
+takes time and tokens of its own. The client gets the token usage of the first reply.
+
 For a backend with a self-signed or private-CA certificate, set `NODE_EXTRA_CA_CERTS` to that
 certificate or CA file in PEM format in the environment that starts ToolBridge:
 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem npm start`. Node reads it when it starts, before ToolBridge loads

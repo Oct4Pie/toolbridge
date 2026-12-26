@@ -29,6 +29,7 @@ interface ToolBridgeConfig {
   };
   tools: {
     passTools: boolean;
+    askAgain: boolean;
     enableReinjection: boolean;
     reinjectionMessageCount: number;
     reinjectionTokenCount: number;
@@ -76,6 +77,7 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
   },
   tools: {
     passTools: false,
+    askAgain: false,
     enableReinjection: true,
     reinjectionMessageCount: 10,
     reinjectionTokenCount: 3000,
@@ -223,6 +225,7 @@ export const config: ToolBridgeConfig = {
   },
   tools: {
     passTools: fileConfig.tools?.passTools ?? DEFAULT_CONFIG.tools.passTools,
+    askAgain: fileConfig.tools?.askAgain ?? DEFAULT_CONFIG.tools.askAgain,
     enableReinjection:
       fileConfig.tools?.enableReinjection ??
       DEFAULT_CONFIG.tools.enableReinjection,
@@ -360,6 +363,8 @@ export function parseBooleanFlag(
 
 export const PASS_TOOLS =
   parseBooleanFlag(getEnv("TOOLBRIDGE_PASS_TOOLS")) ?? config.tools.passTools;
+export const ASK_AGAIN =
+  parseBooleanFlag(getEnv("TOOLBRIDGE_ASK_AGAIN")) ?? config.tools.askAgain;
 export const PASS_TOOLS_HEADER = "x-toolbridge-pass-tools";
 export const MEDIA_POLICY = String(
   getEnv("TOOLBRIDGE_MEDIA_POLICY") ?? config.media.policy,
