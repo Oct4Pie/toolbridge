@@ -64,9 +64,10 @@ for platform in "$@"; do
   fi
 
   bundle="$work/$platform/toolbridge"
-  mkdir -p "$bundle/node"
+  mkdir -p "$bundle/node" "$bundle/docs"
   cp -R "$app"/{package.json,dist,node_modules} "$bundle/"
   cp "$root"/{config.json,.env.example,LICENSE,README.md} "$bundle/"
+  cp "$root/docs/LEGACY.md" "$bundle/docs/"
   files="$root/scripts/release/files"
   node_dir="${archive%.tar.gz}"
   node_dir="${node_dir%.zip}"

@@ -10,7 +10,8 @@ npm start
 
 Set `BACKEND_LLM_API_KEY` for an OpenAI-compatible backend or configure an Ollama URL and
 `OLLAMA_API_KEY` if it requires one. In `config.json`, choose the client protocol with
-`server.servingMode` and the upstream with `backends.defaultMode`. Clients use
+`server.servingMode` and the upstream with `backends.defaultMode`. The upstream's URL is in
+`backends.defaultBaseUrls`, unless `BACKEND_LLM_BASE_URL` is set. Clients use
 `http://localhost:3100/v1` for OpenAI or `http://localhost:3100` for Ollama. The
 `x-backend-format` header selects the upstream protocol for a request.
 

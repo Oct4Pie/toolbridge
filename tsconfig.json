@@ -35,17 +35,10 @@
   "include": [
     "index.ts",
     "src/**/*",
-    "test/**/*",
-    "src/test/**/*",
-    "test-servers/**/*",
-    "scripts/manual/**/*.ts"
+    "src/test/**/*"
   ],
   "exclude": [
     "node_modules",
     "dist",
-  ],
-  "ts-node": {
-    "esm": true,
-    "experimentalSpecifierResolution": "node"
-  }
+  ]
 }

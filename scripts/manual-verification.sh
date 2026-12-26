@@ -106,7 +106,7 @@ STREAM_OUTPUT=$(curl -s -X POST "$BASE_URL/api/chat" \
         "stream": true
     }' 2>&1 | head -c 2000)
 
-if echo "$STREAM_OUTPUT" | grep -q "response"; then
+if echo "$STREAM_OUTPUT" | grep -q '"message"'; then
     echo "  PASS: Streaming returns NDJSON chunks"
     ((PASS++))
 else

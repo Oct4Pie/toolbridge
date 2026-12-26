@@ -31,15 +31,7 @@ declare global {
       BACKEND_LLM_BASE_URL: string;
       BACKEND_LLM_API_KEY: string;
       OLLAMA_BASE_URL?: string;
-      OLLAMA_DEFAULT_CONTEXT_LENGTH: string;
       DEBUG_MODE: string;
-      ENABLE_TOOL_REINJECTION: string;
-      TOOL_REINJECTION_MESSAGE_COUNT: string;
-      TOOL_REINJECTION_TOKEN_COUNT: string;
-      TOOL_REINJECTION_TYPE: string;
-      STREAM_CONNECTION_TIMEOUT: string;
-      HTTP_REFERER?: string;
-      X_TITLE?: string;
     }
   }
 }
