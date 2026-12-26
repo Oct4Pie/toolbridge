@@ -18,6 +18,7 @@ const providerFor = (format: ProviderFormat): ProviderSettings => ({
   timeoutMs: 1000,
   streamIdleMs: 1000,
   streamUsage: false,
+  extraFields: [],
   retries: 0,
 });
 

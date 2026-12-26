@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { allowedFields } from "./chatFields.js";
 import {
   GatewayError,
   isChatResponse,
@@ -88,8 +89,11 @@ function providerPayload(
   options: ReturnType<typeof completionOptions> & { stream: boolean },
 ): string {
   const { stream } = options;
+  const body = asObject(translated);
   const fields: Record<string, unknown> = {
-    ...asObject(translated),
+    ...(provider.format === "openai"
+      ? allowedFields(body, provider.extraFields)
+      : body),
     model,
     stream,
   };
@@ -99,8 +103,6 @@ function providerPayload(
       num_predict: options.max,
     };
   } else {
-    delete fields["max_tokens"];
-    delete fields["max_completion_tokens"];
     fields[options.modern ? "max_completion_tokens" : "max_tokens"] =
       options.max;
     if (options.n > 1) {

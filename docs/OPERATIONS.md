@@ -60,6 +60,9 @@ limit, and one connection retry. Use `streamUsage: true` only on providers that 
 `stream_options.include_usage`. If a provider refuses it anyway, the gateway sends the
 request again without it, and those streams have no token usage. Completion limits default
 to 256 with an 8,192 cap.
+OpenAI-format providers get the common chat fields only, so that a request can't choose another
+model (`models`, `route`), be stored (`store`) or cost more (`service_tier`, `plugins`). To pass
+on more fields, list them in the provider's `extraFields`, such as `["service_tier"]`.
 The breaker opens after three consecutive transient failures and cools down for 10 seconds.
 Then one request tries the provider, and the others follow once its answer starts.
 The cache is off unless `GATEWAY_CACHE_TTL_SECONDS` is positive.

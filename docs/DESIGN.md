@@ -14,7 +14,7 @@ flowchart LR
   Gateway --> OTLP[OTLP collector]
 ```
 
-- Route only chat and the model catalog through model policy. Arbitrary passthrough could bypass the allowlist.
+- Route only chat and the model catalog through model policy. Arbitrary passthrough could bypass the allowlist. Request fields are passed on by name for the same reason.
 - Look up each key's SHA-256 digest in Postgres. Caching identity would delay revocation. Issued keys have 256 random bits and already admitted requests can finish.
 - Debit request and token balances atomically in Redis using server time. Process-local limits would multiply with replicas. Losing Redis data resets the buckets, so use `noeviction`. Admission fails closed on Redis errors. Authenticated routes also require Postgres.
 - Keep the byte-based reservation. Refunding late could credit a bucket that has already refilled. Reserve the largest translated UTF-8 JSON payload plus the completion limit per choice. The estimate can overcharge text and undercount unusual or multimodal payloads. Reported overages become token debt asynchronously. Retries and attempts with unknown usage can add work outside the estimate. `/v1/models` is free, and usage reads cost one request.

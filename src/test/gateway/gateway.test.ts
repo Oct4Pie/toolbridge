@@ -810,6 +810,26 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(primary.state.lastBody["n"], 8);
   });
 
+  it("passes on known fields only", async () => {
+    const known = { temperature: 0.5, top_k: 3, reasoning: { effort: "low" } };
+    const response = await call(a.base, key, {
+      ...original,
+      ...known,
+      models: ["hidden"],
+      route: "fallback",
+      provider: { order: ["other"] },
+      store: true,
+    });
+    assert.equal(await responseText(response), "primary");
+    assert.deepEqual(primary.state.lastBody, {
+      ...known,
+      messages: original.messages,
+      model: "physical",
+      stream: false,
+      max_tokens: 256,
+    });
+  });
+
   it("requires the metrics token", async () => {
     const url = a.base + "/metrics";
     assert.equal((await fetch(url)).status, 401);
