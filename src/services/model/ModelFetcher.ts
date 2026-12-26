@@ -8,7 +8,10 @@ import {
   toHTTPError,
 } from "../../utils/http/errorResponseHandler.js";
 import { resolveOllamaAuthHeader } from "../../utils/http/index.js";
-import { resolveOpenAIModelsUrl } from "../../utils/url/index.js";
+import {
+  buildOllamaBackendUrl,
+  resolveOpenAIModelsUrl,
+} from "../../utils/url/index.js";
 import { configService } from "../configService.js";
 
 import type {
@@ -103,20 +106,15 @@ export class ModelFetcher {
   }
 
   async fetchOllamaModels(authHeader?: string): Promise<UniversalModel[]> {
-    const backendUrl = configService.getOllamaBackendUrl();
+    const url = buildOllamaBackendUrl(OLLAMA_ENDPOINTS.TAGS);
 
-    logger.debug(
-      `[ModelFetcher] Fetching Ollama models from ${backendUrl}${OLLAMA_ENDPOINTS.TAGS}`,
-    );
+    logger.debug(`[ModelFetcher] Fetching Ollama models from ${url}`);
 
     try {
-      const response = await axios.get<OllamaModelsResponse>(
-        `${backendUrl}${OLLAMA_ENDPOINTS.TAGS}`,
-        {
-          headers: ollamaAuthHeaders(authHeader),
-          timeout: 30000,
-        },
-      );
+      const response = await axios.get<OllamaModelsResponse>(url, {
+        headers: ollamaAuthHeaders(authHeader),
+        timeout: 30000,
+      });
 
       const responseData = response.data;
       if (!responseData || !Array.isArray(responseData.models)) {
@@ -147,15 +145,13 @@ export class ModelFetcher {
     modelName: string,
     authHeader?: string,
   ): Promise<OllamaModelInfo> {
-    const backendUrl = configService.getOllamaBackendUrl();
+    const url = buildOllamaBackendUrl(OLLAMA_ENDPOINTS.SHOW);
 
-    logger.debug(
-      `[ModelFetcher] Fetching Ollama model info from ${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
-    );
+    logger.debug(`[ModelFetcher] Fetching Ollama model info from ${url}`);
 
     try {
       const response = await axios.post<OllamaModelInfo>(
-        `${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
+        url,
         { name: modelName },
         {
           headers: ollamaAuthHeaders(authHeader),

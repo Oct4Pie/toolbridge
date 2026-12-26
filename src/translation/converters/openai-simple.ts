@@ -524,16 +524,14 @@ export class OpenAIConverter extends BaseConverter {
   private toGenericResponseFormat(
     value: unknown,
   ): GenericResponseFormat | undefined {
-    if (!isRecord(value)) {
+    if (!isRecord(value) || typeof value["type"] !== "string") {
       return undefined;
     }
-    if (value["type"] === "text" || value["type"] === "json_object") {
-      return value["type"];
-    }
-    if (value["type"] === "json_schema" && isRecord(value["json_schema"])) {
-      return value as unknown as GenericResponseFormat;
-    }
-    return undefined;
+    const { type } = value;
+    const isPlain = Object.keys(value).length === 1;
+    return isPlain && (type === "text" || type === "json_object")
+      ? type
+      : { ...value, type };
   }
 
   createStreamChunk(

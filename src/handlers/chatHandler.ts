@@ -6,6 +6,7 @@ import {
   formatDetectionService,
   backendService,
 } from "../services/index.js";
+import { refuseFormatsOllamaLacks } from "../translation/converters/ollama/responseFormat.js";
 import { extractToolNames } from "../translation/utils/formatUtils.js";
 import {
   normalizeCustomTools,
@@ -212,6 +213,9 @@ const chatCompletionsHandler = async (
   let refusal: unknown;
 
   try {
+    if (!managed && backendTargetFormat === FORMAT_OLLAMA) {
+      refuseFormatsOllamaLacks(req.body);
+    }
     const requestBody = req.body as OpenAIRequest | OllamaRequest;
     const originalTools: OpenAITool[] = Array.isArray(requestBody.tools)
       ? (requestBody.tools as OpenAITool[])

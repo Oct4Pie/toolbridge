@@ -11,20 +11,26 @@ import {
   getOriginalUrl,
   type ProxyResponse,
 } from "../utils/http/proxyUtils.js";
+import { addQuery, splitUrl } from "../utils/url/addPath.js";
 
 import type { Request } from "express";
 import type { ClientRequest, IncomingMessage, ServerResponse } from "http";
 
+// The proxy would put the query of a target in front of the path.
+const { address: PROXY_TARGET, query: TARGET_QUERY } = splitUrl(
+  OLLAMA_EFFECTIVE_BACKEND_URL,
+);
+
 const ollamaProxyOptions = {
-  target: OLLAMA_EFFECTIVE_BACKEND_URL,
+  target: PROXY_TARGET,
   changeOrigin: true,
 
   pathRewrite: (path: string, req: IncomingMessage): string => {
     const original = getOriginalUrl(req, path);
     logger.debug(
-      `\n[OLLAMA PROXY] Proxying: ${original} -> ${OLLAMA_EFFECTIVE_BACKEND_URL}${path}`,
+      `\n[OLLAMA PROXY] Proxying: ${original} -> ${PROXY_TARGET}${path}`,
     );
-    return path;
+    return addQuery(path, TARGET_QUERY);
   },
 
   on: {
@@ -59,7 +65,7 @@ const ollamaProxyOptions = {
         proxyReq.setHeader("content-type", "application/json");
       }
 
-      const backendUrl = `${OLLAMA_EFFECTIVE_BACKEND_URL}${proxyReq.path}`;
+      const backendUrl = `${new URL(PROXY_TARGET).origin}${proxyReq.path}`;
       const actualBackendHeaders = collectBackendHeaders(proxyReq);
       const proxyRequestInfo = buildProxyRequestInfo(
         expressReq,

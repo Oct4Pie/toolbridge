@@ -52,15 +52,9 @@ export interface GenericMessage {
 export type GenericResponseFormat =
   | "text"
   | "json_object"
-  | {
-      type: "json_schema";
-      json_schema: {
-        name: string;
-        description?: string;
-        schema: Record<string, unknown>;
-        strict?: boolean;
-      };
-    };
+  // As the client sent it: a JSON schema, or what only some backends know, such
+  // as a grammar.
+  | { type: string; [key: string]: unknown };
 
 export type GenericToolChoice =
   | "auto"

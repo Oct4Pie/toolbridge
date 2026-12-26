@@ -40,8 +40,11 @@ front proxy. Anyone who can call an open proxy can spend its upstream key. Clien
 `TOOLBRIDGE_OLLAMA_MANAGEMENT=true`. Keep debug logging off when prompts are sensitive.
 
 For a backend with a self-signed or private-CA certificate, set `NODE_EXTRA_CA_CERTS` to that
-certificate or CA file in PEM format. Node then trusts it on top of the usual CAs and still verifies every
-backend. Avoid `NODE_TLS_REJECT_UNAUTHORIZED=0`, which turns verification off for all of them.
+certificate or CA file in PEM format in the environment that starts ToolBridge:
+`NODE_EXTRA_CA_CERTS=/path/to/ca.pem npm start`. Node reads it when it starts, before ToolBridge loads
+`.env`, so there it only works for Docker's `--env-file`. Node then trusts the file on top of the usual
+CAs and still verifies every backend. Avoid `NODE_TLS_REJECT_UNAUTHORIZED=0`, which turns verification
+off for all of them.
 
 Clients send an attached image again on every turn, so one image a model can't read fails every
 later message too. Set `media.policy` to `"strip"` in `config.json`, or `TOOLBRIDGE_MEDIA_POLICY=strip`,

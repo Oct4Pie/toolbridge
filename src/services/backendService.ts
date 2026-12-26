@@ -14,6 +14,7 @@ import {
 import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
 import { sendWithStreamOptions } from "../utils/http/streamOptions.js";
 import { sendWithMediaPolicy } from "../utils/media/mediaPolicy.js";
+import { addPath } from "../utils/url/addPath.js";
 
 import { checkReply } from "./backendReply.js";
 import { configService } from "./configService.js";
@@ -49,7 +50,7 @@ async function sendWithoutRefused<T>(
 /** For certificate errors, how to trust the backend without turning verification off. */
 function certificateHint(code: string | undefined): string {
   return code && /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)
-    ? ". To trust the backend's certificate, set NODE_EXTRA_CA_CERTS to its certificate or CA file."
+    ? ". To trust the backend's certificate, set NODE_EXTRA_CA_CERTS to its certificate or CA file in the environment that starts ToolBridge. Node doesn't read it from .env."
     : "";
 }
 
@@ -276,7 +277,7 @@ class BackendServiceImpl implements BackendService {
     }
 
     const fullUrl =
-      format === FORMAT_OLLAMA ? `${apiUrl}${endpointPath}` : apiUrl;
+      format === FORMAT_OLLAMA ? addPath(apiUrl, endpointPath) : apiUrl;
 
     return sendWithoutRefused(backendPayload, fullUrl, (body) =>
       this.postChat(body, {

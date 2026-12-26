@@ -15,6 +15,7 @@ import {
   sendSuccessJSON,
 } from "../utils/http/handlerUtils.js";
 import { resolveOllamaAuthHeader } from "../utils/http/index.js";
+import { buildOllamaBackendUrl } from "../utils/url/index.js";
 
 import type { OllamaModel } from "../translation/types/models.js";
 import type { ShowResponse } from "../types/generated/ollama/show.js";
@@ -135,11 +136,9 @@ When calling tools, use this XML format:
         `[OLLAMA SHOW] Synthesized Ollama format response for OpenAI model: ${modelName}`,
       );
     } else {
-      const backendUrl = configService.getOllamaBackendUrl();
-
       const backendAuth = resolveOllamaAuthHeader(authHeader);
       const backendResponse = await axios.post<ShowResponse>(
-        `${backendUrl}${OLLAMA_ENDPOINTS.SHOW}`,
+        buildOllamaBackendUrl(OLLAMA_ENDPOINTS.SHOW),
         { name: modelName },
         {
           headers: backendAuth ? { Authorization: backendAuth } : {},

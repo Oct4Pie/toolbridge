@@ -11,12 +11,15 @@ import {
   getOriginalUrl,
   type ProxyResponse,
 } from "../utils/http/proxyUtils.js";
-import { joinOpenAIApiPath } from "../utils/url/index.js";
+import { addQuery, joinOpenAIApiPath, splitUrl } from "../utils/url/index.js";
 
 import type { NextFunction, Request, Response } from "express";
 import type { ClientRequest, IncomingMessage, ServerResponse } from "http";
 
-const PROXY_TARGET = joinOpenAIApiPath(BACKEND_LLM_BASE_URL);
+// The proxy would put the query of a target in front of the path.
+const { address: PROXY_TARGET, query: TARGET_QUERY } = splitUrl(
+  joinOpenAIApiPath(BACKEND_LLM_BASE_URL),
+);
 
 const proxyOptions = {
   target: PROXY_TARGET,
@@ -25,7 +28,7 @@ const proxyOptions = {
   pathRewrite: (path: string, req: IncomingMessage): string => {
     const original = getOriginalUrl(req, path);
     logger.debug(`\n[PROXY] Passing through path: ${original} -> ${path}`);
-    return path;
+    return addQuery(path, TARGET_QUERY);
   },
 
   on: {
