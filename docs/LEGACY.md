@@ -18,6 +18,11 @@ Set `BACKEND_LLM_API_KEY` for an OpenAI-compatible backend or configure an Ollam
 Without `OLLAMA_API_KEY`, a client's own `Authorization` header is forwarded to Ollama.
 Keys checked against `TOOLBRIDGE_API_KEYS` are never forwarded.
 
+Each key goes to its own server only: `BACKEND_LLM_API_KEY` to the `openai` URL in
+`backends.defaultBaseUrls` and `OLLAMA_API_KEY` to the `ollama` one. `BACKEND_LLM_BASE_URL`
+replaces both URLs with one server, which gets the key of `backends.defaultMode` in either
+format.
+
 With an Ollama backend, `/api/generate` requests go to Ollama's own `/api/generate`, so `raw`,
 `suffix`, `template` and `context` work. Requests with tools or messages are sent as a chat. An
 OpenAI-compatible backend only takes chats: there, those four options are an error, and an empty

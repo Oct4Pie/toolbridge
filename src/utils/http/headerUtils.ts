@@ -1,10 +1,7 @@
 import { HTTP_REFERER, X_TITLE } from "../../config.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../../handlers/formatDetector.js";
 import { logger } from "../../logging/index.js";
-import {
-  currentOllamaApiKey,
-  currentOpenAIBackendApiKey,
-} from "../backendKeys.js";
+import { currentApiKeyFor, currentOllamaApiKey } from "../backendKeys.js";
 
 import type { RequestFormat } from "../../types/index.js";
 
@@ -35,7 +32,7 @@ export function buildBackendHeaders(
   clientAuthHeader?: string,
   clientHeaders?: ClientHeaders,
   _context: string = "unknown",
-  clientFormat: RequestFormat = FORMAT_OPENAI,
+  targetFormat: RequestFormat = FORMAT_OPENAI,
   targetProvider: string = "openai",
 ): BackendHeaders {
   const headers: BackendHeaders = {
@@ -45,16 +42,13 @@ export function buildBackendHeaders(
     "X-Title": X_TITLE,
   };
 
-  const useOllamaAuth =
-    clientFormat === FORMAT_OLLAMA || targetProvider === "ollama";
-  const serverKey = useOllamaAuth
-    ? currentOllamaApiKey()
-    : currentOpenAIBackendApiKey();
+  const useOllamaAuth = targetFormat === FORMAT_OLLAMA;
+  const serverKey = currentApiKeyFor(targetFormat);
 
   if (serverKey) {
     headers["Authorization"] = `Bearer ${serverKey}`;
     logger.debug(
-      `[AUTH] Using configured ${useOllamaAuth ? "OLLAMA_API_KEY" : "BACKEND_LLM_API_KEY"} for ${clientFormat} format client`,
+      `[AUTH] Using the configured API key for the ${targetFormat} target`,
     );
   } else if (clientAuthHeader) {
     // Same order as resolveOllamaAuthHeader for /api/tags and /api/show, so a

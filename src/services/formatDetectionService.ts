@@ -117,18 +117,6 @@ class FormatDetectionServiceImpl implements FormatDetectionService {
     return FORMAT_OPENAI;
   }
 
-  determineProvider(format: RequestFormat, url: string): "openai" | "ollama" {
-    if (
-      format === FORMAT_OLLAMA ||
-      url.includes("ollama") ||
-      url.includes(":11434")
-    ) {
-      return "ollama";
-    }
-
-    return "openai";
-  }
-
   getProviderFromFormat(format: RequestFormat): LLMProvider {
     return formatToProvider(format);
   }

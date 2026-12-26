@@ -77,7 +77,6 @@ export interface FormatDetectionService {
     url?: string,
   ): RequestFormat;
   detectResponseFormat(response: unknown): RequestFormat;
-  determineProvider(format: RequestFormat, url: string): "openai" | "ollama";
   getProviderFromFormat(format: RequestFormat): LLMProvider;
 }
 
