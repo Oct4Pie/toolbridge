@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+
 import { logger } from "../logging/index.js";
 import { toolSchemasOf } from "../parsers/xml/index.js";
 import {
@@ -43,7 +45,6 @@ import type {
   RequestFormat,
 } from "../types/index.js";
 import type { Request, Response } from "express";
-import type { Readable } from "stream";
 
 interface ChatCompletionRequest extends Request {
   body: OpenAIRequest | OllamaRequest;
@@ -221,8 +222,12 @@ const chatCompletionsHandler = async (
         )
       : new Set<string>();
 
+  let backendResponseOrStream:
+    OpenAIResponse | OllamaResponse | Readable | undefined;
+
   const toolsError = validateTools(
     (req.body as OpenAIRequest | OllamaRequest).tools,
+    clientRequestFormat === FORMAT_OPENAI,
   );
   if (toolsError) {
     sendValidationError(res, toolsError, "CHAT HANDLER");
@@ -283,15 +288,14 @@ const chatCompletionsHandler = async (
 
     logger.debug(`[FORMAT] Target backend format: ${backendTargetFormat}`);
 
-    let backendResponseOrStream: OpenAIResponse | OllamaResponse | Readable;
     if (managed) {
       const result = await managed.dispatch(translateForBackend);
+      backendResponseOrStream = result.body as
+        OpenAIResponse | OllamaResponse | Readable;
       backendTargetFormat = result.format;
       if (!res.destroyed) {
         res.setHeader("Server-Timing", managed.serverTiming());
       }
-      backendResponseOrStream = result.body as
-        OpenAIResponse | OllamaResponse | Readable;
     } else {
       const signal = clientSignal(res);
       let authHeader = clientAuthHeader;
@@ -451,6 +455,10 @@ const chatCompletionsHandler = async (
       );
     }
   } catch (error: unknown) {
+    // Nothing reads the stream any more, and the gateway waits for it to end.
+    if (backendResponseOrStream instanceof Readable) {
+      backendResponseOrStream.destroy();
+    }
     if (managed) {
       throw error;
     }
