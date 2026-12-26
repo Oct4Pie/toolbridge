@@ -28,6 +28,22 @@ under its base URL, set `backends.defaultChatPath` and `backends.modelsPath` in 
 A path is appended to the base URL, and a full `https://` URL is used as is. Unset, they keep
 the `/v1` routes.
 
+A model can have settings of its own in `config.json`, under the name that clients use for it:
+
+```json
+{
+  "models": {
+    "gpt-oss:20b": { "passTools": true },
+    "claude-haiku-4-5": { "model": "qwen3:8b" }
+  }
+}
+```
+
+`passTools` replaces the setting for all models, but not the `X-ToolBridge-Pass-Tools` header.
+`model` is the name to send to the backend, for clients that ask for a model it doesn't have. The
+model lists have these names too. Requests that are passed on as they are, such as embeddings, keep
+the name they came with.
+
 ```sh
 docker build -t toolbridge .
 docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge

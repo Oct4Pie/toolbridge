@@ -212,7 +212,7 @@ const chatCompletionsHandler = async (
     clientRequestFormat === FORMAT_OPENAI &&
     normalizeLegacyFunctions(req.body as unknown as Record<string, unknown>);
 
-  const passTools = configService.shouldPassTools(req.headers);
+  const passTools = configService.shouldPassTools(req.headers, req.body.model);
   const customTools =
     clientRequestFormat === FORMAT_OPENAI
       ? normalizeCustomTools(

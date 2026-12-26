@@ -7,7 +7,7 @@ import {
 const OTHER_KEYS = ["version", "name", "description", "testing"];
 
 /** "_comments", "$schema" and "//" are common names for notes in JSON. */
-const isNote = (key: string): boolean => /^(?:_|\$|\/\/)/.test(key);
+export const isNote = (key: string): boolean => /^(?:_|\$|\/\/)/.test(key);
 
 const simplify = (key: string): string =>
   key.toLowerCase().replaceAll(/[_-]/g, "");
@@ -59,6 +59,12 @@ function unknownSettings(file: UnknownRecord, known: UnknownRecord): string[] {
       similar.find((other) => other.startsWith(section)) ?? similar[0];
     return meant ? `"${path}" (did you mean "${meant}"?)` : `"${path}"`;
   });
+}
+
+/** The known settings of a section in which people choose the names. */
+export function perName(section: unknown, known: UnknownRecord): UnknownRecord {
+  const names = isRecord(section) ? Object.keys(section) : [];
+  return Object.fromEntries(names.map((name) => [name, known]));
 }
 
 /** Settings with a typo keep their default, so the log says which these are. */

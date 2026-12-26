@@ -65,6 +65,11 @@ describe("Settings that ToolBridge doesn't know", () => {
       '"tools.maxIterations", "performance.maxBufferSize"',
     ],
     [
+      "of a single model",
+      { models: { "qwen2.5:7b": { passtools: true } } },
+      '"models.qwen2.5:7b.passtools" (did you mean "models.qwen2.5:7b.passTools"?)',
+    ],
+    [
       "with the name of a method",
       { tools: { constructor: 1 } },
       '"tools.constructor"',
@@ -89,6 +94,7 @@ describe("Settings that ToolBridge doesn't know", () => {
         modelsPath: "/models",
         defaultBaseUrls: { openai: "http://127.0.0.1:1/v1" },
       },
+      models: { _comment: "x", any: { model: "m", passTools: true } },
       testing: { server: { proxyPort: 1 } },
     };
     assert.equal(warningsFor(known), "");

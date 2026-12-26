@@ -5,7 +5,7 @@ import { join } from "path";
 import { createLogger } from "./logging/configLogger.js";
 import { startDefaults } from "./startDefaults.js";
 import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
-import { warnUnknownSettings } from "./warnUnknownSettings.js";
+import { perName, warnUnknownSettings } from "./warnUnknownSettings.js";
 
 type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
@@ -35,6 +35,7 @@ interface ToolBridgeConfig {
     reinjectionTokenCount: number;
     reinjectionType: "system" | "user";
   };
+  models?: unknown;
   media: {
     policy: "pass" | "strip";
   };
@@ -154,6 +155,7 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
   warnUnknownSettings(configPath, file, {
     ...DEFAULT_CONFIG,
     backends: { ...DEFAULT_CONFIG.backends, modelsPath: "" },
+    models: perName(file.models, { model: "", passTools: true }),
   });
   return file;
 }
@@ -238,6 +240,7 @@ export const config: ToolBridgeConfig = {
     reinjectionType:
       fileConfig.tools?.reinjectionType ?? DEFAULT_CONFIG.tools.reinjectionType,
   },
+  models: fileConfig.models,
   media: {
     policy: fileConfig.media?.policy ?? DEFAULT_CONFIG.media.policy,
   },

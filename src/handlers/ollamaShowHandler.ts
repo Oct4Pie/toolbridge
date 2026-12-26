@@ -59,7 +59,8 @@ export default async function ollamaShowHandler(
 
     const showRequest = req.body as ShowRequest;
     // Some clients send the field they don't use as an empty text.
-    const modelName = [showRequest.model, showRequest.name].find(Boolean);
+    const requested = [showRequest.model, showRequest.name].find(Boolean);
+    const modelName = requested && configService.getBackendModel(requested);
 
     if (!modelName) {
       logger.error(
