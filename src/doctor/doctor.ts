@@ -35,7 +35,7 @@ export interface Report {
   results: Result[];
 }
 
-interface Options {
+export interface Options {
   url: string;
   model?: string;
   timeout?: number;
@@ -108,10 +108,17 @@ async function boundedText(response: Response): Promise<string> {
   }
 }
 
+/** A ToolBridge in front of the server. */
+export interface ToolBridge {
+  url: string;
+  key: string;
+}
+
 interface Target extends Options {
   protocol: Protocol;
   model: string;
   server: Server;
+  through?: ToolBridge & { passTools: boolean };
 }
 
 interface Server {
@@ -162,11 +169,16 @@ function setupMistake(
   );
 }
 
-async function send(options: Target, probe: Probe, mode: ProbeMode) {
-  const { protocol, model } = options;
-  const response = await fetch(endpoint(options.url, paths[protocol]), {
+export async function send(options: Target, probe: Probe, mode: ProbeMode) {
+  const { protocol, model, through } = options;
+  const { url, key } = through ?? options;
+  const requestHeaders = headers(key, protocol);
+  if (through) {
+    requestHeaders.set("x-toolbridge-pass-tools", String(through.passTools));
+  }
+  const response = await fetch(endpoint(url, paths[protocol]), {
     method: "POST",
-    headers: headers(options.key, protocol),
+    headers: requestHeaders,
     body: JSON.stringify(requestBody(protocol, model, probe, mode)),
     redirect: "error",
     signal: AbortSignal.timeout(options.timeout ?? 45_000),
@@ -551,19 +563,25 @@ async function discoverModel(
   return models[0];
 }
 
-function stopOnMistake({ mistake }: Server) {
+export function stopOnMistake({ mistake }: Server) {
   if (mistake) {
     throw new Error(mistake);
   }
 }
 
-export async function runDoctor(options: Options): Promise<Report> {
+export async function connect(
+  options: Options,
+): Promise<{ model: string; server: Server }> {
   const response = await firstContact(options);
   const model = options.model ?? (await discoverModel(response, options.key));
   const models = options.model
     ? await listModels(response).catch(() => [])
     : [];
-  const server: Server = { models: models.filter(Boolean), accepted: false };
+  return { model, server: { models: models.filter(Boolean), accepted: false } };
+}
+
+export async function runDoctor(options: Options): Promise<Report> {
+  const { model, server } = await connect(options);
   const report: Report = {
     suite,
     model,

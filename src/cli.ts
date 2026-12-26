@@ -10,6 +10,7 @@ import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 
 import { runDoctor, type Result } from "./doctor/doctor.js";
+import { recommendPassTools } from "./doctor/recommend.js";
 import { parseReport, runtimeFields } from "./doctor/report.js";
 import { startDefaults } from "./startDefaults.js";
 
@@ -30,8 +31,11 @@ const doctorUsage = `ToolBridge Doctor
   toolbridge doctor --url URL [--model ID] [--json] [--out FILE] [--timeout SECONDS]
   toolbridge doctor --url URL --out FILE --server NAME --version VERSION --quant QUANT
                     --template-hash SHA256 --weights-hash SHA256 --profile DESCRIPTION
+  toolbridge doctor recommend --url URL [--model ID] [--timeout SECONDS]
   toolbridge doctor keygen --key FILE
   toolbridge doctor upload --url SITE_URL --key FILE --report FILE
+
+recommend finds the better passTools setting of ToolBridge for a model.
 
 Set TOOLBRIDGE_DOCTOR_API_KEY for an authenticated inference endpoint.
 Exit codes: 0 all passed, 1 checks failed, 2 command or setup error.`;
@@ -203,6 +207,41 @@ async function diagnose(values: Values) {
   }
 }
 
+async function recommend(values: Values) {
+  const { url: _url, model, timeout, ...others } = values;
+  const [unused] = Object.keys(others);
+  if (unused) {
+    throw new Error(`doctor recommend has no --${unused}.`);
+  }
+  const key = process.env["TOOLBRIDGE_DOCTOR_API_KEY"];
+  const result = await recommendPassTools({
+    url: required(values, "url"),
+    timeout: timeoutMs(timeout),
+    ...(model ? { model } : {}),
+    ...(key ? { key } : {}),
+    onCheck: ({ id, passTools, passed, detail }) =>
+      console.log(
+        `passTools=${passTools}`.padEnd(17) +
+          id.padEnd(18) +
+          (passed ? "pass" : `failed: ${detail}`),
+      ),
+  });
+  console.log(`\n${JSON.stringify(result.model)}`);
+  for (const passTools of [true, false]) {
+    const checks = result.checks.filter(
+      (check) => check.passTools === passTools,
+    );
+    const passed = checks.filter((check) => check.passed).length;
+    console.log(`passTools=${passTools}: ${passed}/${checks.length} passed`);
+  }
+  if (result.passTools === undefined) {
+    console.log("The model made no tool calls with either setting.");
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`Recommended: TOOLBRIDGE_PASS_TOOLS=${result.passTools}`);
+}
+
 async function start(args: string[]) {
   const { values } = parseArgs({
     args,
@@ -218,18 +257,7 @@ async function start(args: string[]) {
   await import("./index.js");
 }
 
-async function main() {
-  const [command, ...args] = process.argv.slice(2);
-  if ([undefined, "--help", "-h"].includes(command)) {
-    console.log(usage);
-    return;
-  }
-  if (command === "start") {
-    return start(args);
-  }
-  if (command !== "doctor") {
-    throw new Error("Unknown command. Run toolbridge --help.");
-  }
+async function doctor(args: string[]) {
   const { values, positionals } = readArguments(args);
   if (values.help || !args.length) {
     console.log(doctorUsage);
@@ -243,11 +271,28 @@ async function main() {
       return keygen(values);
     case "upload":
       return upload(values);
+    case "recommend":
+      return recommend(values);
     case undefined:
       return diagnose(values);
     default:
       throw new Error("Unknown doctor subcommand.");
   }
+}
+
+async function main() {
+  const [command, ...args] = process.argv.slice(2);
+  if ([undefined, "--help", "-h"].includes(command)) {
+    console.log(usage);
+    return;
+  }
+  if (command === "start") {
+    return start(args);
+  }
+  if (command === "doctor") {
+    return doctor(args);
+  }
+  throw new Error("Unknown command. Run toolbridge --help.");
 }
 
 main().catch((error) => {
