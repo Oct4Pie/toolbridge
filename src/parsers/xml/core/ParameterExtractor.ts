@@ -1,4 +1,5 @@
 import { logger } from "../../../logging/index.js";
+import { isRecord } from "../../../translation/utils/typeGuards.js";
 import { escapeRegExp } from "../utils/escapeRegExp.js";
 import { decodeCdataAndEntities } from "../utils/xmlCleaning.js";
 import { extractNestedObject, parseValue } from "../utils/xmlValueParsing.js";
@@ -84,7 +85,15 @@ export const buildArgumentsFromXml = (
     }
   }
 
-  return new DeclaredTypeReader(options.schema, (name, raw) =>
+  const fields = new DeclaredTypeReader(options.schema, (name, raw) =>
     guessValue(name, raw, options),
   ).readFields(content, options.schema);
+  // The model's thinking between the arguments, unless it is one of them.
+  const properties = options.schema?.["properties"];
+  for (const name of ["think", "thinking"]) {
+    if (!isRecord(properties) || !Object.hasOwn(properties, name)) {
+      delete fields[name];
+    }
+  }
+  return fields;
 };

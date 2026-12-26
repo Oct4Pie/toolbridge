@@ -23,7 +23,7 @@ export function detectPotentialToolCall(
     return createNegativeResult();
   }
 
-  const contentWithoutThinking = removeThinkingTags(content);
+  const contentWithoutThinking = removeThinkingTags(content, knownToolNames);
 
   const contentPreview =
     contentWithoutThinking.length > 200
