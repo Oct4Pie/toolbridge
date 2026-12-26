@@ -7,7 +7,10 @@ import { config } from "../config.js";
 import { OLLAMA_ENDPOINTS } from "../constants/endpoints.js";
 import { FORMAT_OLLAMA } from "../handlers/formatDetector.js";
 import { logger } from "../logging/index.js";
-import { upstreamErrorMessage } from "../utils/http/errorResponseHandler.js";
+import {
+  upstreamErrorMessage,
+  upstreamFields,
+} from "../utils/http/errorResponseHandler.js";
 import { buildBackendHeaders, streamToString } from "../utils/http/index.js";
 import { sendWithStreamOptions } from "../utils/http/streamOptions.js";
 import { sendWithMediaPolicy } from "../utils/media/mediaPolicy.js";
@@ -23,6 +26,7 @@ import type {
   OpenAIResponse,
   OllamaResponse,
 } from "../types/index.js";
+import type { UpstreamFields } from "../types/toolbridge.js";
 
 interface BackendRequestHeaders {
   [key: string]: string | undefined;
@@ -177,6 +181,7 @@ class BackendServiceImpl implements BackendService {
     let errorMessage = `Backend ${clientFormat.toUpperCase()} request${forModel} failed.`;
     let errorStatus = 500;
     let upstreamMessage: string | undefined;
+    let upstream: UpstreamFields = {};
 
     if (error.response) {
       errorStatus = error.response.status;
@@ -192,6 +197,7 @@ class BackendServiceImpl implements BackendService {
         errorBody = `[unreadable error body: ${readError instanceof Error ? readError.message : String(readError)}]`;
       }
       upstreamMessage = upstreamErrorMessage(errorBody);
+      upstream = upstreamFields(error.response, errorBody);
       errorMessage += ` Status ${errorStatus}: ${upstreamMessage}`;
       logger.error(
         `[BACKEND ERROR] ${url}${forModel} returned ${errorStatus}: ${upstreamMessage}`,
@@ -219,6 +225,7 @@ class BackendServiceImpl implements BackendService {
     const backendError = new Error(errorMessage) as BackendError;
     backendError.status = errorStatus;
     backendError.upstreamMessage = upstreamMessage;
+    Object.assign(backendError, upstream);
     if (error.response) {
       backendError.response = error.response;
     }

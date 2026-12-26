@@ -3,7 +3,10 @@ import axios from "axios";
 import { OLLAMA_ENDPOINTS } from "../../constants/endpoints.js";
 import { logger } from "../../logging/index.js";
 import { modelConverter } from "../../translation/converters/modelConverter.js";
-import { describeError } from "../../utils/http/errorResponseHandler.js";
+import {
+  describeError,
+  toHTTPError,
+} from "../../utils/http/errorResponseHandler.js";
 import { resolveOllamaAuthHeader } from "../../utils/http/index.js";
 import { resolveOpenAIModelsUrl } from "../../utils/url/index.js";
 import { configService } from "../configService.js";
@@ -84,9 +87,7 @@ export class ModelFetcher {
       logger.debug(
         `[ModelFetcher] Response data: ${JSON.stringify(axiosError.response?.data ?? {})}`,
       );
-      throw new Error(
-        `Failed to fetch models from OpenAI backend: ${error instanceof Error ? error.message : "Unknown error"}`,
-      );
+      throw toHTTPError(error, "Failed to fetch models from OpenAI backend");
     }
   }
 
@@ -127,9 +128,7 @@ export class ModelFetcher {
       logger.error(
         `[ModelFetcher] Failed to fetch Ollama models: ${describeError(error)}`,
       );
-      throw new Error(
-        `Failed to fetch models from Ollama backend: ${error instanceof Error ? error.message : "Unknown error"}`,
-      );
+      throw toHTTPError(error, "Failed to fetch models from Ollama backend");
     }
   }
 
@@ -159,8 +158,9 @@ export class ModelFetcher {
       logger.error(
         `[ModelFetcher] Failed to fetch Ollama model info: ${describeError(error)}`,
       );
-      throw new Error(
-        `Failed to fetch model info from Ollama backend: ${error instanceof Error ? error.message : "Unknown error"}`,
+      throw toHTTPError(
+        error,
+        "Failed to fetch model info from Ollama backend",
       );
     }
   }

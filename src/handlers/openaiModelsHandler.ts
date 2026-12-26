@@ -25,6 +25,6 @@ export default async function openaiModelsHandler(
 
     sendSuccessJSON(res, response, "OPENAI MODELS");
   } catch (error: unknown) {
-    sendHTTPError(res, error, "OPENAI MODELS");
+    sendHTTPError(res, error, "OPENAI MODELS", "openai");
   }
 }
