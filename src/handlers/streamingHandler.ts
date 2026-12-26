@@ -18,6 +18,12 @@ import type {
 import type { Response } from "express";
 import type { Readable } from "stream";
 
+/**
+ * A tool call is sent once it is all there. While the model writes a long one,
+ * a client or a server in between could take the silence for a dead connection.
+ */
+const KEEP_ALIVE_MS = 10_000;
+
 async function pipeTranslated(
   source: Readable,
   res: Response,
@@ -30,6 +36,7 @@ async function pipeTranslated(
     source.destroy();
   };
   res.once("close", disconnect);
+  const keepAlive = setInterval(() => processor.keepAlive(), KEEP_ALIVE_MS);
   if (!source.readableObjectMode) {
     source.setEncoding("utf8");
   }
@@ -83,6 +90,7 @@ async function pipeTranslated(
       processor.closeStreamWithError?.(`Stream error from backend: ${message}`);
     }
   } finally {
+    clearInterval(keepAlive);
     res.removeListener("close", disconnect);
   }
 }
