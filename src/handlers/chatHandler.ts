@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+
 import { logger } from "../logging/index.js";
 import { toolSchemasOf } from "../parsers/xml/index.js";
 import {
@@ -43,7 +45,6 @@ import type {
   RequestFormat,
 } from "../types/index.js";
 import type { Request, Response } from "express";
-import type { Readable } from "stream";
 
 interface ChatCompletionRequest extends Request {
   body: OpenAIRequest | OllamaRequest;
@@ -221,8 +222,12 @@ const chatCompletionsHandler = async (
         )
       : new Set<string>();
 
+  let backendResponseOrStream:
+    OpenAIResponse | OllamaResponse | Readable | undefined;
+
   const toolsError = validateTools(
     (req.body as OpenAIRequest | OllamaRequest).tools,
+    clientRequestFormat === FORMAT_OPENAI,
   );
   if (toolsError) {
     sendValidationError(res, toolsError, "CHAT HANDLER");
@@ -283,35 +288,26 @@ const chatCompletionsHandler = async (
 
     logger.debug(`[FORMAT] Target backend format: ${backendTargetFormat}`);
 
-    let backendResponseOrStream: OpenAIResponse | OllamaResponse | Readable;
     if (managed) {
       const result = await managed.dispatch(translateForBackend);
+      backendResponseOrStream = result.body as
+        OpenAIResponse | OllamaResponse | Readable;
       backendTargetFormat = result.format;
       if (!res.destroyed) {
         res.setHeader("Server-Timing", managed.serverTiming());
       }
-      backendResponseOrStream = result.body as
-        OpenAIResponse | OllamaResponse | Readable;
     } else {
       const signal = clientSignal(res);
       let authHeader = clientAuthHeader;
       let backendPayload: unknown =
         await translateForBackend(backendTargetFormat);
 
-      let targetProvider = explicitOllamaAuth
-        ? "ollama"
-        : formatDetectionService.determineProvider(
-            backendTargetFormat,
-            configService.getBackendUrl(),
-          );
-      logger.debug(`[PROVIDER] Target provider determined: ${targetProvider}`);
-
       try {
         backendResponseOrStream = (await backendService.sendRequest(
           backendPayload,
           clientRequestedStream,
           backendTargetFormat,
-          targetProvider,
+          backendTargetFormat,
           clientAuthHeader,
           clientHeaders,
           signal,
@@ -334,20 +330,16 @@ const chatCompletionsHandler = async (
         refusal = error;
         backendTargetFormat = FORMAT_OLLAMA;
         backendPayload = await translateForBackend(backendTargetFormat);
-        targetProvider = "ollama";
         authHeader = undefined;
         logger.debug(
           `[FORMAT] Target backend format after fallback: ${backendTargetFormat}`,
-        );
-        logger.debug(
-          `[PROVIDER] Target provider determined: ${targetProvider}`,
         );
 
         backendResponseOrStream = (await backendService.sendRequest(
           backendPayload,
           clientRequestedStream,
           backendTargetFormat,
-          targetProvider,
+          backendTargetFormat,
           undefined,
           clientHeaders,
           signal,
@@ -369,7 +361,7 @@ const chatCompletionsHandler = async (
                 } as unknown as typeof requestBody),
                 false,
                 backendTargetFormat,
-                targetProvider,
+                backendTargetFormat,
                 authHeader,
                 clientHeaders,
                 signal,
@@ -451,6 +443,10 @@ const chatCompletionsHandler = async (
       );
     }
   } catch (error: unknown) {
+    // Nothing reads the stream any more, and the gateway waits for it to end.
+    if (backendResponseOrStream instanceof Readable) {
+      backendResponseOrStream.destroy();
+    }
     if (managed) {
       throw error;
     }

@@ -694,6 +694,30 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.doesNotMatch(text, /upstream_error/);
   });
 
+  it("refuses a custom tool from an Ollama client before calling the provider", async () => {
+    const token = (
+      await identity.issueKey(tenant, ["ollama-demo"], 100, 100_000)
+    ).secret;
+    const calls = ollamaProvider.state.calls;
+    const response = await call(
+      a.base,
+      token,
+      {
+        ...original,
+        model: "ollama-demo",
+        stream: true,
+        tools: [{ type: "custom", custom: { name: "patch" } }],
+      },
+      "/api/chat",
+    );
+    assert.equal(response.status, 400);
+    assert.match(
+      await response.text(),
+      /only supported on the OpenAI endpoints/,
+    );
+    assert.equal(ollamaProvider.state.calls, calls);
+  });
+
   it("filters expired usage and deduplicates retries of the same event", async () => {
     const tenantId = randomUUID();
     const event = {
@@ -808,6 +832,26 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     );
     assert.equal(primary.state.lastBody["max_tokens"], undefined);
     assert.equal(primary.state.lastBody["n"], 8);
+  });
+
+  it("passes on known fields only", async () => {
+    const known = { temperature: 0.5, top_k: 3, reasoning: { effort: "low" } };
+    const response = await call(a.base, key, {
+      ...original,
+      ...known,
+      models: ["hidden"],
+      route: "fallback",
+      provider: { order: ["other"] },
+      store: true,
+    });
+    assert.equal(await responseText(response), "primary");
+    assert.deepEqual(primary.state.lastBody, {
+      ...known,
+      messages: original.messages,
+      model: "physical",
+      stream: false,
+      max_tokens: 256,
+    });
   });
 
   it("requires the metrics token", async () => {

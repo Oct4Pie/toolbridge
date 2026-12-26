@@ -1,6 +1,6 @@
 import { createProxyMiddleware } from "http-proxy-middleware";
 
-import { BACKEND_LLM_BASE_URL } from "../config.js";
+import { BACKEND_LLM_BASE_URL, BACKEND_MODE } from "../config.js";
 import { logger } from "../logging/index.js";
 import { describeError } from "../utils/http/errorResponseHandler.js";
 import { buildBackendHeaders, redactHeaders } from "../utils/http/index.js";
@@ -57,6 +57,7 @@ const proxyOptions = {
         clientAuthHeader,
         expressReq.headers,
         "proxy",
+        BACKEND_MODE,
       );
 
       Object.keys(backendHeaders).forEach((key) => {

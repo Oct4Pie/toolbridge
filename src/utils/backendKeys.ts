@@ -5,11 +5,15 @@ import { join, resolve } from "node:path";
 import { parse } from "dotenv";
 
 import {
-  IS_OLLAMA_MODE,
+  BACKEND_MODE,
   OLLAMA_API_KEY,
+  OLLAMA_BACKEND_URL,
   OPENAI_BACKEND_API_KEY,
+  OPENAI_BACKEND_URL,
   isUnsetApiKey,
 } from "../config.js";
+
+import type { RequestFormat } from "../types/index.js";
 
 /**
  * Backend API keys that follow `.env` while the proxy runs.
@@ -131,6 +135,18 @@ export function currentOllamaApiKey(): string {
   return usable(envKeys.read(OLLAMA_KEY_NAMES, OLLAMA_API_KEY));
 }
 
+/**
+ * The key of the server that gets requests in this format. BACKEND_LLM_BASE_URL
+ * sets the server for both formats, and BACKEND_MODE says whose key it takes.
+ */
+export function currentApiKeyFor(format: RequestFormat): string {
+  const server =
+    OPENAI_BACKEND_URL === OLLAMA_BACKEND_URL ? BACKEND_MODE : format;
+  return server === "ollama"
+    ? currentOllamaApiKey()
+    : currentOpenAIBackendApiKey();
+}
+
 export function currentBackendApiKey(): string {
-  return IS_OLLAMA_MODE ? currentOllamaApiKey() : currentOpenAIBackendApiKey();
+  return currentApiKeyFor(BACKEND_MODE);
 }

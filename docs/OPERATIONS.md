@@ -60,9 +60,14 @@ limit, and one connection retry. Use `streamUsage: true` only on providers that 
 `stream_options.include_usage`. If a provider refuses it anyway, the gateway sends the
 request again without it, and those streams have no token usage. Completion limits default
 to 256 with an 8,192 cap.
+OpenAI-format providers get the common chat fields only, so that a request can't choose another
+model (`models`, `route`), be stored (`store`) or cost more (`service_tier`, `plugins`). To pass
+on more fields, list them in the provider's `extraFields`, such as `["service_tier"]`.
 The breaker opens after three consecutive transient failures and cools down for 10 seconds.
 Then one request tries the provider, and the others follow once its answer starts.
-The cache is off unless `GATEWAY_CACHE_TTL_SECONDS` is positive.
+The cache is off unless `GATEWAY_CACHE_TTL_SECONDS` is positive. It stores nothing more once
+Redis uses half of its `maxmemory`, so that the quotas always have room. Set a `maxmemory`:
+without one there is no limit.
 
 Run `node dist/src/gateway/admin.js migrate` to initialize Postgres and, with a local
 DynamoDB endpoint, the usage table and its TTL. Start with `npm run start:js`.
@@ -72,7 +77,8 @@ usage for up to 31 inclusive UTC days with `?from=YYYY-MM-DD&to=YYYY-MM-DD`.
 Set `GATEWAY_METRICS_TOKEN` to a separate secret and configure Prometheus to send it as
 a Bearer token. Without a token configured, `/metrics` returns 404.
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` enables trace export.
-`/readyz` checks all three stores. Shutdown allows 20 seconds for active HTTP connections,
-then drains usage writes and flushes traces. Compose gives the process 30 seconds.
+`/readyz` checks all three stores, and that Redis accepts writes. Shutdown allows 20 seconds
+for active HTTP connections, then drains usage writes and flushes traces. Compose gives the
+process 30 seconds.
 
 See the [AWS reference](../infra/gateway/README.md) for a TLS deployment.

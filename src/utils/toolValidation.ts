@@ -12,7 +12,22 @@ function toolName(tool: unknown): unknown {
     : record?.function?.name;
 }
 
-export function validateTools(tools: unknown): string | null {
+function toolError(tool: unknown, acceptCustom: boolean): string | null {
+  const type = (tool as { type?: unknown } | null)?.type;
+  if (type === "custom" && !acceptCustom) {
+    return "Custom tools are only supported on the OpenAI endpoints";
+  }
+  const name = toolName(tool);
+  return typeof name === "string" && TOOL_NAME.test(name)
+    ? null
+    : `Invalid tool name ${JSON.stringify(name)}: use letters, digits, "_", "-", "." or ":" (max 128)`;
+}
+
+/** Only the OpenAI API has custom tools, so only its handler may accept them. */
+export function validateTools(
+  tools: unknown,
+  acceptCustom = false,
+): string | null {
   if (tools === undefined || tools === null) {
     return null;
   }
@@ -23,9 +38,9 @@ export function validateTools(tools: unknown): string | null {
     return `"tools" may contain at most ${MAX_TOOLS} entries`;
   }
   for (const tool of tools) {
-    const name = toolName(tool);
-    if (typeof name !== "string" || !TOOL_NAME.test(name)) {
-      return `Invalid tool name ${JSON.stringify(name)}: use letters, digits, "_", "-", "." or ":" (max 128)`;
+    const error = toolError(tool, acceptCustom);
+    if (error) {
+      return error;
     }
   }
   return null;

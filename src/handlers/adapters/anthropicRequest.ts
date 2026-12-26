@@ -1,4 +1,4 @@
-import { logger } from "../../logging/index.js";
+import { logDropped } from "../../logging/index.js";
 import { moveToolAttachments } from "../../translation/utils/toolAttachments.js";
 import {
   isRecord,
@@ -186,9 +186,7 @@ function convertTools(tools: unknown): UnknownRecord[] | undefined {
   }
   const custom = tools.filter(isRecord).filter((tool) => {
     if (!isCustomTool(tool)) {
-      logger.warn(
-        `[MESSAGES] Dropping Anthropic tool type ${String(tool["type"])}`,
-      );
+      logDropped("[MESSAGES] Dropping Anthropic tool type", tool["type"]);
       return false;
     }
     return true;
