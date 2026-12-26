@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# Settings for CodeRabbit, an AI reviewer that is free for public repositories.
+# They do nothing until its GitHub App is installed on this repository.
+# All settings: https://docs.coderabbit.ai/reference/configuration
+reviews:
+  # Leave the pull request's own description as its author wrote it.
+  high_level_summary: false
+  in_progress_fortune: false
+  suggested_labels: false
+  suggested_reviewers: false
+  path_filters:
+    # Recorded Doctor results.
+    - "!data/doctor/**"
+  path_instructions:
+    - path: "**"
+      instructions: >-
+        Look for bugs that this change adds: a wrong result, a crash, lost data,
+        a security hole, or something that used to work and no longer does.
+        Report one only if you checked it in the code and can say what goes
+        wrong, and when. Leave out matters of taste and bugs that were there
+        before. docs/DESIGN.md and docs/doctor/DESIGN.md say what is intended.
+  # Only review: nothing that writes code or commits it.
+  finishing_touches:
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    unit_tests:
+      enabled: false
+  # The check that fails on serious findings is in .coderabbit/pre-merge-checks/.
+  pre_merge_checks:
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    docstrings:
+      mode: "off"
+chat:
+  art: false
+# Only pull requests, not issues.
+issue_enrichment:
+  planning:
+    enabled: false
