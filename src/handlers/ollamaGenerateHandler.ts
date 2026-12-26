@@ -13,6 +13,7 @@ import {
   sendValidationError,
 } from "../utils/http/errorResponseHandler.js";
 import { redactHeaders } from "../utils/http/index.js";
+import { noteReply } from "../utils/http/requestLog.js";
 import { validateTools } from "../utils/toolValidation.js";
 
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "./formatDetector.js";
@@ -208,6 +209,7 @@ const ollamaGenerateHandler = async (
         "[FINAL RESPONSE] Sending generate result to client:",
         finalResponse,
       );
+      noteReply(res, finalResponse);
       res.json(finalResponse);
       return;
     }

@@ -19,6 +19,7 @@ import {
   sendValidationError,
 } from "../utils/http/errorResponseHandler.js";
 import { redactHeaders } from "../utils/http/index.js";
+import { noteReply } from "../utils/http/requestLog.js";
 import {
   normalizeLegacyFunctions,
   toLegacyFunctionResponse,
@@ -345,6 +346,7 @@ const chatCompletionsHandler = async (
       )) as OpenAIResponse;
 
       logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);
+      noteReply(res, finalResponse);
       const customResponse = toCustomToolResponse(finalResponse, customTools);
       res.json(
         legacyFunctions

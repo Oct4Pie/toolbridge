@@ -10,6 +10,7 @@ import {
   handleStreamingBackendError,
 } from "../../utils/http/errorResponseHandler.js";
 import { formatSSEChunk, parseSSEDataLine } from "../../utils/http/index.js";
+import { noteReply } from "../../utils/http/requestLog.js";
 import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
 import { CUT_OFF } from "./base/BaseStreamProcessor.js";
@@ -163,6 +164,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   private writeOllamaChunk(chunk: unknown): void {
+    noteReply(this.res, chunk);
     this.res.write(`${JSON.stringify(chunk)}\n`);
   }
 
@@ -369,6 +371,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   private enqueueSSEChunks(chunks: unknown[]): void {
+    chunks.forEach((chunk) => noteReply(this.res, chunk));
     const payload = chunks
       .map((c) => formatSSEChunk(c as OpenAIStreamChunk))
       .join("");
@@ -412,6 +415,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
     }
     if (this.targetFormat === FORMAT_OPENAI) {
       this.numberCalls(chunk as OpenAIStreamChunk);
+      noteReply(this.res, chunk);
       this.res.write(formatSSEChunk(chunk as OpenAIStreamChunk));
       return;
     }
@@ -810,6 +814,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   }
 
   private writeErrorAndEnd(message: string): void {
+    noteReply(this.res, { error: message });
     const payload =
       this.targetFormat === FORMAT_OPENAI
         ? `data: ${JSON.stringify({

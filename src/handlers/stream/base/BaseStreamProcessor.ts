@@ -2,6 +2,7 @@ import { logger } from "../../../logging/index.js";
 import { toolSchemasOf } from "../../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../../translation/converters/openai-simple.js";
 import { handleStreamingBackendError } from "../../../utils/http/errorResponseHandler.js";
+import { noteReply } from "../../../utils/http/requestLog.js";
 import { CallDetector } from "../components/callDetector.js";
 
 import type { OpenAITool, OpenAIStreamChunk } from "../../../types/openai.js";
@@ -82,6 +83,7 @@ export abstract class BaseStreamProcessor implements StreamProcessor {
 
     try {
       this.res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      noteReply(this.res, chunk);
       this.state.chunkCount++;
     } catch (e) {
       logger.error(

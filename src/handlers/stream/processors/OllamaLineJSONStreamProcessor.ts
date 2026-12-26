@@ -1,4 +1,5 @@
 import { logger } from "../../../logging/index.js";
+import { noteReply } from "../../../utils/http/requestLog.js";
 import { BaseStreamProcessor, CUT_OFF } from "../base/BaseStreamProcessor.js";
 import {
   ollamaDoneChunk,
@@ -65,6 +66,7 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
   }
 
   private writeLine(chunk: Record<string, unknown>): void {
+    noteReply(this.res, chunk);
     try {
       this.res.write(`${JSON.stringify(chunk)}\n`);
     } catch (e) {

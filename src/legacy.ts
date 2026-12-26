@@ -47,6 +47,7 @@ import { jsonBody } from "./server/jsonBody.js";
 import ollamaProxy from "./server/ollamaProxy.js";
 import { stopOnSignal } from "./server/stopOnSignal.js";
 import { modelService } from "./services/index.js";
+import { requestLog } from "./utils/http/requestLog.js";
 
 import type { Server } from "http";
 import type { AddressInfo } from "net";
@@ -80,14 +81,20 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-app.post(OPENAI_ENDPOINTS.CHAT_COMPLETIONS, jsonBody, chatCompletionsHandler);
+app.post(
+  OPENAI_ENDPOINTS.CHAT_COMPLETIONS,
+  jsonBody,
+  requestLog,
+  chatCompletionsHandler,
+);
 
-app.post("/v1/messages", jsonBody, messagesHandler);
+app.post("/v1/messages", jsonBody, requestLog, messagesHandler);
 app.post("/v1/messages/count_tokens", jsonBody, countTokensHandler);
 
 app.post(
   OPENAI_ENDPOINTS.RESPONSES,
   jsonBody,
+  requestLog,
   responsesHandler(chatCompletionsHandler),
 );
 app.post(
@@ -98,9 +105,14 @@ app.post(
 app.get(`${OPENAI_ENDPOINTS.RESPONSES}/:id`, storedResponseHandler);
 app.delete(`${OPENAI_ENDPOINTS.RESPONSES}/:id`, storedResponseHandler);
 
-app.post(OLLAMA_ENDPOINTS.CHAT, jsonBody, chatCompletionsHandler);
+app.post(OLLAMA_ENDPOINTS.CHAT, jsonBody, requestLog, chatCompletionsHandler);
 
-app.post(OLLAMA_ENDPOINTS.GENERATE, jsonBody, ollamaGenerateHandler);
+app.post(
+  OLLAMA_ENDPOINTS.GENERATE,
+  jsonBody,
+  requestLog,
+  ollamaGenerateHandler,
+);
 
 app.get(OPENAI_ENDPOINTS.MODELS, openaiModelsHandler);
 // Names such as openai/gpt-4o have a slash.

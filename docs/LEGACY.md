@@ -44,6 +44,10 @@ front proxy. Anyone who can call an open proxy can spend its upstream key. Clien
 `Bearer ollama` routing and blocks Ollama model management unless
 `TOOLBRIDGE_OLLAMA_MANAGEMENT=true`. Keep debug logging off when prompts are sensitive.
 
+Each chat request gets a line in the log: its path, status, duration and model, and how many tools and
+tool calls there were, but none of the text. A warning follows when a reply looks like a tool call
+that ToolBridge couldn't read.
+
 For a backend with a self-signed or private-CA certificate, set `NODE_EXTRA_CA_CERTS` to that
 certificate or CA file in PEM format in the environment that starts ToolBridge:
 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem npm start`. Node reads it when it starts, before ToolBridge loads
