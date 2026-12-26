@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -36,34 +36,6 @@ function passToolsWithoutConfigFile(): string {
 describe("config defaults", () => {
   it("uses XML tools when config.json has no passTools (issue #1)", () => {
     expect(passToolsWithoutConfigFile()).to.equal("false");
-  });
-});
-
-describe("the config.json in the repository", () => {
-  // The tests read "testing" themselves.
-  const about = ["version", "name", "description", "_comments", "testing"];
-
-  function unknownSettings(file: object, known: object, path = ""): string[] {
-    return Object.entries(file).flatMap(([key, value]) => {
-      const name = `${path}${key}`;
-      if (about.includes(name)) {
-        return [];
-      }
-      if (!(key in known)) {
-        return [name];
-      }
-      const inner = (known as Record<string, unknown>)[key];
-      return typeof inner === "object" && inner !== null
-        ? unknownSettings(value, inner, `${name}.`)
-        : [];
-    });
-  }
-
-  it("has no settings that ToolBridge doesn't know", async () => {
-    const root = join(fileURLToPath(import.meta.url), "../../../../..");
-    const file = JSON.parse(readFileSync(join(root, "config.json"), "utf8"));
-    const { config } = await import("../../config.js");
-    expect(unknownSettings(file, config)).to.deep.equal([]);
   });
 });
 

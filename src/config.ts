@@ -5,6 +5,7 @@ import { join } from "path";
 import { createLogger } from "./logging/configLogger.js";
 import { startDefaults } from "./startDefaults.js";
 import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
+import { warnUnknownSettings } from "./warnUnknownSettings.js";
 
 type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
@@ -137,9 +138,10 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
       `Cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  let file: DeepPartial<ToolBridgeConfig>;
   try {
     // Notepad and some other Windows editors save UTF-8 with a byte order mark.
-    return JSON.parse(
+    file = JSON.parse(
       configFile.replace(/^\uFEFF/, ""),
     ) as DeepPartial<ToolBridgeConfig>;
   } catch (error: unknown) {
@@ -147,6 +149,11 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
       `Invalid JSON in ${configPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  warnUnknownSettings(configPath, file, {
+    ...DEFAULT_CONFIG,
+    backends: { ...DEFAULT_CONFIG.backends, modelsPath: "" },
+  });
+  return file;
 }
 
 const loadedConfig = loadConfigFromFile();
