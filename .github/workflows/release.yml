@@ -16,10 +16,11 @@ name: release
 #   1. Publish the first version by hand, from the tagged commit:
 #      npm ci && npm publish
 #   2. Shortly before the next release, add a trusted publisher in the package's
-#      settings on npmjs.com: Oct4Pie/toolbridge, workflow release.yml, no
-#      environment, and allow npm publish. It expires if nothing is published
+#      settings on npmjs.com: Oct4Pie/toolbridge, workflow release.yml,
+#      environment npm, and allow npm publish. It expires if nothing is published
 #      through it within 2 days.
-#   3. Set NPM_PUBLISH to "true". From then on, every version tag publishes.
+#   3. Set NPM_PUBLISH to "true". From then on, every version tag publishes
+#      once the owner approves it.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
@@ -196,6 +197,7 @@ jobs:
     if: github.event_name == 'push' && vars.NPM_PUBLISH == 'true'
     needs: release
     runs-on: ubuntu-latest
+    environment: npm # Waits for the owner's approval.
     permissions:
       id-token: write # Proves to npm which workflow is publishing.
     steps:

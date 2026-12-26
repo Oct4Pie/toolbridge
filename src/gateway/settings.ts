@@ -230,7 +230,7 @@ export function loadGatewaySettings(env: Env = process.env): GatewaySettings {
     ),
     defaultCompletionTokens: integer(
       env["GATEWAY_DEFAULT_COMPLETION_TOKENS"],
-      Math.min(256, maxCompletionTokens),
+      Math.min(4096, maxCompletionTokens),
       [1, maxCompletionTokens],
       "default completion tokens",
     ),

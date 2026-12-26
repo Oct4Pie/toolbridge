@@ -128,7 +128,7 @@
     }
   },
   "bin": {
-    "toolbridge": "dist/src/cli.js"
+    "toolbridge-proxy": "dist/src/cli.js"
   },
   "files": [
     "dist/src",

@@ -53,7 +53,11 @@ probe.close();
 await once(probe, "close");
 
 const launcher = npm
-  ? join(folder, "node_modules/.bin", windows ? "toolbridge.cmd" : "toolbridge")
+  ? join(
+      folder,
+      "node_modules/.bin",
+      windows ? "toolbridge-proxy.cmd" : "toolbridge-proxy",
+    )
   : join(folder, windows ? "toolbridge.cmd" : "toolbridge.sh");
 const args = npm ? ["start"] : [];
 const proxy = spawn(

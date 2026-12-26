@@ -54,6 +54,9 @@ runtime IAM role access to the AWS table. Defaults are `us-east-1`, table
 }
 ```
 
+A request without a token limit gets 4,096 completion tokens. All of them count against the key's
+tokens per minute, however short the reply is. `GATEWAY_DEFAULT_COMPLETION_TOKENS` changes the limit.
+
 Use full provider chat URLs. A bare provider ID uses the client-facing model name upstream.
 Provider defaults are OpenAI format, a 4,000 ms attempt budget, a 15,000 ms stream idle
 limit, and one connection retry. Use `streamUsage: true` only on providers that accept

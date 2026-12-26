@@ -850,7 +850,7 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
       messages: original.messages,
       model: "physical",
       stream: false,
-      max_tokens: 256,
+      max_tokens: 4096,
     });
   });
 
