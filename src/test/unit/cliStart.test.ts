@@ -37,7 +37,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-describe("toolbridge start", () => {
+describe("toolbridge-proxy start", () => {
   let dir: string;
 
   beforeEach(() => {
@@ -242,6 +242,6 @@ describe("toolbridge start", () => {
     const { child, exited, output } = run({}, "--help");
     await exited;
     expect(child.exitCode).to.equal(0);
-    expect(output()).to.match(/toolbridge start[^]*toolbridge doctor/);
+    expect(output()).to.match(/toolbridge-proxy start[^]*toolbridge-proxy doctor/);
   });
 });

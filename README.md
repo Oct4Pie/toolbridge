@@ -141,7 +141,7 @@ At 1,800 offered requests/s with local mock providers, all 18,001 requests retur
 
 ## Doctor
 
-`toolbridge doctor` sends tool-call probes to a local inference server and checks the returned names, arguments and stream endings. Recorded runs for Ollama, llama.cpp and vLLM Metal are in the compatibility matrix.
+`toolbridge-proxy doctor` sends tool-call probes to a local inference server and checks the returned names, arguments and stream endings. Recorded runs for Ollama, llama.cpp and vLLM Metal are in the compatibility matrix.
 
 <details>
 <summary>See the matrix</summary>

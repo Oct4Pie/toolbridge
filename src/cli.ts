@@ -16,8 +16,8 @@ import { startDefaults } from "./startDefaults.js";
 
 const usage = `ToolBridge
 
-  toolbridge start     Start the proxy
-  toolbridge doctor    Check how a local inference server handles tool calls
+  toolbridge-proxy start     Start the proxy
+  toolbridge-proxy doctor    Check how a local inference server handles tool calls
 
 start reads .env and config.json from the current folder. Both are optional.
 For a local Ollama, BACKEND_MODE=ollama is enough. For another service, set
@@ -28,12 +28,12 @@ PROXY_HOST=0.0.0.0, or server.defaultHost in config.json.`;
 
 const doctorUsage = `ToolBridge Doctor
 
-  toolbridge doctor --url URL [--model ID] [--json] [--out FILE] [--timeout SECONDS]
-  toolbridge doctor --url URL --out FILE --server NAME --version VERSION --quant QUANT
-                    --template-hash SHA256 --weights-hash SHA256 --profile DESCRIPTION
-  toolbridge doctor recommend --url URL [--model ID] [--timeout SECONDS]
-  toolbridge doctor keygen --key FILE
-  toolbridge doctor upload --url SITE_URL --key FILE --report FILE
+  toolbridge-proxy doctor --url URL [--model ID] [--json] [--out FILE] [--timeout SECONDS]
+  toolbridge-proxy doctor --url URL --out FILE --server NAME --version VERSION --quant QUANT
+                          --template-hash SHA256 --weights-hash SHA256 --profile DESCRIPTION
+  toolbridge-proxy doctor recommend --url URL [--model ID] [--timeout SECONDS]
+  toolbridge-proxy doctor keygen --key FILE
+  toolbridge-proxy doctor upload --url SITE_URL --key FILE --report FILE
 
 recommend finds the better passTools setting of ToolBridge for a model.
 
@@ -292,7 +292,7 @@ async function main() {
   if (command === "doctor") {
     return doctor(args);
   }
-  throw new Error("Unknown command. Run toolbridge --help.");
+  throw new Error("Unknown command. Run toolbridge-proxy --help.");
 }
 
 main().catch((error) => {

@@ -54,7 +54,7 @@ docker build -t toolbridge .
 docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge
 ```
 
-`npm start` and Docker listen on all network interfaces, and `toolbridge start` on `127.0.0.1` only.
+`npm start` and Docker listen on all network interfaces, and `toolbridge-proxy start` on `127.0.0.1` only.
 `PROXY_HOST`, or `server.defaultHost` in `config.json`, sets another address. In Docker, leave
 `PROXY_HOST` unset: with `127.0.0.1`, only the container itself can connect.
 
