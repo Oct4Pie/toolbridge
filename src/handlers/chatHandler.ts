@@ -65,6 +65,23 @@ const headerBackendFormat = (
     : undefined;
 };
 
+/** How many calls to read from a reply. With native tools, it's the backend's. */
+const maxCallsFor = (
+  body: OpenAIRequest | OllamaRequest,
+  passTools: boolean,
+): number | undefined =>
+  !passTools && (body as OpenAIRequest)["parallel_tool_calls"] === false
+    ? 1
+    : undefined;
+
+const keepCalls = (response: OpenAIResponse, maxCalls = Infinity): void => {
+  for (const { message } of response.choices ?? []) {
+    if (message?.tool_calls) {
+      message.tool_calls = message.tool_calls.slice(0, maxCalls);
+    }
+  }
+};
+
 const isExplicitOllamaAuth = (authHeader: string | undefined): boolean => {
   if (!authHeader) {
     return false;
@@ -222,6 +239,7 @@ const chatCompletionsHandler = async (
       ? (requestBody.tools as OpenAITool[])
       : [];
     const streamOptions = (req.body as OpenAIRequest).stream_options;
+    const maxCalls = maxCallsFor(requestBody, passTools);
     const knownToolNames: string[] = extractToolNames(originalTools);
     const responseToolNames =
       (req.body as OpenAIRequest).tool_choice === "none" ? [] : knownToolNames;
@@ -344,6 +362,7 @@ const chatCompletionsHandler = async (
         "chat",
         toolSchemasOf(originalTools),
       )) as OpenAIResponse;
+      keepCalls(finalResponse, maxCalls);
 
       logger.debugJson("[FINAL RESPONSE] Sending to client:", finalResponse);
       noteReply(res, finalResponse);
@@ -371,8 +390,10 @@ const chatCompletionsHandler = async (
         streamOptions?: { include_usage?: boolean };
         clientRequestBody: OpenAIRequest | OllamaRequest;
         onStreamError?: () => void;
+        maxCalls: number | undefined;
       } = {
         clientRequestBody: req.body,
+        maxCalls,
       };
 
       if (streamOptions) {

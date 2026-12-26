@@ -54,6 +54,8 @@ export interface StreamProcessor {
   end(): void;
   closeStream?(message?: string | null): void;
   closeStreamWithError?(errorMessage: string): void;
+  /** Reads only this many calls from the text of a reply. */
+  limitCalls?(maxCalls: number): void;
 }
 
 export interface ToolCallHandlerConfig {
