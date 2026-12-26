@@ -14,6 +14,13 @@ import type { Response } from "express";
 
 type Choice = OpenAIStreamChunk["choices"][number];
 
+/** Where backends put the model's thinking. */
+const THINKING_FIELDS = new Set([
+  "reasoning_content",
+  "reasoning",
+  "reasoning_details",
+]);
+
 interface ChoiceState {
   detector: CallDetector;
   finished: boolean;
@@ -267,6 +274,20 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
     });
   }
 
+  /** One chunk can have the end of the thinking and the start of the text. */
+  private sendThinking(chunk: OpenAIStreamChunk, choice: Choice): void {
+    const delta = Object.fromEntries(
+      Object.entries(choice.delta ?? {}).filter(
+        ([name, value]) =>
+          THINKING_FIELDS.has(name) && String(value ?? "") !== "",
+      ),
+    );
+    if (Object.keys(delta).length > 0) {
+      const thinking = { ...choice, delta, finish_reason: null };
+      this.sendSSE({ ...chunk, choices: [thinking] });
+    }
+  }
+
   private handleChoice(chunk: OpenAIStreamChunk, choice: Choice): void {
     const index = choice.index ?? 0;
     const state = this.stateFor(index);
@@ -277,6 +298,9 @@ export class OpenAISSEStreamProcessor extends BaseStreamProcessor {
     const content = choice.delta?.content;
     const hasText = typeof content === "string" && content !== "";
     if (hasText) {
+      if (!detector.hasCalls) {
+        this.sendThinking(chunk, choice);
+      }
       this.send(detector.add(content), index);
     }
     if (choice.finish_reason) {
