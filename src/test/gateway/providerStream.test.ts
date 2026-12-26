@@ -26,6 +26,7 @@ function observe(format: ProviderFormat, chunks: Uint8Array[]) {
   const controller = new AbortController();
   const output: Uint8Array[] = [];
   const statuses: number[] = [];
+  const providerFailures: boolean[] = [];
   const usages: TokenUsage[] = [];
   let failed = false;
   const source = new ReadableStream<Uint8Array>({
@@ -44,7 +45,10 @@ function observe(format: ProviderFormat, chunks: Uint8Array[]) {
           failed = true;
         },
       },
-      finish: (status) => statuses.push(status),
+      finish: (status, providerFailed = false) => {
+        statuses.push(status);
+        providerFailures.push(providerFailed);
+      },
       answering: () => undefined,
     }))
       output.push(bytes);
@@ -53,6 +57,7 @@ function observe(format: ProviderFormat, chunks: Uint8Array[]) {
     consume,
     usages,
     statuses,
+    providerFailures,
     output,
     get failed() {
       return failed;
@@ -126,11 +131,26 @@ describe("provider stream observation", () => {
     );
     assert.deepEqual(observed.output, []);
     assert.deepEqual(observed.statuses, [502]);
+    assert.deepEqual(observed.providerFailures, [true]);
+  });
+
+  it("doesn't blame the provider for an answer that is too long", async () => {
+    const chunk = Buffer.from(
+      `data: {"choices":[],"text":"${"a".repeat(512 * 1024)}"}\n\n`,
+    );
+    const observed = observe("openai", Array<Buffer>(128).fill(chunk));
+    await assert.rejects(
+      observed.consume(),
+      /Provider stream ended before completion/,
+    );
+    assert.equal(observed.failed, true);
+    assert.deepEqual(observed.statuses, [502]);
+    assert.deepEqual(observed.providerFailures, [false]);
   });
 
   it("ends an active stream at the absolute lifetime even while it receives data", async () => {
     const controller = new AbortController();
-    const statuses: number[] = [];
+    const statuses: unknown[][] = [];
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
       const body = new ReadableStream<Uint8Array>(
@@ -158,7 +178,7 @@ describe("provider stream observation", () => {
           receivedUsage: () => undefined,
           streamFailed: () => undefined,
         },
-        finish: (status) => statuses.push(status),
+        finish: (...status) => statuses.push(status),
         answering: () => undefined,
       });
       let count = 0;
@@ -168,7 +188,7 @@ describe("provider stream observation", () => {
         }
       }, /Provider stream ended before completion/);
       assert.equal(count, Math.floor(600_000 / 900));
-      assert.deepEqual(statuses, [502]);
+      assert.deepEqual(statuses, [[502, false]]);
     } finally {
       mock.timers.reset();
     }
@@ -200,6 +220,7 @@ describe("provider stream observation", () => {
       completionTokens: null,
     });
     assert.deepEqual([...new Set(observed.statuses)], [502]);
+    assert.deepEqual(observed.providerFailures, [true]);
     assert.equal(observed.failed, true);
   });
 });

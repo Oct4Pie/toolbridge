@@ -74,13 +74,20 @@ class StreamFrames {
   private event: string[] = [];
   private eventSize = 0;
   private usage = noUsage();
+  private answered = false;
   completed = false;
+  /** A limit ended the stream after the answer had started. */
+  tooLong = false;
 
   constructor(
     private readonly format: ProviderFormat,
     private readonly acceptUsage: (usage: TokenUsage) => void,
     private readonly answering: () => void,
   ) {}
+
+  limitReached(): void {
+    this.tooLong = this.answered;
+  }
 
   *inspect(
     bytes: Uint8Array | undefined,
@@ -167,6 +174,7 @@ class StreamFrames {
     if (payload["error"] || payload["object"] === "error") {
       throw new Error("Invalid provider stream");
     }
+    this.answered = true;
     this.answering();
     const observed = readUsage(payload, this.format);
     this.usage = {
@@ -204,7 +212,8 @@ async function readChunk(
 interface StreamControl {
   call: StreamCall;
   controller: AbortController;
-  finish(status: number): void;
+  /** `providerFailed` says whether the breaker should count it. */
+  finish(status: number, providerFailed?: boolean): void;
   /** Called for every valid part of the answer. */
   answering(): void;
 }
@@ -215,45 +224,69 @@ interface StreamCall {
   streamFailed: () => void;
 }
 
+async function* providerFrames(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  frames: StreamFrames,
+  idleMs: number,
+  { controller, finish }: StreamControl,
+): AsyncGenerator<Uint8Array> {
+  let totalBytes = 0;
+  while (!frames.completed) {
+    const next = await readChunk(reader, controller, idleMs);
+    if (next.done) {
+      yield* frames.inspect(undefined, finish);
+      break;
+    }
+    totalBytes += next.value.byteLength;
+    if (totalBytes > 64 * 1024 * 1024) {
+      frames.limitReached();
+      throw new Error("Invalid provider stream");
+    }
+    yield* frames.inspect(next.value, finish);
+  }
+  if (!frames.completed) {
+    throw new Error("Incomplete provider stream");
+  }
+}
+
 export async function* trackedStream(
   body: ReadableStream<Uint8Array>,
   provider: ProviderSettings,
-  { call, controller, finish, answering }: StreamControl,
+  control: StreamControl,
 ): AsyncGenerator<Uint8Array> {
+  const { call, controller, finish, answering } = control;
   const reader = body.getReader();
   const frames = new StreamFrames(
     provider.format,
     call.receivedUsage,
     answering,
   );
-  const maxLifetime = setTimeout(() => controller.abort(), 600_000);
-  let totalBytes = 0;
+  const maxLifetime = setTimeout(() => {
+    frames.limitReached();
+    controller.abort();
+  }, 600_000);
+  const source = providerFrames(reader, frames, provider.streamIdleMs, control);
+  // Only errors from reading count. A client that stops reading ends this at
+  // the yield, with an error if it was in the middle of the answer.
+  let failed = false;
   try {
-    while (!frames.completed) {
-      const next = await readChunk(reader, controller, provider.streamIdleMs);
-      if (next.done) {
-        yield* frames.inspect(undefined, finish);
+    for (;;) {
+      const next = await source.next().catch(() => {
+        failed = !call.signal.aborted;
+      });
+      if (!next || next.done) {
         break;
       }
-      totalBytes += next.value.byteLength;
-      if (totalBytes > 64 * 1024 * 1024) {
-        throw new Error("Invalid provider stream");
-      }
-      yield* frames.inspect(next.value, finish);
+      yield next.value;
     }
-    if (!frames.completed) {
-      throw new Error("Incomplete provider stream");
+    if (failed) {
+      call.streamFailed();
+      throw new Error("Provider stream ended before completion");
     }
-  } catch {
-    if (call.signal.aborted) {
-      return;
-    }
-    call.streamFailed();
-    throw new Error("Provider stream ended before completion");
   } finally {
     clearTimeout(maxLifetime);
     if (!frames.completed) {
-      finish(call.signal.aborted ? 499 : 502);
+      finish(failed ? 502 : 499, failed && !frames.tooLong);
     }
     controller.abort();
     await reader.cancel().catch(() => undefined);

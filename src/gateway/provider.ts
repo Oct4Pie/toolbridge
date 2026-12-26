@@ -228,13 +228,13 @@ function streamResult(
     throw new AttemptFailure(502);
   }
   let finished = false;
-  const finish = (status: number): void => {
+  const finish = (status: number, providerFailed = false): void => {
     if (finished) {
       return;
     }
     finished = true;
     stream.complete(
-      status === 499 ? "cancelled" : status === 200 ? "success" : "failure",
+      providerFailed ? "failure" : status === 200 ? "success" : "cancelled",
     );
     stream.finish(status);
   };
