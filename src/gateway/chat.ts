@@ -9,6 +9,7 @@ import {
 } from "./provider.js";
 import { asObject, noUsage, type TokenUsage } from "./providerStream.js";
 
+import type { ReplyCache } from "./cache.js";
 import type { ManagedChat } from "./chatContext.js";
 import type { GatewayKey } from "./identity.js";
 import type { Quota } from "./quota.js";
@@ -21,7 +22,6 @@ import type {
 import type { Telemetry } from "./telemetry.js";
 import type { Context } from "@opentelemetry/api";
 import type { Request } from "express";
-import type { Redis } from "ioredis";
 
 export interface ChatAccounting {
   usage: TokenUsage;
@@ -142,7 +142,7 @@ export async function admit(
 
 export interface ChatServices {
   quota: Quota;
-  redis: Redis;
+  cache: ReplyCache;
   router: ProviderRouter;
   settings: GatewaySettings;
   telemetry: Telemetry;
@@ -158,12 +158,12 @@ interface ChatRequest {
 }
 
 async function readCache(
-  redis: Redis,
+  cache: ReplyCache,
   telemetry: Telemetry,
   key: string,
 ): Promise<ProviderResult | undefined> {
   try {
-    const entry = await redis.get(key);
+    const entry = await cache.read(key);
     if (entry) {
       const value = asObject(JSON.parse(entry));
       if (
@@ -181,6 +181,24 @@ async function readCache(
     telemetry.cache.inc({ outcome: "error" });
   }
   return undefined;
+}
+
+async function writeCache(
+  { cache, telemetry, settings }: ChatServices,
+  key: string,
+  result: ProviderResult,
+): Promise<void> {
+  const value = JSON.stringify(result);
+  if (Buffer.byteLength(value) > 256 * 1024) {
+    return;
+  }
+  try {
+    if (!(await cache.store(key, value, settings.cacheTtlSeconds))) {
+      telemetry.cache.inc({ outcome: "full" });
+    }
+  } catch {
+    telemetry.cache.inc({ outcome: "error" });
+  }
 }
 
 async function prepareBodies(
@@ -252,7 +270,7 @@ function exactCacheKey(
 }
 
 async function dispatchPrepared(
-  { redis, router, settings, telemetry }: ChatServices,
+  services: ChatServices,
   request: ChatRequest,
   {
     bodies,
@@ -264,13 +282,14 @@ async function dispatchPrepared(
     stream: boolean;
   },
 ): Promise<ProviderResult> {
+  const { cache, router, settings, telemetry } = services;
   const { targets, signal, ctx, accounting } = request;
   const cacheKey =
     material === undefined
       ? undefined
       : exactCacheKey(request, settings, material, bodies);
   if (cacheKey) {
-    const hit = await readCache(redis, telemetry, cacheKey);
+    const hit = await readCache(cache, telemetry, cacheKey);
     if (hit) {
       accounting.provider = "cache";
       accounting.usage = { promptTokens: 0, completionTokens: 0 };
@@ -296,14 +315,7 @@ async function dispatchPrepared(
     },
   });
   if (cacheKey) {
-    const value = JSON.stringify(result);
-    if (Buffer.byteLength(value) <= 256 * 1024) {
-      try {
-        await redis.set(cacheKey, value, "EX", settings.cacheTtlSeconds);
-      } catch {
-        telemetry.cache.inc({ outcome: "error" });
-      }
-    }
+    await writeCache(services, cacheKey, result);
   }
   return result;
 }

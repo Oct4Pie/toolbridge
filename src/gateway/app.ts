@@ -15,6 +15,7 @@ import chatCompletionsHandler from "../handlers/chatHandler.js";
 import { createClientAuth, extractClientKey } from "../server/clientAuth.js";
 import { canSendError } from "../utils/http/errorResponseHandler.js";
 
+import { ReplyCache } from "./cache.js";
 import {
   admit,
   createManagedChat,
@@ -190,12 +191,12 @@ const onError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
 
 function readiness(
   identity: IdentityStore,
-  redis: Redis,
+  quota: Quota,
   usage: UsageStore,
 ): RequestHandler {
   return async (_req, res) => {
     try {
-      await Promise.all([identity.ready(), redis.ping(), usage.ready()]);
+      await Promise.all([identity.ready(), quota.ready(), usage.ready()]);
       res.json({ status: "ready" });
     } catch {
       res.status(503).json({ status: "unavailable" });
@@ -252,7 +253,8 @@ export function createGateway(settings: GatewaySettings): {
   const quota = new Quota(redis);
   const router = new ProviderRouter(settings, telemetry);
   const tracker = new RequestTracker(telemetry, usage, quota);
-  const services = { quota, redis, router, settings, telemetry };
+  const cache = new ReplyCache(redis);
+  const services = { quota, cache, router, settings, telemetry };
   const auth = authenticate(identity);
 
   const app = express();
@@ -262,7 +264,7 @@ export function createGateway(settings: GatewaySettings): {
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok" });
   });
-  app.get("/readyz", readiness(identity, redis, usage));
+  app.get("/readyz", readiness(identity, quota, usage));
   if (settings.metricsToken) {
     app.get(
       "/metrics",

@@ -45,6 +45,11 @@ export class Quota {
     this.redis = redis as BucketRedis;
   }
 
+  /** A write, because a full Redis still answers a ping. */
+  async ready(): Promise<void> {
+    await this.redis.set("tb:ready", "1", "EX", 60);
+  }
+
   async admit(
     id: string,
     rpm: number,
