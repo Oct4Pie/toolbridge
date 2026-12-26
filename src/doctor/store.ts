@@ -28,9 +28,13 @@ export async function save(
   const id = digest(JSON.stringify(canonical));
   const state = submitter ? "pending" : "approved";
   const origin = submitter ? "community" : "reference";
+  // A reference report replaces an upload of the same report.
+  const onConflict = submitter
+    ? "DO NOTHING"
+    : "DO UPDATE SET state = 'approved', origin = 'reference', submitter = NULL";
   const result = await client.query<{ state: string }>(
     `INSERT INTO doctor_runs (id, report, started_at, state, origin, submitter)
-     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING state`,
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) ${onConflict} RETURNING state`,
     [id, report, report.startedAt, state, origin, submitter],
   );
   if (result.rows[0]) {

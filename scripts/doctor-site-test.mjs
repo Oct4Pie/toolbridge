@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile as exec } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { sign, createPrivateKey } from "node:crypto";
 import { promisify } from "node:util";
@@ -99,6 +99,20 @@ await writeFile(
 const rejected = await upload();
 await database("reject", rejected.id);
 assert.equal((await get("/api/runs/" + rejected.id)).status, 404);
+
+// A reference report counts, even if someone uploaded it before it was seeded.
+const reference = { ...communityReport, model: "uploaded-before-seeding" };
+await writeFile(reportFile, JSON.stringify(reference));
+const early = await upload();
+assert.equal(early.state, "pending");
+const seeds = resolve(scratch, "seeds");
+await mkdir(seeds);
+await writeFile(resolve(seeds, "run.json"), JSON.stringify(reference));
+await database("seed", seeds);
+const loaded = await get("/api/runs/" + early.id);
+assert.equal(loaded.status, 200);
+assert.equal((await loaded.json()).origin, "reference");
+assert.equal((await upload()).state, "approved");
 console.log(
   `Worker integration passed with ${seeded.length} reference runs, signed uploads, replay, approval, and rejection.`,
 );
