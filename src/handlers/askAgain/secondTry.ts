@@ -1,10 +1,7 @@
 import axios from "axios";
 
 import { logger } from "../../logging/index.js";
-import {
-  extractToolCallsUnified,
-  textBeforeCalls,
-} from "../../parsers/xml/index.js";
+import { findToolCalls } from "../../parsers/callDetector.js";
 import { firstCallIndex } from "../../parsers/xml/utils/markdownFences.js";
 import {
   isRecord,
@@ -57,7 +54,7 @@ export class SecondTry {
 
   hasCall(text: string): boolean {
     const { toolNames, schemas } = this.options;
-    return extractToolCallsUnified(text, toolNames, schemas).length > 0;
+    return findToolCalls(text, toolNames, schemas).calls.length > 0;
   }
 
   /**
@@ -108,7 +105,7 @@ export class SecondTry {
       );
       return found
         ? text
-            .slice(textBeforeCalls(text, toolNames).length)
+            .slice(findToolCalls(text, toolNames).text.length)
             .replace(/^\s*```\w*\s*/, "")
         : undefined;
     } catch (error) {

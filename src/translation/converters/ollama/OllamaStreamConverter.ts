@@ -1,4 +1,4 @@
-import { extractToolCallUnified } from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
 import {
   isRecord,
   isGenericMessageRole,
@@ -168,11 +168,11 @@ export class OllamaStreamConverter {
         knownToolNames.length > 0 &&
         responseContent
       ) {
-        const extracted = extractToolCallUnified(
+        const [extracted] = findToolCalls(
           responseContent,
           knownToolNames,
           context.toolSchemas,
-        );
+        ).calls;
         if (extracted?.name) {
           const toolCallId = generateId("toolcall");
           const delta = genericChunk.choices[0]?.delta;

@@ -1,9 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
-
-import type { ToolCallDetectionResult } from "../../../types/index.js";
+import { startOf } from "../../utils/toolCalls.js";
 
 const knownToolNames: string[] = [
   "search",
@@ -41,28 +39,10 @@ describe("XML Tool Call Detection - General Tests", function () {
   function testToolCallDetection(
     testName: string,
     content: string,
-    expectedIsPotential: boolean,
-    expectedMightBeToolCall: boolean,
-    expectedIsComplete: boolean = false,
+    expected: string,
   ): void {
     it(testName, function () {
-      const result: ToolCallDetectionResult = detectPotentialToolCall(
-        content,
-        knownToolNames,
-      );
-
-      expect(result.isPotential).to.equal(
-        expectedIsPotential,
-        "isPotential should match expected value",
-      );
-      expect(result.mightBeToolCall).to.equal(
-        expectedMightBeToolCall,
-        "mightBeToolCall should match expected value",
-      );
-      expect(result.isCompletedXml).to.equal(
-        expectedIsComplete,
-        "isCompletedXml should match expected value",
-      );
+      expect(startOf(content, knownToolNames)).to.equal(expected);
     });
   }
 
@@ -170,115 +150,86 @@ discussing the topic and providing more information to the reader.`;
   testData.toolInLongText = toolInLongText;
 
   describe("Non-tool content", function () {
-    testToolCallDetection("Plain text", testData.plainText, false, false);
-    testToolCallDetection("HTML content", testData.htmlContent, false, false);
+    testToolCallDetection("Plain text", testData.plainText, "text");
+    testToolCallDetection("HTML content", testData.htmlContent, "text");
     testToolCallDetection(
       "Markdown with HTML",
       testData.markdownWithHtml,
-      false,
-      false,
+      "text",
     );
     testToolCallDetection(
       "Text with angle brackets",
       testData.textWithAngles,
-      false,
-      false,
+      "text",
     );
     testToolCallDetection(
       "Nested non-tool tags",
       testData.nestedNonToolTags,
-      false,
-      false,
+      "text",
     );
     testToolCallDetection(
       "Similar but non-tool tag",
       testData.similarNonToolTag,
-      false,
-      false,
+      "text",
     );
     testToolCallDetection(
       "Regular XML tag (not a tool)",
       testData.vscodeCell,
-      false,
-      false,
-    );
-    testToolCallDetection(
-      "XML with namespace",
-      testData.xmlWithNamespace,
-      false,
-      false,
+      "text",
     );
     testToolCallDetection(
       "Incomplete XML start (buffered for streaming)",
       testData.incompleteXmlStart,
-      true,
-      true,
+      "maybe a call",
     );
   });
 
   describe("Valid tool calls", function () {
     testToolCallDetection(
+      "Tool with a namespace",
+      testData.xmlWithNamespace,
+      "call search",
+    );
+    testToolCallDetection(
       "Complete tool call",
       testData.validToolCall,
-      true,
-      true,
-      true,
+      "call analyze",
     );
     testToolCallDetection(
       "Self-closing tool call",
       testData.selfClosingToolCall,
-      true,
-      true,
-      true,
+      "call get_errors",
     );
     testToolCallDetection(
       "Tool call with attributes",
       testData.toolWithAttributes,
-      true,
-      true,
-      true,
+      "call run_code",
     );
     testToolCallDetection(
       "Tool call with XML special chars",
       testData.toolWithSpecialChars,
-      true,
-      true,
-      true,
+      "call analyze",
     );
     testToolCallDetection(
       "Tool with CDATA section",
       testData.toolWithCDATA,
-      true,
-      true,
-      true,
+      "call run_code",
     );
-    testToolCallDetection(
-      "Tool in text",
-      testData.toolInText,
-      true,
-      true,
-      true,
-    );
+    testToolCallDetection("Tool in text", testData.toolInText, "call analyze");
     testToolCallDetection(
       "Multiple tool calls",
       testData.multipleToolCalls,
-      true,
-      true,
-      true,
+      "call analyze",
     );
     testToolCallDetection(
       "Tool in code block",
       testData.toolInCodeBlock,
-      true,
-      true,
-      true,
+      "call search",
     );
     testToolCallDetection(
       "Tool in long text",
       testData.toolInLongText ?? "",
-      true,
-      true,
-      true,
+      "call analyze",
     );
   });
 
@@ -286,16 +237,12 @@ discussing the topic and providing more information to the reader.`;
     testToolCallDetection(
       "Incomplete tool call",
       testData.incompleteToolCall,
-      true,
-      true,
-      false,
+      "maybe a call",
     );
     testToolCallDetection(
       "Invalid XML tool call",
       testData.invalidXmlToolCall,
-      true,
-      true,
-      false,
+      "maybe a call",
     );
   });
 });

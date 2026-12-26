@@ -1,9 +1,7 @@
 import { expect } from "chai";
 
-import {
-  extractToolCallUnified,
-  extractToolCallsUnified,
-} from "../../../parsers/xml/utils/unifiedToolExtraction.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 describe("Unified Tool Extraction", function () {
   const knownToolNames = ["create_file", "read_file", "search", "run_code"];
@@ -17,7 +15,7 @@ describe("Unified Tool Extraction", function () {
   </create_file>
 </toolbridge_calls>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("create_file");
@@ -33,7 +31,7 @@ describe("Unified Tool Extraction", function () {
   <content>Hello, world!</content>
 </create_file>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("create_file");
@@ -51,7 +49,7 @@ describe("Unified Tool Extraction", function () {
   </create_file>
 </toolbridge_calls>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("create_file");
@@ -66,7 +64,7 @@ describe("Unified Tool Extraction", function () {
   <content>Test content</content>
 </create_file>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("create_file");
@@ -78,7 +76,7 @@ describe("Unified Tool Extraction", function () {
 </search>
 That's my search query!`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("search");
@@ -89,15 +87,13 @@ That's my search query!`;
     it("return null for non-tool content", function () {
       const content = "This is just plain text without any tool calls.";
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.be.null;
     });
 
     it("return null for empty content", function () {
-      expect(extractToolCallUnified("", knownToolNames)).to.be.null;
-      expect(extractToolCallUnified(null, knownToolNames)).to.be.null;
-      expect(extractToolCallUnified(undefined, knownToolNames)).to.be.null;
+      expect(firstCall("", knownToolNames)).to.be.null;
     });
 
     it("return null for unknown tool names", function () {
@@ -105,7 +101,7 @@ That's my search query!`;
   <param>value</param>
 </unknown_tool>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.be.null;
     });
@@ -123,7 +119,7 @@ That's my search query!`;
   </read_file>
 </toolbridge_calls>`;
 
-      const results = extractToolCallsUnified(content, knownToolNames);
+      const results = findToolCalls(content, knownToolNames).calls;
 
       expect(results).to.have.lengthOf(2);
       expect(results[0]?.name).to.equal("create_file");
@@ -139,7 +135,7 @@ That's my search query!`;
   <filePath>file2.txt</filePath>
 </read_file>`;
 
-      const results = extractToolCallsUnified(content, knownToolNames);
+      const results = findToolCalls(content, knownToolNames).calls;
 
       expect(results).to.have.lengthOf(2);
       expect(results[0]?.name).to.equal("create_file");
@@ -149,19 +145,14 @@ That's my search query!`;
     it("return empty array for non-tool content", function () {
       const content = "This is just plain text.";
 
-      const results = extractToolCallsUnified(content, knownToolNames);
+      const results = findToolCalls(content, knownToolNames).calls;
 
       expect(results).to.be.an("array").that.is.empty;
     });
 
     it("return empty array for null/empty content", function () {
-      expect(extractToolCallsUnified("", knownToolNames)).to.be.an("array").that
-        .is.empty;
-      expect(extractToolCallsUnified(null, knownToolNames)).to.be.an("array")
-        .that.is.empty;
-      expect(extractToolCallsUnified(undefined, knownToolNames)).to.be.an(
-        "array",
-      ).that.is.empty;
+      expect(findToolCalls("", knownToolNames).calls).to.be.an("array").that.is
+        .empty;
     });
   });
 
@@ -169,7 +160,7 @@ That's my search query!`;
     it("handle JSON parameters in tool calls", function () {
       const content = `<run_code>{"language":"python","code":"print('hello')"}</run_code>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("run_code");
@@ -181,7 +172,7 @@ That's my search query!`;
   <content><html><body><h1>Hello</h1></body></html></content>
 </create_file>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("create_file");
@@ -196,7 +187,7 @@ That's my search query!`;
   </create_file>
 </toolbridge_calls>`;
 
-      const result = extractToolCallUnified(content, knownToolNames);
+      const result = firstCall(content, knownToolNames);
 
       expect(result).to.not.be.null;
       expect(result?.name).to.equal("create_file");

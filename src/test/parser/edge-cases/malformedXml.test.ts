@@ -2,48 +2,19 @@ import assert from "assert";
 
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
 describe("Tool Parser - Malformed XML Edge Cases", () => {
-  it("handle missing closing tool tag", () => {
+  it("not run a call that never ends", () => {
     const text = "Some text <tool_name><param1>value1<param2>value2</param2>";
-
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
-
-    assert.notStrictEqual(
-      result,
-      null,
-      "Parser should attempt to fix missing closing tags",
-    );
-    assert.strictEqual(
-      (result as ExtractedToolCall).name,
-      "tool_name",
-      "Tool name should be correctly extracted when XML is fixed",
-    );
-    assert.strictEqual(
-      ((result as ExtractedToolCall).arguments as Record<string, unknown>)[
-        "param2"
-      ],
-      "value2",
-      "Properly closed parameter is extracted",
-    );
-    assert.ok(
-      !((result as ExtractedToolCall).arguments as Record<string, unknown>)[
-        "param1"
-      ],
-      "Unclosed parameter is excluded from result",
-    );
+    assert.strictEqual(firstCall(text, ["tool_name"]), null);
   });
 
   it("handle missing closing parameter tag", () => {
     const text = "Some text <tool_name><param>value</tool_name>";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     assert.notStrictEqual(
       result,
@@ -64,9 +35,7 @@ describe("Tool Parser - Malformed XML Edge Cases", () => {
 
   it("handle mismatched parameter tags", () => {
     const text = "Some text <tool_name><param1>value</param2></tool_name>";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     assert.notStrictEqual(
       result,
@@ -87,9 +56,7 @@ describe("Tool Parser - Malformed XML Edge Cases", () => {
 
   it("handle invalid characters in tag names (if parser rejects)", () => {
     const text = "Some text <tool name><param>value</param></tool name>";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool name"]);
 
     assert.strictEqual(
       result,
@@ -101,9 +68,7 @@ describe("Tool Parser - Malformed XML Edge Cases", () => {
   it("handle attributes in tool tags (should be ignored)", () => {
     const text =
       'Some text <tool_name attr="xyz"><param>value</param></tool_name>';
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     assert.ok(result, "Tool call with attributes should be parsed");
     assert.strictEqual(
@@ -121,7 +86,7 @@ describe("Tool Parser - Malformed XML Edge Cases", () => {
   it("handle unclosed parameter tag within a valid tool call structure", () => {
     const text =
       "Text before <my_tool><param1>value1<param2>value2</param2></my_tool> Text after";
-    const result: ExtractedToolCall | null = extractToolCall(text, ["my_tool"]);
+    const result: ExtractedToolCall | null = firstCall(text, ["my_tool"]);
 
     assert.notStrictEqual(
       result,
@@ -152,7 +117,7 @@ describe("Tool Parser - Malformed XML Edge Cases", () => {
     const text =
       "Outer text <outer_tool><inner_tool><param>value</param></inner_tool></outer_tool>";
 
-    const result: ExtractedToolCall | null = extractToolCall(text, [
+    const result: ExtractedToolCall | null = firstCall(text, [
       "outer_tool",
       "inner_tool",
     ]);

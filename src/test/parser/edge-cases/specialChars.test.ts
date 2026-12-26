@@ -2,7 +2,7 @@ import assert from "assert";
 
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -17,9 +17,7 @@ interface ToolCallResult {
 describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
   it("handle parameter value with XML entities", () => {
     const text = `Text <tool_name><param><value> & "quotes'</param></tool_name> After`;
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result?.name === "tool_name") {
       assert.strictEqual(
@@ -61,9 +59,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
   it("handle parameter value with angle brackets (unescaped - potentially problematic)", () => {
     const text =
       "Text <tool_name><param>some <tag> here</param></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result?.name === "tool_name") {
       assert.strictEqual(
@@ -108,9 +104,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
   it("handle parameter value with CDATA section", () => {
     const text =
       'Text <tool_name><param><![CDATA[<value> & "unescaped" content]]></param></tool_name> After';
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     assert.ok(result, "Result should not be null");
     assert.strictEqual(result.name, "tool_name", "Tool name should be correct");
@@ -125,9 +119,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
   it("handle parameter value with mixed CDATA and regular text", () => {
     const text =
       "Text <tool_name><param>Regular text <![CDATA[<cdata>]]> more text</param></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     assert.ok(result, "Result should not be null");
     assert.strictEqual(result.name, "tool_name", "Tool name should be correct");
@@ -142,9 +134,7 @@ describe("Tool Parser - Special Characters and CDATA Edge Cases", () => {
   it("handle parameter value with newline characters", () => {
     const text =
       "Text <tool_name><param>Line 1\nLine 2\r\nLine 3</param></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result?.name === "tool_name") {
       assert.strictEqual(

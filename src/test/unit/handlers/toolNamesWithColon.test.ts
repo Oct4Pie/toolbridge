@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
 
-import { CallDetector } from "../../../handlers/stream/components/callDetector.js";
-import {
-  extractToolCallsUnified,
-  toolSchemasOf,
-} from "../../../parsers/xml/index.js";
-
-import type { ExtractedToolCall } from "../../../types/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { toolSchemasOf } from "../../../parsers/xml/index.js";
+import { streamedCalls } from "../../utils/toolCalls.js";
 
 const schemasFor = (names: string[]) =>
   toolSchemasOf(
@@ -19,22 +15,14 @@ const schemasFor = (names: string[]) =>
     })),
   );
 
-const streamed =
-  (size: number) =>
-  (reply: string, names: string[]): ExtractedToolCall[] => {
-    const detector = new CallDetector(names, schemasFor(names));
-    const calls: ExtractedToolCall[] = [];
-    for (let at = 0; at < reply.length; at += size) {
-      calls.push(...detector.add(reply.slice(at, at + size)).calls);
-    }
-    return [...calls, ...detector.finish().calls];
-  };
+const streamed = (size: number) => (reply: string, names: string[]) =>
+  streamedCalls(reply, size, names, schemasFor(names));
 
 const ways = [
   [
     "not streamed",
     (reply: string, names: string[]) =>
-      extractToolCallsUnified(reply, names, schemasFor(names)),
+      findToolCalls(reply, names, schemasFor(names)).calls,
   ],
   ["streamed", streamed(3)],
   ["streamed in one piece", streamed(10_000)],
@@ -44,7 +32,7 @@ const call = (tag: string, q = "7"): string => `<${tag}><q>${q}</q></${tag}>`;
 
 describe("Tool names with a colon", () => {
   it("still reads a tag with a namespace before the tool's name", () => {
-    assert.deepEqual(extractToolCallsUnified(call("tool:search"), ["search"]), [
+    assert.deepEqual(findToolCalls(call("tool:search"), ["search"]).calls, [
       { name: "search", arguments: { q: 7 } },
     ]);
   });

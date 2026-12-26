@@ -1,46 +1,21 @@
 import assert from "node:assert/strict";
 
-import {
-  attemptPartialToolCallExtraction,
-  extractToolCallUnified,
-  extractToolCallsUnified,
-} from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { firstCall, streamedCalls } from "../../utils/toolCalls.js";
 
-import type {
-  ExtractedToolCall,
-  PartialToolCallState,
-} from "../../../types/index.js";
+import type { ExtractedToolCall } from "../../../types/index.js";
 
 const TOOLS = ["run", "write"];
 
-/** The first calls a stream processor would pass on. */
-const streamed =
-  (pieceSize: number) =>
-  (reply: string): ExtractedToolCall[] => {
-    let buffer = "";
-    let state: PartialToolCallState | null = null;
-    for (let at = 0; at < reply.length; at += pieceSize) {
-      buffer += reply.slice(at, at + pieceSize);
-      const result = attemptPartialToolCallExtraction(buffer, TOOLS, state, {
-        final: at + pieceSize >= reply.length,
-      });
-      if (result.complete) {
-        return result.toolCalls ?? [];
-      }
-      state = result.partialState ?? null;
-      if (!state?.mightBeToolCall) {
-        buffer = "";
-      }
-    }
-    return [];
-  };
+const streamed = (size: number) => (reply: string) =>
+  streamedCalls(reply, size, TOOLS);
 
 const READERS: Array<[string, (reply: string) => ExtractedToolCall[]]> = [
-  ["whole", (reply) => extractToolCallsUnified(reply, TOOLS)],
+  ["whole", (reply) => findToolCalls(reply, TOOLS).calls],
   [
     "single",
     (reply) => {
-      const call = extractToolCallUnified(reply, TOOLS);
+      const call = firstCall(reply, TOOLS);
       return call ? [call] : [];
     },
   ],

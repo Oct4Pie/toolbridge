@@ -2,14 +2,6 @@ import type { OpenAITool } from "./openai.js";
 
 export type RequestFormat = "openai" | "ollama";
 
-export interface ToolCallDetectionResult {
-  isPotential: boolean;
-  isCompletedXml: boolean;
-  rootTagName: string | null;
-  confidence: number;
-  mightBeToolCall: boolean;
-}
-
 /** Each tool's `parameters` schema, by lower-case tool name. */
 export type ToolSchemas = ReadonlyMap<string, Record<string, unknown>>;
 
@@ -112,31 +104,4 @@ export interface TextBefore {
   code: string;
   /** Backticks at the end, which more of them may follow. */
   ticks: string;
-}
-
-export interface PartialToolCallState {
-  rootTag: string | null;
-  isPotential: boolean;
-  mightBeToolCall: boolean;
-  buffer: string;
-  identifiedToolName: string | null;
-  thinkCarry?: string;
-  /** Nothing can complete the call before one of these arrives. */
-  closingTags?: string[];
-  /** The end of the text so far, where such a tag may have started. */
-  tail?: string;
-  before?: TextBefore;
-}
-
-export interface PartialExtractionResult {
-  complete: boolean;
-  /** Whether the call is in a format of the model's own. */
-  isKnownFormat?: boolean;
-  toolCall?: ExtractedToolCall;
-  toolCalls?: ExtractedToolCall[];
-  content?: string;
-  startIndex?: number;
-  partialState?: PartialToolCallState;
-  /** Where a call may start in text that can be passed on up to there. */
-  heldFrom?: number;
 }

@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -158,7 +158,7 @@ describe("XML Utils", function () {
           ? [testCase.expected.name]
           : [];
 
-        const result = extractToolCall(testCase.input, knownToolNames);
+        const result = firstCall(testCase.input ?? "", knownToolNames);
 
         if (testCase.expected === null) {
           expect(result).to.be.null;

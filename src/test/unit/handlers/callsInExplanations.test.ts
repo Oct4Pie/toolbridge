@@ -1,45 +1,18 @@
 import assert from "node:assert/strict";
 
-import {
-  attemptPartialToolCallExtraction,
-  extractToolCallsUnified,
-} from "../../../parsers/xml/index.js";
+import { streamedCalls } from "../../utils/toolCalls.js";
 
 const tools = ["get_time", "get_weather"];
 const paris = { name: "get_weather", arguments: { city: "Paris" } };
 const utc = { name: "get_time", arguments: { zone: "UTC" } };
 const call = 'get_weather({"city":"Paris"})';
 
-const whole = (reply: string) => extractToolCallsUnified(reply, tools);
-
-/** The calls in a reply that arrives in one piece, or in small ones. */
-const streamed = (size: number) => (reply: string) => {
-  let buffer = "";
-  let state = null;
-  for (let i = 0; i < reply.length; i += size) {
-    const added = reply.slice(i, i + size);
-    buffer += added;
-    const result = attemptPartialToolCallExtraction(buffer, tools, state, {
-      added,
-    });
-    if (result.complete) {
-      return result.toolCalls ?? [];
-    }
-    state = result.partialState ?? null;
-    if (!state?.mightBeToolCall) {
-      buffer = "";
-    }
-  }
-  const last = attemptPartialToolCallExtraction(buffer, tools, state, {
-    final: true,
-  });
-  return last.toolCalls ?? [];
-};
+const readIn = (size: number) => (reply: string) =>
+  streamedCalls(reply, size, tools);
 
 const ways = [
-  ["not streamed", whole],
-  ["streamed", streamed(4)],
-  ["streamed in one piece", streamed(10_000)],
+  ["in pieces", readIn(4)],
+  ["whole", readIn(10_000)],
 ] as const;
 
 describe("A call written as name({...})", () => {
@@ -71,27 +44,28 @@ describe("A call written as name({...})", () => {
         ]);
         assert.deepEqual(read(`Sure. <toolbridge_calls>\n${call}\n`), [paris]);
       });
+
+      it("is a call if it is the whole reply", () => {
+        for (const reply of [
+          call,
+          `\n${call};\n`,
+          `\`${call}\``,
+          `\`\`\`python\n${call}\n\`\`\``,
+          `<think>Weather, then.</think>${call}`,
+          'get_weather {"city":"Paris"}',
+          "get_weather({city: 'Paris'})",
+        ]) {
+          assert.deepEqual(read(reply), [paris], reply);
+        }
+        const two = `${call}\nget_time({"zone":"UTC"})`;
+        assert.deepEqual(read(two), [paris, utc]);
+      });
     });
   }
 
-  it("is a call if it is the whole reply", () => {
-    for (const reply of [
-      call,
-      `\n${call};\n`,
-      `\`${call}\``,
-      `\`\`\`python\n${call}\n\`\`\``,
-      `<think>Weather, then.</think>${call}`,
-      'get_weather {"city":"Paris"}',
-      "get_weather({city: 'Paris'})",
-    ]) {
-      assert.deepEqual(whole(reply), [paris], reply);
-    }
-    assert.deepEqual(whole(`${call}\nget_time({"zone":"UTC"})`), [paris, utc]);
-  });
-
   it("keeps valid JSON as it is written", () => {
     const args = { note: "it's at 10:30", url: "https://a.b/c" };
-    assert.deepEqual(whole(`get_time(${JSON.stringify(args)})`), [
+    assert.deepEqual(readIn(4)(`get_time(${JSON.stringify(args)})`), [
       { name: "get_time", arguments: args },
     ]);
   });

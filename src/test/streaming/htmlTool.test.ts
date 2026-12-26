@@ -1,73 +1,10 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../handlers/toolCallHandler.js";
-import { extractToolCall } from "../../parsers/xml/index.js";
-
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../types/index.js";
+import { streamedCalls } from "../utils/toolCalls.js";
 
 describe("HtmlTool Tests", function () {
-  class MockProcessor {
-    public toolCallBuffer: string;
-    private readonly knownToolNames: string[];
-    public isPotentialToolCall: boolean;
-    public results: ExtractedToolCall[];
-
-    constructor() {
-      this.toolCallBuffer = "";
-      this.knownToolNames = [
-        "insert_edit_into_file",
-        "create_file",
-        "test_tool",
-      ];
-      this.isPotentialToolCall = false;
-      this.results = [];
-    }
-
-    processChunk(chunk: Buffer | string): void {
-      const chunkStr = chunk.toString();
-
-      this.toolCallBuffer += chunkStr;
-
-      try {
-        const detected: ToolCallDetectionResult = detectPotentialToolCall(
-          this.toolCallBuffer,
-          this.knownToolNames,
-        );
-
-        this.isPotentialToolCall =
-          detected.isPotential && detected.mightBeToolCall;
-
-        if (this.isPotentialToolCall) {
-          try {
-            const extracted: ExtractedToolCall | null = extractToolCall(
-              this.toolCallBuffer,
-            );
-            if (extracted) {
-              this.results.push(extracted);
-              this.toolCallBuffer = "";
-              this.isPotentialToolCall = false;
-            }
-          } catch (_error: unknown) {
-            const error =
-              _error instanceof Error ? _error : new Error(String(_error));
-            console.log("Expected extraction error in test:", error.message);
-          }
-        }
-      } catch (_error: unknown) {
-        const error =
-          _error instanceof Error ? _error : new Error(String(_error));
-        console.log("Error processing chunk in test:", error.message);
-      }
-    }
-  }
-
   it("process HTML chunks", function () {
-    const processor = new MockProcessor();
-
     const chunks: string[] = [
       `Here's a simple HTML document:`,
       `\n<create_file>`,
@@ -86,20 +23,14 @@ describe("HtmlTool Tests", function () {
       `\n</create_file>`,
     ];
 
-    chunks.forEach((chunk) => processor.processChunk(chunk));
-
-    expect(processor.toolCallBuffer).to.be.a("string");
-
-    if (processor.results.length > 0) {
-      const firstResult = processor.results[0];
-      if (firstResult) {
-        expect(firstResult.name).to.equal("create_file");
-      }
-    } else {
-      expect(processor.toolCallBuffer).to.include("<create_file>");
-      expect(processor.toolCallBuffer).to.include("</create_file>");
-      expect(processor.toolCallBuffer).to.include("<filePath>");
-      expect(processor.toolCallBuffer).to.include("</filePath>");
+    const content = chunks.join("");
+    for (const size of [1, 10, content.length]) {
+      const calls = streamedCalls(content, size, ["test_tool", "create_file"]);
+      expect(calls.map(({ name }) => name)).to.deep.equal(["create_file"]);
+      expect(calls[0]?.arguments).to.have.property(
+        "filePath",
+        "/test/index.html",
+      );
     }
   });
 });

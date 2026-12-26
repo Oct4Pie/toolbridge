@@ -1,11 +1,11 @@
 import { Readable } from "node:stream";
 
+import { CallDetector } from "../../parsers/callDetector.js";
 import {
   isRecord,
   type UnknownRecord,
 } from "../../translation/utils/typeGuards.js";
 import { CallFinder } from "../../utils/http/callFinder.js";
-import { CallDetector } from "../stream/components/callDetector.js";
 
 import {
   DONE,

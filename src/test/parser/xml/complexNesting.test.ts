@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -31,7 +31,7 @@ describe("Complex XML Nesting Tests", function () {
       </query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       deeplyNestedXml,
       knownToolNames,
     );
@@ -63,7 +63,7 @@ describe("Complex XML Nesting Tests", function () {
       ]]></code>
     </run_code>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       mixedContentXml,
       knownToolNames,
     );
@@ -93,7 +93,7 @@ describe("Complex XML Nesting Tests", function () {
       <query>How to handle &lt;div&gt; &amp; &quot;quotes&quot; in HTML &apos;safely&apos;</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       specialCharsXml,
       knownToolNames,
     );
@@ -116,7 +116,7 @@ describe("Complex XML Nesting Tests", function () {
       <query>javascript promises</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       multipleToolCallsXml,
       knownToolNames,
     );
@@ -136,7 +136,7 @@ describe("Complex XML Nesting Tests", function () {
       <query language="en">best practices for API design</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       xmlWithAttributes,
       knownToolNames,
     );
@@ -167,7 +167,7 @@ describe("Complex XML Nesting Tests", function () {
       </code>
     </run_code>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       escapedXmlInParams,
       knownToolNames,
     );
@@ -198,7 +198,7 @@ describe("Complex XML Nesting Tests", function () {
     </tool:search>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         xmlWithNamespaceLikePrefixes,
         knownToolNames,
       );

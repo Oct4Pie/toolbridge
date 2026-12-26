@@ -1,11 +1,8 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import {
-  extractToolCallUnified,
-  extractToolCallsUnified,
-} from "../../../parsers/xml/index.js";
-import { detectPotentialToolCall } from "../../../parsers/xml/utils/toolCallDetection.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { firstCall, startOf } from "../../utils/toolCalls.js";
 
 interface Tool {
   type: "function";
@@ -36,7 +33,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       }
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         bomb,
         tools.map((t) => t.function.name),
       );
@@ -54,7 +51,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       `;
 
       const tools = createTools("search");
-      extractToolCallUnified(
+      firstCall(
         xml,
         tools.map((t) => t.function.name),
       );
@@ -74,7 +71,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
 
       const wrapped = `<search><query>${xml}</query></search>`;
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         wrapped,
         tools.map((t) => t.function.name),
       );
@@ -89,7 +86,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
         'Here is the result: <search><query>test"}}]}]}}</query></search>';
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -104,7 +101,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
         '<search><query>{"key": "value", "nested": {"a": 1}}</query></search>';
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -117,7 +114,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = "<search><query>{{{invalid{{{</query></search>";
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -134,7 +131,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = "<search><query>test\x00null\x00byte</query></search>";
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -146,7 +143,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = "<search><query>\x01\x02\x03\x1f\x7f</query></search>";
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -159,7 +156,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
         "<search><query>normal\ttab\nnewline\rcarriage</query></search>";
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -174,7 +171,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = `<${longName}><param>value</param></${longName}>`;
 
       const tools = createTools(longName);
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -188,7 +185,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = `<${specialName}><p>v</p></${specialName}>`;
 
       const tools = createTools(specialName);
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -202,7 +199,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const tools = createTools("", "search");
       const content = "<search><query>test</query></search>";
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name).filter((n) => n),
       );
@@ -213,7 +210,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const tools = [...createTools("search"), ...createTools("search")];
       const content = "<search><query>test</query></search>";
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -224,7 +221,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const tools = createTools("search");
       const content = "<Search><Query>test</Query></Search>";
 
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -239,7 +236,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
         "<search><query><script>alert(1)</script></query></search>";
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -256,7 +253,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = "<search><query>'; DROP TABLE users; --</query></search>";
 
       const tools = createTools("search");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -270,7 +267,7 @@ describe("Edge Case & Adversarial Input Tests", function () {
       const content = "<read_file><path>../../../etc/passwd</path></read_file>";
 
       const tools = createTools("read_file");
-      const result = extractToolCallUnified(
+      const result = firstCall(
         content,
         tools.map((t) => t.function.name),
       );
@@ -287,10 +284,10 @@ describe("Edge Case & Adversarial Input Tests", function () {
         "<search><query>first</query></search> some text <run_code><code>console.log(1)</code></run_code>";
 
       const tools = createTools("search", "run_code");
-      const results = extractToolCallsUnified(
+      const results = findToolCalls(
         content,
         tools.map((t) => t.function.name),
-      );
+      ).calls;
 
       expect(results.length).to.be.at.least(1);
     });
@@ -303,10 +300,10 @@ describe("Edge Case & Adversarial Input Tests", function () {
       `;
 
       const tools = createTools("search", "run_code");
-      const results = extractToolCallsUnified(
+      const results = findToolCalls(
         content,
         tools.map((t) => t.function.name),
-      );
+      ).calls;
 
       expect(results.length).to.be.at.least(1);
     });
@@ -315,23 +312,17 @@ describe("Edge Case & Adversarial Input Tests", function () {
   describe("Potential Tool Call Detection", function () {
     it("detect potential incomplete tool call", function () {
       const content = "I'm going to search <sear";
-      const result = detectPotentialToolCall(content, ["search"]);
-
-      expect(result.mightBeToolCall).to.be.true;
+      expect(startOf(content, ["search"])).to.equal("maybe a call");
     });
 
     it("not detect HTML as tool call", function () {
       const content = "<div><span>HTML content</span></div>";
-      const result = detectPotentialToolCall(content, ["search"]);
-
-      expect(result.mightBeToolCall).to.be.false;
+      expect(startOf(content, ["search"])).to.equal("text");
     });
 
     it("detect actual tool call as complete", function () {
       const content = "<search><query>test</query></search>";
-      const result = detectPotentialToolCall(content, ["search"]);
-
-      expect(result.isCompletedXml).to.be.true;
+      expect(startOf(content, ["search"])).to.equal("call search");
     });
   });
 });

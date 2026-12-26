@@ -144,14 +144,14 @@ export class TextReader {
   }
 
   /** The object or array here. More can't help before `close` arrives. */
-  json(close?: string): unknown {
+  json(close?: string, parse = parseJson): unknown {
     const end = jsonEnd(this.text, this.pos);
     if (end < 0) {
       this.ranOut = true;
       this.waitFor = close === undefined ? [] : [close];
       return undefined;
     }
-    const value = parseJson(this.text.slice(this.pos, end));
+    const value = parse(this.text.slice(this.pos, end));
     this.pos = end;
     return value;
   }
