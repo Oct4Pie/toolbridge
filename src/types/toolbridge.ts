@@ -131,6 +131,15 @@ export interface InternalStreamChunk {
   };
 }
 
+/** What came before the text that is looked at next. */
+export interface TextBefore {
+  hasText: boolean;
+  /** The backticks that opened a code span or block, if it is still open. */
+  code: string;
+  /** Backticks at the end, which more of them may follow. */
+  ticks: string;
+}
+
 export interface PartialToolCallState {
   rootTag: string | null;
   isPotential: boolean;
@@ -142,10 +151,13 @@ export interface PartialToolCallState {
   closingTags?: string[];
   /** The end of the text so far, where such a tag may have started. */
   tail?: string;
+  before?: TextBefore;
 }
 
 export interface PartialExtractionResult {
   complete: boolean;
+  /** Whether the call is in a format of the model's own. */
+  isKnownFormat?: boolean;
   toolCall?: ExtractedToolCall;
   toolCalls?: ExtractedToolCall[];
   content?: string;

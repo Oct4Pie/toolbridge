@@ -28,7 +28,7 @@ interface FoundCalls {
   end: number;
 }
 
-const resetState = (thinkCarry: string): PartialToolCallState => ({
+export const resetState = (thinkCarry: string): PartialToolCallState => ({
   rootTag: null,
   isPotential: false,
   mightBeToolCall: false,
@@ -178,11 +178,13 @@ const closingTagsFor = (
     : undefined;
 };
 
-const tailFor = (text: string, closingTags: string[]): string =>
-  text.slice(1 - Math.max(...closingTags.map((tag) => tag.length)));
+export const tailFor = (text: string, closingTags: string[]): string => {
+  const longest = Math.max(1, ...closingTags.map((tag) => tag.length));
+  return text.slice(text.length - Math.min(longest - 1, text.length));
+};
 
 /** The new state if the added text can't have completed the call. */
-const stillOpen = (
+export const stillOpen = (
   content: string,
   added: string,
   state: PartialToolCallState,
@@ -202,16 +204,7 @@ export const attemptPartialToolCallExtraction = (
   previousState: PartialToolCallState | null,
   extractors: CallExtractors,
   final = false,
-  added?: string,
 ): PartialExtractionResult => {
-  const open =
-    !final && previousState && added !== undefined
-      ? stillOpen(content, added, previousState)
-      : null;
-  if (open) {
-    return { complete: false, partialState: open };
-  }
-
   const carry = previousState?.thinkCarry ?? "";
   const full = carry + content;
   const visible = maskThinkingTags(full, knownToolNames);

@@ -1,6 +1,6 @@
 import { logger } from "../../../logging/index.js";
 import { locateToolCalls } from "../core/CallLocator.js";
-import { readAllCalls } from "../core/CallReader.js";
+import { hasMadeUpResult, readAllCalls } from "../core/CallReader.js";
 import { removeThinkingTags } from "../core/WrapperDetector.js";
 import {
   attemptPartialToolCallExtraction,
@@ -10,7 +10,12 @@ import {
 import { parseJSONReply } from "./jsonFallback.js";
 import { removeFencesAroundCalls } from "./markdownFences.js";
 
-import type { ExtractedToolCall, ToolSchemas } from "../../../types/index.js";
+import type {
+  ExtractedToolCall,
+  PartialExtractionResult,
+  PartialToolCallState,
+  ToolSchemas,
+} from "../../../types/index.js";
 
 function preprocessText(text: string, knownToolNames: string[]): string {
   let processed = text;
@@ -25,6 +30,36 @@ function preprocessText(text: string, knownToolNames: string[]): string {
   return processed.trim();
 }
 
+/** The calls of a reply whose first one is in a format that models know. */
+function readKnownFirst(
+  reply: string,
+  knownToolNames: string[],
+  schemas: ToolSchemas | undefined,
+): ExtractedToolCall[] {
+  const calls: ExtractedToolCall[] = [];
+  let state: PartialToolCallState | null = null;
+  let rest = reply;
+  for (;;) {
+    const next: PartialExtractionResult = attemptPartialToolCallExtraction(
+      rest,
+      knownToolNames,
+      state,
+      { final: true, schemas },
+    );
+    const { toolCalls = [], startIndex = 0, content = "" } = next;
+    if (
+      toolCalls.length === 0 ||
+      (calls.length === 0 && !next.isKnownFormat) ||
+      (calls.length > 0 && hasMadeUpResult(rest.slice(0, startIndex)))
+    ) {
+      return calls;
+    }
+    calls.push(...toolCalls);
+    rest = rest.slice(startIndex + content.length);
+    state = next.partialState ?? null;
+  }
+}
+
 export function extractToolCallsUnified(
   text: string | null | undefined,
   knownToolNames: string[] = [],
@@ -32,6 +67,11 @@ export function extractToolCallsUnified(
 ): ExtractedToolCall[] {
   if (!text || typeof text !== "string") {
     return [];
+  }
+
+  const known = readKnownFirst(text, knownToolNames, schemas);
+  if (known.length > 0) {
+    return known;
   }
 
   const processedText = preprocessText(text, knownToolNames);

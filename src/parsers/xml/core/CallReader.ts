@@ -1,3 +1,4 @@
+import { readMarkedCalls } from "../../formats/knownCalls.js";
 import { parseJSONCalls, parseJSONReply } from "../utils/jsonFallback.js";
 
 import {
@@ -6,12 +7,13 @@ import {
   type CallLocation,
 } from "./CallLocator.js";
 
-import type { ExtractedToolCall } from "../../../types/index.js";
+import type { ExtractedToolCall, ToolSchemas } from "../../../types/index.js";
 
 const WRAPPER_CLOSE = "</toolbridge_calls>";
 const TOOL_RESULT = "<tool_result";
 
 export interface CallExtractors {
+  schemas?: ToolSchemas | undefined;
   extractOne: (
     text: string,
     knownToolNames: string[],
@@ -42,6 +44,13 @@ export const readCallsAt = (
 ): ExtractedToolCall[] => {
   const span = text.slice(call.start, call.end);
   const inner = text.slice(call.innerStart, call.innerEnd);
+  if (call.kind === "wrapper") {
+    const { schemas } = extractors;
+    const calls = readMarkedCalls(inner, { names: knownToolNames, schemas });
+    if (calls.length > 0) {
+      return calls;
+    }
+  }
   if (!call.complete) {
     const elements = locateToolCalls(span, knownToolNames);
     return call.kind === "wrapper" && elements.length === 0
