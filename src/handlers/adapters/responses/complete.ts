@@ -3,6 +3,7 @@ import {
   isString,
   type UnknownRecord,
 } from "../../../translation/utils/typeGuards.js";
+import { replyText } from "../replyText.js";
 
 import {
   baseResponse,
@@ -10,6 +11,7 @@ import {
   newId,
   reasoningItem,
   reasoningOf,
+  refusalPart,
   statusFor,
   textPart,
   toolItem,
@@ -18,14 +20,11 @@ import {
 } from "./response.js";
 
 function messageContent(message: UnknownRecord): UnknownRecord[] {
-  const parts: UnknownRecord[] = [];
-  if (isString(message["content"]) && message["content"] !== "") {
-    parts.push(textPart(message["content"]));
-  }
-  if (isString(message["refusal"]) && message["refusal"] !== "") {
-    parts.push({ type: "refusal", refusal: message["refusal"] });
-  }
-  return parts;
+  const { text, refusal } = replyText(message);
+  return [
+    ...(text ? [textPart(text)] : []),
+    ...(refusal ? [refusalPart(refusal)] : []),
+  ];
 }
 
 function toolItems(
@@ -77,6 +76,11 @@ export function fromChatCompletion(
   }
   output.push(...toolItems(ctx, message));
   const { status, incomplete_details } = statusFor(choice["finish_reason"]);
+  const last = output.at(-1);
+  if (last?.["status"]) {
+    // Only what the model wrote last can be cut off.
+    last["status"] = status;
+  }
   return {
     ...baseResponse(ctx, status),
     completed_at: Math.floor(Date.now() / 1000),

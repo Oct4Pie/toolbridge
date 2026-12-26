@@ -5,6 +5,8 @@ import {
   type UnknownRecord,
 } from "../../translation/utils/typeGuards.js";
 
+import { replyText } from "./replyText.js";
+
 const ERROR_TYPES: Record<number, string> = {
   400: "invalid_request_error",
   401: "authentication_error",
@@ -90,13 +92,49 @@ export interface Usage {
   cache_read_input_tokens: number;
 }
 
-export function usageFrom(usage: unknown, inputEstimate: number): Usage {
+function functionsOf(message: UnknownRecord): UnknownRecord[] {
+  const calls = Array.isArray(message["tool_calls"])
+    ? message["tool_calls"]
+    : [];
+  return calls
+    .filter(isRecord)
+    .map((call) => (isRecord(call["function"]) ? call["function"] : {}));
+}
+
+/** How long a message is, or a streamed piece of one, to estimate its tokens. */
+export function outputLength(message: UnknownRecord): number {
+  const { text, refusal } = replyText(message);
+  const calls = functionsOf(message).flatMap((fn) => [
+    fn["name"],
+    isRecord(fn["arguments"])
+      ? JSON.stringify(fn["arguments"])
+      : fn["arguments"],
+  ]);
+  return [text, refusal, ...calls].join("").length;
+}
+
+/** A rough count, for backends that don't send one. */
+export const estimatedTokens = (characters: number): number =>
+  Math.ceil(characters / 4);
+
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && value > 0;
+
+/**
+ * The tokens the backend counted. Without them, or with 0, an estimate: clients
+ * go by these numbers to see how full the context is.
+ */
+export function usageFrom(
+  usage: unknown,
+  inputEstimate: number,
+  outputCharacters = 0,
+): Usage {
   const record = isRecord(usage) ? usage : {};
   const input = record["prompt_tokens"];
   const output = record["completion_tokens"];
   return {
-    input_tokens: typeof input === "number" ? input : inputEstimate,
-    output_tokens: typeof output === "number" ? output : 0,
+    input_tokens: isCount(input) ? input : inputEstimate,
+    output_tokens: isCount(output) ? output : estimatedTokens(outputCharacters),
     cache_creation_input_tokens: 0,
     cache_read_input_tokens: 0,
   };
@@ -104,8 +142,9 @@ export function usageFrom(usage: unknown, inputEstimate: number): Usage {
 
 function contentBlocks(message: UnknownRecord): UnknownRecord[] {
   const content: UnknownRecord[] = [];
-  if (typeof message["content"] === "string" && message["content"] !== "") {
-    content.push({ type: "text", text: message["content"] });
+  const { text, refusal } = replyText(message);
+  for (const part of [text, refusal].filter(Boolean)) {
+    content.push({ type: "text", text: part });
   }
   const calls = Array.isArray(message["tool_calls"])
     ? message["tool_calls"]
@@ -144,6 +183,6 @@ export function toMessage(
       content.some((block) => block["type"] === "tool_use"),
     ),
     stop_sequence: null,
-    usage: usageFrom(record["usage"], inputEstimate),
+    usage: usageFrom(record["usage"], inputEstimate, outputLength(message)),
   };
 }

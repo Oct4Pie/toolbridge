@@ -3,22 +3,22 @@ import {
   isString,
   type UnknownRecord,
 } from "../../../translation/utils/typeGuards.js";
+import { replyText } from "../replyText.js";
 
 import {
   baseResponse,
   callKey,
-  messageItem,
   newId,
   reasoningItem,
   reasoningOf,
   STREAM_CUT_MESSAGE,
   streamErrorOf,
   statusFor,
-  textPart,
   toolItem,
   toUsage,
   type ResponseContext,
 } from "./response.js";
+import { TextItem } from "./textItem.js";
 
 import type { ChatOutput } from "../chatCapture.js";
 
@@ -43,7 +43,7 @@ export class ResponsesStream {
   private ended = false;
   private nextIndex = 0;
   private readonly output: UnknownRecord[] = [];
-  private text: OpenItem | undefined;
+  private text: TextItem | undefined;
   private reasoning: OpenItem | undefined;
   private readonly calls = new Map<string, OpenCall>();
   private finishReason: unknown;
@@ -85,8 +85,8 @@ export class ResponsesStream {
       return;
     }
     this.start();
-    this.closeAll();
     const { status, incomplete_details } = statusFor(this.finishReason);
+    this.closeAll(status);
     const type =
       status === "completed" ? "response.completed" : "response.incomplete";
     this.emit(type, {
@@ -106,7 +106,7 @@ export class ResponsesStream {
       return;
     }
     this.start();
-    this.closeAll();
+    this.closeAll("incomplete");
     this.emit("response.failed", {
       response: {
         ...this.response("failed"),
@@ -149,8 +149,12 @@ export class ResponsesStream {
     if (reasoning) {
       this.reasoningDelta(reasoning);
     }
-    if (isString(delta["content"]) && delta["content"] !== "") {
-      this.textDelta(delta["content"]);
+    const { text, refusal } = replyText(delta);
+    if (text) {
+      this.textDelta(text, false);
+    }
+    if (refusal) {
+      this.textDelta(refusal, true);
     }
     const calls = Array.isArray(delta["tool_calls"]) ? delta["tool_calls"] : [];
     calls.forEach((call, position) => {
@@ -180,33 +184,17 @@ export class ResponsesStream {
     });
   }
 
-  private textDelta(text: string): void {
+  private textDelta(text: string, refusal: boolean): void {
     this.closeReasoning();
-    if (!this.text) {
-      this.text = { index: this.nextIndex++, id: newId("msg"), text: "" };
-      this.emit("response.output_item.added", {
-        output_index: this.text.index,
-        item: messageItem(this.text.id, [], "in_progress"),
-      });
-      this.emit("response.content_part.added", {
-        ...this.textRef(),
-        part: textPart(""),
-      });
+    if (this.text?.refusal !== refusal) {
+      this.closeText();
     }
-    this.text.text += text;
-    this.emit("response.output_text.delta", {
-      ...this.textRef(),
-      delta: text,
-      logprobs: [],
-    });
-  }
-
-  private textRef(): UnknownRecord {
-    return {
-      item_id: this.text?.id,
-      output_index: this.text?.index,
-      content_index: 0,
-    };
+    this.text ??= new TextItem(
+      (type, payload) => this.emit(type, payload),
+      this.nextIndex++,
+      refusal,
+    );
+    this.text.add(text);
   }
 
   private callDelta(call: UnknownRecord, position: number): void {
@@ -249,11 +237,13 @@ export class ResponsesStream {
     return open;
   }
 
-  private closeAll(): void {
+  /** Only what the model wrote last can be cut off, so only that gets `status`. */
+  private closeAll(status: string): void {
     this.closeReasoning();
-    this.closeText();
+    this.closeText(status);
+    const last = [...this.calls.values()].at(-1);
     for (const open of this.calls.values()) {
-      this.closeCall(open);
+      this.closeCall(open, open === last ? status : "completed");
     }
     this.calls.clear();
     this.output.sort(
@@ -282,24 +272,24 @@ export class ResponsesStream {
     this.finishItem(open.index, reasoningItem(open.id, open.text));
   }
 
-  private closeText(): void {
-    if (!this.text) {
-      return;
+  private closeText(status = "completed"): void {
+    if (this.text) {
+      const { index } = this.text;
+      this.finishItem(index, this.text.close(status));
+      this.text = undefined;
     }
-    const ref = this.textRef();
-    const { id, index, text } = this.text;
-    this.text = undefined;
-    this.emit("response.output_text.done", { ...ref, text, logprobs: [] });
-    this.emit("response.content_part.done", { ...ref, part: textPart(text) });
-    this.finishItem(index, messageItem(id, [textPart(text)]));
   }
 
-  private closeCall(open: OpenCall): void {
-    const final = toolItem(this.ctx, {
-      ...(open.callId ? { id: open.callId } : {}),
-      name: open.name,
-      arguments: open.args,
-    });
+  private closeCall(open: OpenCall, status: string): void {
+    const final = toolItem(
+      this.ctx,
+      {
+        ...(open.callId ? { id: open.callId } : {}),
+        name: open.name,
+        arguments: open.args,
+      },
+      status,
+    );
     final["id"] = open.item["id"];
     final["call_id"] = open.item["call_id"];
     const ref = { item_id: final["id"], output_index: open.index };

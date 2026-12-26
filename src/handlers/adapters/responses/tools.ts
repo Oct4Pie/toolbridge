@@ -17,8 +17,39 @@ export type ToolMap = Map<string, ToolTarget>;
 
 const NAMESPACE_SEPARATOR = "__";
 
-export function chatToolName(name: string, namespace?: string): string {
+/** The chat name of a Responses tool. */
+export function chatNameOf(
+  tools: ToolMap,
+  name: string,
+  namespace?: string,
+): string {
+  for (const [chatName, target] of tools) {
+    if (
+      target.name === name &&
+      (target.namespace ?? "") === (namespace ?? "")
+    ) {
+      return chatName;
+    }
+  }
   return namespace ? `${namespace}${NAMESPACE_SEPARATOR}${name}` : name;
+}
+
+/**
+ * Adds a tool and returns its chat name. Different tools can give the same one,
+ * such as `b__c` in `a` and `c` in `a__b`, so a number is added if needed.
+ */
+function addTool(tools: ToolMap, target: ToolTarget): string {
+  const { name, namespace } = target;
+  const base = chatNameOf(tools, name, namespace);
+  let chatName = base;
+  for (let count = 2; ; count++) {
+    const taken = tools.get(chatName);
+    if (!taken || (taken.name === name && taken.namespace === namespace)) {
+      tools.set(chatName, target);
+      return chatName;
+    }
+    chatName = `${base}_${count}`;
+  }
 }
 
 function functionTool(
@@ -27,8 +58,7 @@ function functionTool(
   namespace?: string,
 ): UnknownRecord {
   const name = String(tool["name"] ?? "");
-  const chatName = chatToolName(name, namespace);
-  tools.set(chatName, {
+  const chatName = addTool(tools, {
     kind: "function",
     name,
     ...(namespace ? { namespace } : {}),
@@ -63,8 +93,7 @@ function customTool(
   namespace?: string,
 ): UnknownRecord {
   const name = String(tool["name"] ?? "");
-  const chatName = chatToolName(name, namespace);
-  tools.set(chatName, {
+  const chatName = addTool(tools, {
     kind: "custom",
     name,
     ...(namespace ? { namespace } : {}),
@@ -107,22 +136,22 @@ export function toChatTools(raw: unknown, tools: ToolMap): UnknownRecord[] {
     : [];
 }
 
-function toolName(choice: UnknownRecord): string | undefined {
+function toolName(tools: ToolMap, choice: UnknownRecord): string | undefined {
   if (!isString(choice["name"])) {
     return undefined;
   }
   const namespace = isString(choice["namespace"])
     ? choice["namespace"]
     : undefined;
-  return chatToolName(choice["name"], namespace);
+  return chatNameOf(tools, choice["name"], namespace);
 }
 
-function allowedNames(choice: UnknownRecord): Set<string> {
+function allowedNames(tools: ToolMap, choice: UnknownRecord): Set<string> {
   const listed = Array.isArray(choice["tools"]) ? choice["tools"] : [];
   return new Set(
     listed
       .filter(isRecord)
-      .map(toolName)
+      .map((tool) => toolName(tools, tool))
       .filter((name): name is string => name !== undefined),
   );
 }
@@ -131,6 +160,7 @@ function allowedNames(choice: UnknownRecord): Set<string> {
 export function toChatToolChoice(
   choice: unknown,
   chatTools: UnknownRecord[],
+  toolMap: ToolMap,
 ): { choice: unknown; tools: UnknownRecord[] } {
   if (isString(choice) || choice === undefined) {
     return { choice, tools: chatTools };
@@ -138,7 +168,7 @@ export function toChatToolChoice(
   if (!isRecord(choice)) {
     return { choice: undefined, tools: chatTools };
   }
-  const name = toolName(choice);
+  const name = toolName(toolMap, choice);
   if ((choice["type"] === "function" || choice["type"] === "custom") && name) {
     return {
       choice: { type: "function", function: { name } },
@@ -146,7 +176,7 @@ export function toChatToolChoice(
     };
   }
   if (choice["type"] === "allowed_tools") {
-    const names = allowedNames(choice);
+    const names = allowedNames(toolMap, choice);
     const tools = chatTools.filter((tool) =>
       names.has(String((tool["function"] as UnknownRecord)["name"])),
     );

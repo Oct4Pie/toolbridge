@@ -5,11 +5,14 @@ import {
 
 import {
   anthropicError,
+  estimatedTokens,
   newId,
+  outputLength,
   stopReason,
   toolUseId,
   usageFrom,
 } from "./anthropicResponse.js";
+import { replyText } from "./replyText.js";
 
 function argumentText(args: unknown): string {
   if (typeof args === "string") {
@@ -53,6 +56,7 @@ export interface StreamSink {
  * send one block at a time, but a backend may mix the pieces of parallel calls.
  */
 export class MessageStream {
+  private outputLength = 0;
   started = false;
   ended = false;
   /** The first block is being sent, and the others wait until it's complete. */
@@ -85,9 +89,9 @@ export class MessageStream {
       return;
     }
     const delta = isRecord(choice["delta"]) ? choice["delta"] : {};
-    if (typeof delta["content"] === "string" && delta["content"] !== "") {
-      this.text(delta["content"]);
-    }
+    this.outputLength += outputLength(delta);
+    const { text, refusal } = replyText(delta);
+    [text, refusal].filter(Boolean).forEach((piece) => this.text(piece));
     if (Array.isArray(delta["tool_calls"])) {
       delta["tool_calls"].filter(isRecord).forEach((call) => this.tool(call));
     }
@@ -127,7 +131,8 @@ export class MessageStream {
       },
       usage: {
         input_tokens: usage.input_tokens,
-        output_tokens: usage.output_tokens,
+        output_tokens:
+          usage.output_tokens || estimatedTokens(this.outputLength),
       },
     });
     this.event("message_stop", { type: "message_stop" });
