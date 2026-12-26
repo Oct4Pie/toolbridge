@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,20 @@ import { afterEach, beforeEach, describe, it } from "mocha";
 import type { AddressInfo } from "node:net";
 
 const cli = join(fileURLToPath(import.meta.url), "../../../cli.js");
+const index = join(fileURLToPath(import.meta.url), "../../../index.js");
+
+// Nothing listens on port 1.
+const GATEWAY = {
+  TOOLBRIDGE_GATEWAY: "true",
+  GATEWAY_DATABASE_URL: "postgres://user:password@127.0.0.1:1/toolbridge",
+  GATEWAY_REDIS_URL: "redis://127.0.0.1:1",
+  GATEWAY_DYNAMODB_ENDPOINT: "http://127.0.0.1:1",
+  GATEWAY_METRICS_TOKEN: "metrics-token-for-this-test-only",
+  GATEWAY_ROUTES_JSON: JSON.stringify({
+    providers: { local: { url: "http://127.0.0.1:1/v1" } },
+    models: { m: ["local"] },
+  }),
+};
 
 async function freePort(): Promise<number> {
   const server: Server = createServer();
@@ -23,7 +37,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-describe("toolbridge start without a config.json", () => {
+describe("toolbridge start", () => {
   let dir: string;
 
   beforeEach(() => {
@@ -34,8 +48,12 @@ describe("toolbridge start without a config.json", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  function run(env: Record<string, string>, ...args: string[]) {
-    const child = spawn(process.execPath, [cli, ...args], {
+  function runFile(
+    file: string,
+    env: Record<string, string>,
+    ...args: string[]
+  ) {
+    const child = spawn(process.execPath, [file, ...args], {
       cwd: dir,
       env: {
         ...process.env,
@@ -44,6 +62,9 @@ describe("toolbridge start without a config.json", () => {
         BACKEND_LLM_BASE_URL: "",
         BACKEND_LLM_API_KEY: "",
         OPENAI_API_KEY: "",
+        PROXY_HOST: "",
+        TOOLBRIDGE_API_KEYS: "",
+        TOOLBRIDGE_GATEWAY: "",
         ...env,
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -52,6 +73,10 @@ describe("toolbridge start without a config.json", () => {
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
     return { child, exited: once(child, "close"), output: () => output };
+  }
+
+  function run(env: Record<string, string>, ...args: string[]) {
+    return runFile(cli, env, ...args);
   }
 
   it("starts for a local Ollama with only BACKEND_MODE", async () => {
@@ -94,6 +119,114 @@ describe("toolbridge start without a config.json", () => {
       await exited;
     }
   });
+
+  /** The start's output up to the address that it listens on. */
+  async function started(
+    setup: {
+      file?: string;
+      env?: Record<string, string>;
+      config?: object;
+    } = {},
+  ): Promise<{ address: string | undefined; output: string }> {
+    if (setup.config) {
+      writeFileSync(join(dir, "config.json"), JSON.stringify(setup.config));
+    }
+    const env: Record<string, string> = {
+      BACKEND_MODE: "ollama",
+      // Nothing listens on port 1.
+      BACKEND_LLM_BASE_URL: "http://127.0.0.1:1",
+      PROXY_PORT: String(await freePort()),
+      ...setup.env,
+    };
+    const { child, exited, output } = runFile(setup.file ?? cli, env, "start");
+    try {
+      for (let i = 0; i < 80 && child.exitCode === null; i++) {
+        if (/Network: .*\n/.test(output())) {
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    } finally {
+      child.kill();
+      await exited;
+    }
+    // The banner shows what the server says that it is bound to.
+    const address = /Binding address: ([^\s\x1b]+)/.exec(output())?.[1];
+    return { address, output: output() };
+  }
+
+  it("lets only this computer connect", async () => {
+    const { address, output } = await started();
+    expect(address, output).to.equal("127.0.0.1");
+    expect(output).to.include("Network: off");
+    expect(output).not.to.include("WARNING: listening on");
+  });
+
+  it("needs no client keys for that in production", async () => {
+    const { address, output } = await started({
+      env: { NODE_ENV: "production" },
+    });
+    expect(address, output).to.equal("127.0.0.1");
+  });
+
+  it("does the same with a config.json that has no host", async () => {
+    const { address, output } = await started({
+      config: { server: { servingMode: "ollama" } },
+    });
+    expect(address, output).to.equal("127.0.0.1");
+  });
+
+  it("listens where config.json says", async () => {
+    const { address, output } = await started({
+      config: { server: { defaultHost: "0.0.0.0" } },
+    });
+    expect(address, output).to.equal("0.0.0.0");
+    expect(output).to.match(/Network: http/);
+    expect(output).to.include("WARNING: listening on 0.0.0.0");
+  });
+
+  it("listens where PROXY_HOST says, whatever is in config.json", async () => {
+    const { address, output } = await started({
+      env: { PROXY_HOST: "0.0.0.0" },
+      config: { server: { defaultHost: "127.0.0.1" } },
+    });
+    expect(address, output).to.equal("0.0.0.0");
+  });
+
+  it("says so when PROXY_HOST isn't an address of this computer", async () => {
+    for (const host of ["no-such-host.invalid", "192.0.2.1"]) {
+      const { address, output } = await started({ env: { PROXY_HOST: host } });
+      expect(address).to.equal(undefined);
+      expect(output).to.include(`Cannot listen on ${host}. Set PROXY_HOST`);
+    }
+  });
+
+  it("leaves npm start on every network interface", async () => {
+    const { address, output } = await started({ file: index });
+    expect(address, output).to.equal("0.0.0.0");
+  });
+
+  it("doesn't say that it runs when its port is in use", async () => {
+    const other = createServer().listen(0, "127.0.0.1");
+    await once(other, "listening");
+    const { port } = other.address() as AddressInfo;
+    try {
+      for (const gateway of [{}, GATEWAY]) {
+        const { child, exited, output } = run(
+          { BACKEND_MODE: "ollama", PROXY_PORT: String(port), ...gateway },
+          "start",
+        );
+        const timer = setTimeout(() => child.kill(), 5000);
+        await exited;
+        clearTimeout(timer);
+        expect(child.exitCode, output()).to.be.greaterThan(0);
+        expect(output()).to.match(/already in use/);
+        expect(output()).not.to.match(/Running on port|gateway_listening/);
+      }
+    } finally {
+      other.close();
+    }
+  }).timeout(20_000);
 
   it("says once what is missing for another backend", async () => {
     const { child, exited, output } = run({}, "start");
