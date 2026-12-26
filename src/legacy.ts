@@ -45,6 +45,7 @@ import { createClientAuth } from "./server/clientAuth.js";
 import genericProxy, { restrictProxyRoutes } from "./server/genericProxy.js";
 import { jsonBody } from "./server/jsonBody.js";
 import ollamaProxy from "./server/ollamaProxy.js";
+import { stopOnSignal } from "./server/stopOnSignal.js";
 import { modelService } from "./services/index.js";
 
 import type { Server } from "http";
@@ -413,6 +414,8 @@ function startServer(): void {
         throw error;
     }
   });
+
+  stopOnSignal(server);
 }
 
 // Listen first and warm the model cache in the background: a slow or
