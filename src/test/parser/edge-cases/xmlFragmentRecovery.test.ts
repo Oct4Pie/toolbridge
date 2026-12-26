@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -25,7 +25,7 @@ describe("XML Fragment Recovery Tests", function () {
     </search>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         incompleteXml,
         knownToolNames,
       );
@@ -57,7 +57,7 @@ describe("XML Fragment Recovery Tests", function () {
     </run_code>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         unbalancedTagsXml,
         knownToolNames,
       );
@@ -79,7 +79,7 @@ describe("XML Fragment Recovery Tests", function () {
     </search>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         mismatchedCaseXml,
         knownToolNames,
       );
@@ -98,7 +98,7 @@ describe("XML Fragment Recovery Tests", function () {
     </search></search>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         extraClosingTagsXml,
         knownToolNames,
       );
@@ -121,7 +121,7 @@ describe("XML Fragment Recovery Tests", function () {
     </search>`;
 
     try {
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         incompleteOpeningTagXml,
         knownToolNames,
       );
@@ -139,7 +139,7 @@ describe("XML Fragment Recovery Tests", function () {
       <query>XML with declaration</query>
     </search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       xmlWithDeclaration,
       knownToolNames,
     );
@@ -158,7 +158,7 @@ describe("XML Fragment Recovery Tests", function () {
       "metadata": {"source": "llm"}
     }`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       xmlInJson,
       knownToolNames,
     );
@@ -175,7 +175,7 @@ describe("XML Fragment Recovery Tests", function () {
     const xmlWithWeirdWhitespace = `<search>\u00A0\t
     \u2003  <query>\r\nquery with\u00A0strange\u2003whitespace\n</query>\t</search>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       xmlWithWeirdWhitespace,
       knownToolNames,
     );

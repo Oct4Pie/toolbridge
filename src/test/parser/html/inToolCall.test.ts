@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -31,7 +31,7 @@ describe("HTML in Tool Call Tests", function () {
   </content>
 </create_file>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       htmlToolCall,
       knownToolNames,
     );
@@ -72,7 +72,7 @@ describe("HTML in Tool Call Tests", function () {
   </code>
 </run_code>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       codeToolCall,
       knownToolNames,
     );

@@ -1,13 +1,9 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall, startOf } from "../../utils/toolCalls.js";
 
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../../types/index.js";
+import type { ExtractedToolCall } from "../../../types/index.js";
 
 describe("Extreme Edge Case Tests", function () {
   const knownToolNames: string[] = [
@@ -27,16 +23,8 @@ describe("Extreme Edge Case Tests", function () {
     }
     longToolContent += "</analyze>";
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      longToolContent,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-
-    const parsedResult: ExtractedToolCall | null = extractToolCall(
+    expect(startOf(longToolContent, knownToolNames)).to.equal("call analyze");
+    const parsedResult: ExtractedToolCall | null = firstCall(
       longToolContent,
       knownToolNames,
     );
@@ -55,16 +43,8 @@ describe("Extreme Edge Case Tests", function () {
       That's my analysis.
     </analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      nestedToolCall,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-
-    const parsedResult: ExtractedToolCall | null = extractToolCall(
+    expect(startOf(nestedToolCall, knownToolNames)).to.equal("call analyze");
+    const parsedResult: ExtractedToolCall | null = firstCall(
       nestedToolCall,
       knownToolNames,
     );
@@ -93,16 +73,10 @@ describe("Extreme Edge Case Tests", function () {
       Emojis: 😀🔥💻🌍🎉
     </analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      specialCharsContent,
-      knownToolNames,
+    expect(startOf(specialCharsContent, knownToolNames)).to.equal(
+      "call analyze",
     );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-
-    const parsedResult: ExtractedToolCall | null = extractToolCall(
+    const parsedResult: ExtractedToolCall | null = firstCall(
       specialCharsContent,
       knownToolNames,
     );
@@ -119,16 +93,8 @@ describe("Extreme Edge Case Tests", function () {
       XML-reserved chars: & < > " '
     </analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      malformedXml,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-
-    const parsedResult: ExtractedToolCall | null = extractToolCall(
+    expect(startOf(malformedXml, knownToolNames)).to.equal("call analyze");
+    const parsedResult: ExtractedToolCall | null = firstCall(
       malformedXml,
       knownToolNames,
     );
@@ -149,16 +115,10 @@ describe("Extreme Edge Case Tests", function () {
     
     `;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      whitespaceFormatting,
-      knownToolNames,
+    expect(startOf(whitespaceFormatting, knownToolNames)).to.equal(
+      "call analyze",
     );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-
-    const parsedResult: ExtractedToolCall | null = extractToolCall(
+    const parsedResult: ExtractedToolCall | null = firstCall(
       whitespaceFormatting,
       knownToolNames,
     );
@@ -173,15 +133,7 @@ describe("Extreme Edge Case Tests", function () {
     
     <get_errors>file.js</get_errors>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      multipleToolCalls,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-
+    expect(startOf(multipleToolCalls, knownToolNames)).to.equal("call analyze");
     const firstToolPattern = /<analyze>First thought<\/analyze>/;
     expect(multipleToolCalls).to.match(firstToolPattern);
   });

@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -47,7 +47,7 @@ describe("Tool Call Extraction Regression Tests", function () {
         </code>
       </insert_edit_into_file>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );
@@ -105,7 +105,7 @@ describe("Tool Call Extraction Regression Tests", function () {
         </code>
       </run_code>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );
@@ -162,7 +162,7 @@ describe("Tool Call Extraction Regression Tests", function () {
         </code>
       </run_code>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );
@@ -202,7 +202,7 @@ describe("Tool Call Extraction Regression Tests", function () {
 *** End Patch</input>
       </apply_patch>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );
@@ -258,7 +258,7 @@ describe("Tool Call Extraction Regression Tests", function () {
         </thoughts>
       </analyze>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );
@@ -293,7 +293,7 @@ Second paragraph of the thought.
 Final paragraph with conclusion.</thoughts>
       </analyze>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );
@@ -340,7 +340,7 @@ Final paragraph with conclusion.</thoughts>
         
       </search>`;
 
-      const result: ExtractedToolCall | null = extractToolCall(
+      const result: ExtractedToolCall | null = firstCall(
         content,
         knownToolNames,
       );

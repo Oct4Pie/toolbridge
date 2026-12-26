@@ -1,8 +1,5 @@
 import { logger } from "../logging/index.js";
-import {
-  extractToolCallsUnified,
-  textBeforeCalls,
-} from "../parsers/xml/index.js";
+import { findToolCalls } from "../parsers/callDetector.js";
 import {
   translationService,
   formatDetectionService,
@@ -79,9 +76,8 @@ function processOpenAIChoice(
     return;
   }
 
-  const content = choice.message.content;
-  const extractedCalls = extractToolCallsUnified(
-    content,
+  const { text, calls: extractedCalls } = findToolCalls(
+    choice.message.content,
     knownToolNames,
     toolSchemas,
   );
@@ -103,7 +99,7 @@ function processOpenAIChoice(
       },
     }));
 
-    choice.message.content = textBeforeCalls(content, knownToolNames) || null;
+    choice.message.content = text || null;
     choice.finish_reason = "tool_calls";
   }
 }
@@ -144,7 +140,7 @@ function processOllamaXMLToolCalls(
     return;
   }
 
-  const extractedCalls = extractToolCallsUnified(
+  const { text, calls: extractedCalls } = findToolCalls(
     content,
     knownToolNames,
     toolSchemas,
@@ -170,7 +166,6 @@ function processOllamaXMLToolCalls(
       },
     }));
 
-    const text = textBeforeCalls(content, knownToolNames);
     if (resp.message) {
       resp.message.tool_calls = toolCalls;
       resp.message.content = text;

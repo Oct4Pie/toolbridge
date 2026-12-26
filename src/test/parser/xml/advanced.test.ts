@@ -2,7 +2,7 @@ import assert from "assert";
 
 import { after, describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -25,7 +25,7 @@ describe("Advanced XML Tests", function () {
     _expectedToolName: string | null = null,
   ): void {
     it(`${shouldParse ? "parse" : "reject"} ${name}`, function () {
-      const parsed: ExtractedToolCall | null = extractToolCall(
+      const parsed: ExtractedToolCall | null = firstCall(
         content,
         _knownToolNames,
       );

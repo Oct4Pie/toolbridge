@@ -2,7 +2,7 @@ import * as assert from "assert";
 
 import { describe, it } from "mocha";
 
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall } from "../../utils/toolCalls.js";
 
 import type { ExtractedToolCall } from "../../../types/index.js";
 
@@ -17,9 +17,7 @@ interface ToolCallResult {
 describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
   it("handle completely empty tool call", () => {
     const text = "Text before <tool_name></tool_name> Text after";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result) {
       assert.deepStrictEqual(
@@ -32,8 +30,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
     {
       const resultWithToolCalls = result as unknown as
-        | ToolCallResult
-        | undefined;
+        ToolCallResult | undefined;
       const calls = resultWithToolCalls?.toolCalls ?? [];
       if (calls.length > 0) {
         const expectedToolCall = { tool_name: "tool_name", parameters: {} };
@@ -62,9 +59,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
   it("handle tool call with only whitespace inside", () => {
     const text = "Text before <tool_name>  \n </tool_name> Text after";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result) {
       assert.ok(true, "Test Case 2 Failed: Tool arguments should exist");
@@ -77,9 +72,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
   it("handle empty parameter tag", () => {
     const text =
       "Text <tool_name><param1></param1><param2>value2</param2></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result) {
       assert.strictEqual(
@@ -97,8 +90,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
     {
       const resultWithToolCalls = result as unknown as
-        | ToolCallResult
-        | undefined;
+        ToolCallResult | undefined;
       const calls = resultWithToolCalls?.toolCalls ?? [];
       if (calls.length > 0) {
         const expectedToolCall = {
@@ -131,9 +123,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
   it("handle parameter tag with only whitespace", () => {
     const text =
       "Text <tool_name><param1>  \t </param1><param2>value2</param2></tool_name> After";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result) {
       assert.strictEqual(
@@ -151,8 +141,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
     {
       const resultWithToolCalls = result as unknown as
-        | ToolCallResult
-        | undefined;
+        ToolCallResult | undefined;
       const calls = resultWithToolCalls?.toolCalls ?? [];
       if (calls.length > 0) {
         const expectedToolCall = {
@@ -185,9 +174,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
   it("handle extra whitespace around tags and parameters", () => {
     const text =
       "Before \n <tool_name> \n <param1> value1 </param1> \n </tool_name> \n After";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result) {
       assert.strictEqual(
@@ -200,8 +187,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
     {
       const resultWithToolCalls = result as unknown as
-        | ToolCallResult
-        | undefined;
+        ToolCallResult | undefined;
       const calls = resultWithToolCalls?.toolCalls ?? [];
       if (calls.length > 0) {
         const expectedToolCall = {
@@ -233,9 +219,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
   it("handle tool call with leading/trailing whitespace in input string", () => {
     const text = "   <tool_name><param>val</param></tool_name>   ";
-    const result: ExtractedToolCall | null = extractToolCall(text, [
-      "tool_name",
-    ]);
+    const result: ExtractedToolCall | null = firstCall(text, ["tool_name"]);
 
     if (result) {
       assert.strictEqual(
@@ -248,8 +232,7 @@ describe("Tool Parser - Whitespace and Empty Content Edge Cases", () => {
 
     {
       const resultWithToolCalls = result as unknown as
-        | ToolCallResult
-        | undefined;
+        ToolCallResult | undefined;
       const calls = resultWithToolCalls?.toolCalls ?? [];
       if (calls.length > 0) {
         const expectedToolCall = {

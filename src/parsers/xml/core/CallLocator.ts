@@ -1,202 +1,170 @@
-import { escapeRegExp } from "../utils/escapeRegExp.js";
-import { parseStartTag, readUntil, toolNameIn } from "../utils/xmlParsing.js";
+import {
+  parseStartTag,
+  readUntil,
+  toolNameIn,
+  type StartTag,
+} from "../utils/xmlParsing.js";
 
-import { findBalancedElement } from "./XmlBalancer.js";
+import { takesRawText } from "./rawText.js";
+import { endOfThinking, thinkingCloserAt } from "./thinking.js";
+import {
+  findBalancedElement,
+  synthesizeRegionForUnbalancedElement,
+  type ElementRegion,
+} from "./XmlBalancer.js";
 
-const WRAPPER = "toolbridge_calls";
-const WRAPPER_CLOSE = `</${WRAPPER}>`;
+import type { Tools } from "../../formats/callFormats.js";
 
-/** The first call in a reply. Its arguments may contain other calls as text. */
-export interface CallLocation {
-  kind: "wrapper" | "tool";
-  name: string;
-  start: number;
-  /** For a wrapper, where the text between its tags starts. */
-  innerStart: number;
-  /** For a wrapper, where that text ends. */
-  innerEnd: number;
-  end: number;
-  /** Whether the call, or each call in the wrapper, has its closing tag. */
-  complete: boolean;
+export const WRAPPER = "toolbridge_calls";
+export const WRAPPER_CLOSE = `</${WRAPPER}>`;
+
+/** A call in XML. Its arguments may contain other calls as text. */
+export interface ToolElement extends ElementRegion {
+  tool: string;
 }
 
-// A call's tag is followed by its arguments, a mention of it by text.
-const ARGUMENTS = new RegExp(`^\\s*(?:\\{|\`\`\`|<(?!/|${WRAPPER}))`, "i");
+export interface Wrapper {
+  start: number;
+  /** Where the text between its tags starts. */
+  innerStart: number;
+  innerEnd: number;
+  end: number;
+  elements: ToolElement[];
+  /** Whether it has ended, whatever text follows. */
+  isComplete: boolean;
+  /** Whether the text ends in a call. What follows is part of it. */
+  isInCall: boolean;
+}
 
-/** The wrapper's own closing tag when a call in it isn't closed, or -1. */
-const lastClosingTag = (text: string, start: number): number => {
-  const rest = text.slice(start);
-  const opened = rest.split(`<${WRAPPER}>`).length;
-  const closed = rest.split(WRAPPER_CLOSE).length;
-  return closed < opened ? -1 : text.lastIndexOf(WRAPPER_CLOSE);
+const ARGUMENTS = new RegExp(`^(?:\\{|\`\`\`|<(?!/|${WRAPPER}))`);
+
+/**
+ * Whether arguments follow a tool's tag. After a mention of the tool, there is
+ * text. Nothing, if that isn't clear yet.
+ */
+export const hasArguments = (
+  text: string,
+  tagEnd: number,
+): boolean | undefined => {
+  const rest = text
+    .slice(tagEnd)
+    .trimStart()
+    .slice(0, WRAPPER.length + 1)
+    .toLowerCase();
+  const mayBecome = (token: string): boolean =>
+    rest.length < token.length && token.startsWith(rest);
+  return mayBecome("```") || mayBecome(`<${WRAPPER}`)
+    ? undefined
+    : ARGUMENTS.test(rest);
 };
 
-const locateInWrapper = (
+/** The end of arguments, or of the text that some tools take. */
+const isAfterArguments = (inner: string, tool: string, tools: Tools): boolean =>
+  /(?:^|[>}`])\s*$/.test(inner) || takesRawText(tools.schemas?.get(tool));
+
+/**
+ * The wrapper's closing tag after a tool's tag without its own, or -1. The model
+ * forgot to close the call, unless the tag is text in one of its arguments.
+ */
+export const closingTagAfter = (
   text: string,
-  wrapperStart: number,
-  wrapperInner: number,
-  tools: ReadonlySet<string>,
-): CallLocation => {
-  let start = wrapperStart;
-  let innerStart = wrapperInner;
-  const at = (
-    innerEnd: number,
-    end: number,
-    complete: boolean,
-  ): CallLocation => ({
-    kind: "wrapper",
-    name: WRAPPER,
+  tagEnd: number,
+  tool: string | undefined,
+  tools: Tools,
+): number => {
+  const rest = text.slice(tagEnd);
+  const opened = rest.split(`<${WRAPPER}>`).length;
+  const closed = rest.split(WRAPPER_CLOSE).length;
+  const close = rest.lastIndexOf(WRAPPER_CLOSE);
+  const isClosed =
+    closed > opened &&
+    (!tool || isAfterArguments(rest.slice(0, close), tool, tools));
+  return isClosed ? tagEnd + close : -1;
+};
+
+/** Where a comment ends, unless the wrapper ends first. */
+const endOfComment = (text: string, start: number): number => {
+  const end = readUntil(text, start, "-->");
+  const isInWrapper = !text.slice(start, end).includes(WRAPPER_CLOSE);
+  return text.startsWith("<!--", start) && isInWrapper ? end : -1;
+};
+
+/** Reads the calls in the wrapper that starts with this tag. */
+export const locateWrapper = (
+  text: string,
+  { start, end: innerStart }: StartTag,
+  tools: Tools,
+  final: boolean,
+): Wrapper => {
+  const wrapper: Wrapper = {
     start,
     innerStart,
-    innerEnd,
-    end,
-    complete,
-  });
+    innerEnd: text.length,
+    end: text.length,
+    elements: [],
+    isComplete: false,
+    isInCall: false,
+  };
+  const endAt = (innerEnd: number, end: number): Wrapper =>
+    Object.assign(wrapper, { innerEnd, end, isComplete: true });
   const unclosed = new Set<number>();
-  let hasCall = false;
-  let pointer = innerStart;
-  for (;;) {
-    const lt = text.indexOf("<", pointer);
-    if (lt < 0) {
-      return at(text.length, text.length, false);
+  const starts = /[<[◁]/g;
+  starts.lastIndex = innerStart;
+  for (let match = starts.exec(text); match; match = starts.exec(text)) {
+    const at = match.index;
+    if (text.startsWith(WRAPPER_CLOSE, at)) {
+      return endAt(at, at + WRAPPER_CLOSE.length);
     }
-    if (text.startsWith(WRAPPER_CLOSE, lt)) {
-      return at(lt, lt + WRAPPER_CLOSE.length, true);
+    const closer = thinkingCloserAt(text, at);
+    const skipTo = closer
+      ? endOfThinking(text, closer, at)
+      : text.startsWith("<![CDATA[", at)
+        ? readUntil(text, at, "]]>")
+        : endOfComment(text, at);
+    if (closer && skipTo < 0) {
+      return wrapper;
     }
-    if (text.startsWith("<![CDATA[", lt)) {
-      pointer = readUntil(text, lt + 9, "]]>");
-      continue;
-    }
-    const tag = parseStartTag(text, lt);
-    if (!tag) {
-      pointer = lt + 1;
+    const tag = skipTo < 0 ? parseStartTag(text, at) : null;
+    if (!tag || tag.isOpen) {
+      starts.lastIndex = Math.max(skipTo, at + 1);
       continue;
     }
     if (tag.local.toLowerCase() === WRAPPER) {
       // Either the first tag was only mentioned, or its closing tag is missing.
-      if (hasCall) {
-        return at(lt, lt, true);
+      if (wrapper.elements.length > 0) {
+        return endAt(at, at);
       }
-      start = lt;
-      innerStart = tag.end;
-      pointer = tag.end;
+      Object.assign(wrapper, { start: at, innerStart: tag.end });
+      starts.lastIndex = tag.end;
       continue;
     }
-    const tool = toolNameIn(tag.name, tools);
-    const element = findBalancedElement(text, tool ?? tag.local, lt, unclosed);
-    if (element) {
-      hasCall ||= tool !== undefined;
-      pointer = element.end;
-    } else if (tool !== undefined || ARGUMENTS.test(text.slice(tag.end))) {
-      const close = lastClosingTag(text, start);
-      return close < tag.end
-        ? at(text.length, text.length, false)
-        : at(close, close + WRAPPER_CLOSE.length, false);
-    } else {
-      pointer = lt + 1;
+    const tool = toolNameIn(tag.name, tools.byLowerName);
+    const element = findBalancedElement(text, tool ?? tag.local, at, {
+      unclosed,
+      final,
+    });
+    if (tool !== undefined && element) {
+      wrapper.elements.push({ ...element, tool });
+      starts.lastIndex = element.end;
+    } else if (
+      element &&
+      !text.slice(at, element.end).includes(`${WRAPPER}>`)
+    ) {
+      starts.lastIndex = element.end;
+    } else if (tool !== undefined || hasArguments(text, tag.end)) {
+      const close = final ? closingTagAfter(text, tag.end, tool, tools) : -1;
+      if (close < 0) {
+        wrapper.isInCall = true;
+        return wrapper;
+      }
+      // The wrapper's closing tag shows that the call is all there.
+      if (tool !== undefined) {
+        const inner = text.slice(0, close);
+        const region = synthesizeRegionForUnbalancedElement(inner, tag);
+        wrapper.elements.push({ ...region, tool });
+      }
+      return endAt(close, close + WRAPPER_CLOSE.length);
     }
   }
+  return wrapper;
 };
-
-/** Finds the first of these tags that opens a call, or a wrapper with one. */
-const locateFirst = (
-  text: string,
-  tags: string[],
-  knownToolNames: string[],
-  from: number,
-  unclosed = new Set<number>(),
-): CallLocation | null => {
-  const tools = new Set(knownToolNames.map((name) => name.toLowerCase()));
-  const names = tags.map(escapeRegExp).join("|");
-  const opening = new RegExp(`<(?:[\\w.-]+:)?(?:${names})(?=[\\s/>])`, "gi");
-  opening.lastIndex = from;
-  for (let match = opening.exec(text); match; match = opening.exec(text)) {
-    const start = match.index;
-    const tag = parseStartTag(text, start);
-    if (!tag) {
-      continue;
-    }
-    if (tag.local.toLowerCase() === WRAPPER) {
-      return locateInWrapper(text, start, tag.end, tools);
-    }
-    const tool = toolNameIn(tag.name, tools) ?? tag.local;
-    const element = findBalancedElement(text, tool, start, unclosed);
-    if (element || ARGUMENTS.test(text.slice(tag.end))) {
-      const end = element?.end ?? text.length;
-      return {
-        kind: "tool",
-        name:
-          knownToolNames.find((name) => name.toLowerCase() === tool) ?? tool,
-        start,
-        innerStart: start,
-        innerEnd: end,
-        end,
-        complete: element !== null,
-      };
-    }
-  }
-  return null;
-};
-
-export const locateCall = (
-  text: string,
-  knownToolNames: string[],
-  from = 0,
-): CallLocation | null =>
-  locateFirst(text, [WRAPPER, ...knownToolNames], knownToolNames, from);
-
-/**
- * The first call from `from` on, whether or not a wrapper is around it. Pass the
- * same `unclosed` when searching a text again, so each tag is looked at once.
- */
-export const locateToolElement = (
-  text: string,
-  knownToolNames: string[],
-  from: number,
-  unclosed: Set<number>,
-): CallLocation | null =>
-  knownToolNames.length > 0
-    ? locateFirst(text, knownToolNames, knownToolNames, from, unclosed)
-    : null;
-
-/** The calls and wrappers in a reply that aren't inside another. */
-export const locateAll = (
-  text: string,
-  knownToolNames: string[],
-): CallLocation[] => {
-  const calls: CallLocation[] = [];
-  let next = locateCall(text, knownToolNames);
-  while (next) {
-    calls.push(next);
-    next = locateCall(text, knownToolNames, next.end);
-  }
-  return calls;
-};
-
-/** The text between the tags of each wrapper that isn't inside a call. */
-export const wrapperContents = (
-  text: string,
-  knownToolNames: string[],
-): string[] =>
-  locateAll(text, knownToolNames)
-    .filter((call) => call.kind === "wrapper" && call.end > call.innerEnd)
-    .map((call) => text.slice(call.innerStart, call.innerEnd));
-
-/** The tool calls in a reply, in a wrapper or not, that aren't inside another. */
-export const locateToolCalls = (
-  text: string,
-  knownToolNames: string[],
-): CallLocation[] =>
-  locateAll(text, knownToolNames).flatMap((call) =>
-    call.kind === "tool"
-      ? [call]
-      : locateAll(text.slice(call.innerStart, call.innerEnd), knownToolNames)
-          .filter((inner) => inner.kind === "tool")
-          .map((inner) => ({
-            ...inner,
-            start: inner.start + call.innerStart,
-            innerStart: inner.innerStart + call.innerStart,
-            innerEnd: inner.innerEnd + call.innerStart,
-            end: inner.end + call.innerStart,
-          })),
-  );

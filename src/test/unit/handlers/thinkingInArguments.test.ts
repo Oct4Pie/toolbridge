@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 
-import {
-  attemptPartialToolCallExtraction,
-  extractToolCallsUnified,
-  toolSchemasOf,
-} from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { toolSchemasOf } from "../../../parsers/xml/index.js";
+import { streamedCalls } from "../../utils/toolCalls.js";
 
-import type {
-  ExtractedToolCall,
-  PartialToolCallState,
-} from "../../../types/index.js";
+import type { ExtractedToolCall } from "../../../types/index.js";
 
 const string = { type: "string" };
 const TOOLS = ["write", "reflect"];
@@ -28,32 +23,11 @@ const SCHEMAS = toolSchemasOf([
   },
 ]);
 
-const streamed =
-  (size: number) =>
-  (reply: string): ExtractedToolCall[] => {
-    let buffer = "";
-    let state: PartialToolCallState | null = null;
-    for (let at = 0; at < reply.length; at += size) {
-      const added = reply.slice(at, at + size);
-      buffer += added;
-      const result = attemptPartialToolCallExtraction(buffer, TOOLS, state, {
-        final: at + size >= reply.length,
-        schemas: SCHEMAS,
-        added,
-      });
-      if (result.complete) {
-        return result.toolCalls ?? [];
-      }
-      state = result.partialState ?? null;
-      if (!state?.mightBeToolCall) {
-        buffer = "";
-      }
-    }
-    return [];
-  };
+const streamed = (size: number) => (reply: string) =>
+  streamedCalls(reply, size, TOOLS, SCHEMAS);
 
 const READERS: Array<[string, (reply: string) => ExtractedToolCall[]]> = [
-  ["whole", (reply) => extractToolCallsUnified(reply, TOOLS, SCHEMAS)],
+  ["whole", (reply) => findToolCalls(reply, TOOLS, SCHEMAS).calls],
   ["streamed by the character", streamed(1)],
   ["streamed in small pieces", streamed(5)],
   ["streamed in large pieces", streamed(60)],
@@ -107,7 +81,7 @@ describe("A reply with thousands of thinking blocks", function () {
     it(`is read quickly, with blocks ${name}`, () => {
       const reply = `<think>${thought}</think>\n`.repeat(5000) + write("final");
       const start = performance.now();
-      const calls = extractToolCallsUnified(reply, TOOLS, SCHEMAS);
+      const calls = findToolCalls(reply, TOOLS, SCHEMAS).calls;
       const time = performance.now() - start;
       assert.deepEqual(
         calls.map((call) => call.arguments),

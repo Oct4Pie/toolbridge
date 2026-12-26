@@ -1,14 +1,10 @@
 import { expect } from "chai";
 import { after, before, describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
+import { firstCall, startOf } from "../../utils/toolCalls.js";
 import { logger } from "../../../logging/index.js";
-import { extractToolCall } from "../../../parsers/xml/index.js";
 
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../../types/index.js";
+import type { ExtractedToolCall } from "../../../types/index.js";
 
 describe("Debug Tool XML Extraction Tests", function () {
   before(function () {
@@ -47,14 +43,9 @@ describe("Debug Tool XML Extraction Tests", function () {
   it("extract tool call with HTML content", function () {
     const knownToolNames: string[] = ["insert_edit_into_file", "create_file"];
 
-    const detection: ToolCallDetectionResult = detectPotentialToolCall(
-      htmlToolCall,
-      knownToolNames,
+    expect(startOf(htmlToolCall, knownToolNames)).to.equal(
+      "call insert_edit_into_file",
     );
-    expect(detection).to.not.be.null;
-    expect(detection.isPotential).to.be.true;
-    expect(detection.mightBeToolCall).to.be.true;
-    expect(detection.rootTagName).to.equal("insert_edit_into_file");
 
     try {
       const safeHtmlToolCall = htmlToolCall
@@ -67,10 +58,9 @@ describe("Debug Tool XML Extraction Tests", function () {
           "<li>Item with x &lt; 10 condition</li>",
         );
 
-      const parsed: ExtractedToolCall | null = extractToolCall(
-        safeHtmlToolCall,
-        ["insert_edit_into_file"],
-      );
+      const parsed: ExtractedToolCall | null = firstCall(safeHtmlToolCall, [
+        "insert_edit_into_file",
+      ]);
 
       expect(parsed).to.not.be.null;
       expect(parsed).to.not.be.null;
@@ -110,7 +100,7 @@ function compare(a, b) {
 ]]></code>
 </insert_edit_into_file>`;
 
-    const parsed: ExtractedToolCall | null = extractToolCall(xmlWithCDATA, [
+    const parsed: ExtractedToolCall | null = firstCall(xmlWithCDATA, [
       "insert_edit_into_file",
     ]);
 

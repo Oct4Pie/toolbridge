@@ -1,17 +1,9 @@
 import assert from "node:assert/strict";
 
 import { toChatTools } from "../../../handlers/adapters/responses/tools.js";
-import {
-  attemptPartialToolCallExtraction,
-  extractToolCallsUnified,
-  toolSchemasOf,
-} from "../../../parsers/xml/index.js";
-
-import type {
-  ExtractedToolCall,
-  PartialToolCallState,
-  ToolSchemas,
-} from "../../../types/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { toolSchemasOf } from "../../../parsers/xml/index.js";
+import { streamedCalls } from "../../utils/toolCalls.js";
 
 const NAME = "apply_patch";
 const schemas = toolSchemasOf(
@@ -21,32 +13,10 @@ const schemas = toolSchemasOf(
   ),
 );
 
-/** The reply in small pieces, as a stream processor feeds the parser. */
-function streamed(reply: string, types: ToolSchemas): ExtractedToolCall[] {
-  let buffer = "";
-  let state: PartialToolCallState | null = null;
-  const pieces = reply.match(/[\s\S]{1,7}/g) ?? [];
-  for (const [index, piece] of pieces.entries()) {
-    buffer += piece;
-    const result = attemptPartialToolCallExtraction(buffer, [NAME], state, {
-      final: index === pieces.length - 1,
-      schemas: types,
-    });
-    if (result.complete) {
-      return result.toolCalls ?? [];
-    }
-    state = result.partialState ?? null;
-    if (!state?.mightBeToolCall) {
-      buffer = "";
-    }
-  }
-  return [];
-}
-
 function read(inner: string, types = schemas): unknown {
   const reply = `Here you go.\n<${NAME}>${inner}</${NAME}>`;
-  const whole = extractToolCallsUnified(reply, [NAME], types);
-  assert.deepEqual(streamed(reply, types), whole);
+  const whole = findToolCalls(reply, [NAME], types).calls;
+  assert.deepEqual(streamedCalls(reply, 7, [NAME], types), whole);
   assert.equal(whole.length, 1);
   return whole[0]?.arguments;
 }

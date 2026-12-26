@@ -1,13 +1,9 @@
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall, startOf } from "../../utils/toolCalls.js";
 
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../../types/index.js";
+import type { ExtractedToolCall } from "../../../types/index.js";
 
 describe("Fuzzy LLM Content Tests", function () {
   const knownToolNames: string[] = ["search", "analyze", "run_code"];
@@ -15,15 +11,8 @@ describe("Fuzzy LLM Content Tests", function () {
   it("extract tool calls from mixed markdown and code content", function () {
     const complexInput = `<analyze>This user prefers dark theme and has notifications enabled.</analyze>`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      complexInput,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.rootTagName).to.equal("analyze");
-    expect(result.isPotential).to.be.true;
-
-    const extracted: ExtractedToolCall | null = extractToolCall(
+    expect(startOf(complexInput, knownToolNames)).to.equal("call analyze");
+    const extracted: ExtractedToolCall | null = firstCall(
       complexInput,
       knownToolNames,
     );
@@ -37,7 +26,7 @@ describe("Fuzzy LLM Content Tests", function () {
   it("handle minimalist tool calls", function () {
     const minimalistToolCall = `<analyze>Simple analysis.</analyze>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       minimalistToolCall,
       knownToolNames,
     );
@@ -49,15 +38,10 @@ describe("Fuzzy LLM Content Tests", function () {
   it("document behavior with tool calls followed by text", function () {
     const toolCallWithTrailingText = `<analyze>Analysis.</analyze>\nFollowed by more text`;
 
-    const detected: ToolCallDetectionResult = detectPotentialToolCall(
-      toolCallWithTrailingText,
-      knownToolNames,
+    expect(startOf(toolCallWithTrailingText, knownToolNames)).to.equal(
+      "call analyze",
     );
-    expect(detected).to.not.be.null;
-    expect(detected.rootTagName).to.equal("analyze");
-    expect(detected.isPotential).to.be.true;
-
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       toolCallWithTrailingText,
       knownToolNames,
     );
@@ -69,7 +53,7 @@ describe("Fuzzy LLM Content Tests", function () {
   it("extract tool calls with text before but not after", function () {
     const toolCallWithLeadingText = `Here's my analysis: <analyze>Simple analysis.</analyze>`;
 
-    const result: ExtractedToolCall | null = extractToolCall(
+    const result: ExtractedToolCall | null = firstCall(
       toolCallWithLeadingText,
       knownToolNames,
     );

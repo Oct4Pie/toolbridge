@@ -1,4 +1,5 @@
 import { logger } from "../../logging/index.js";
+import { CallDetector, type Detected } from "../../parsers/callDetector.js";
 import { toolSchemasOf } from "../../parsers/xml/index.js";
 import { OpenAIConverter } from "../../translation/converters/openai-simple.js";
 import { translateChunk } from "../../translation/index.js";
@@ -15,7 +16,6 @@ import { FORMAT_OLLAMA, FORMAT_OPENAI } from "../formatDetector.js";
 
 import { CUT_OFF, SSE_KEEP_ALIVE } from "./base/BaseStreamProcessor.js";
 import { BufferManager } from "./components/BufferManager.js";
-import { CallDetector, type Detected } from "./components/callDetector.js";
 import {
   ollamaDoneChunk,
   ollamaTextChunk,

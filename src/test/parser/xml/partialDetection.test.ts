@@ -1,20 +1,9 @@
 import { expect } from "chai";
 import { after, describe, it } from "mocha";
 
-import { detectPotentialToolCall } from "../../../handlers/toolCallHandler.js";
-import { extractToolCall } from "../../../parsers/xml/index.js";
+import { firstCall, startOf, streamedCalls } from "../../utils/toolCalls.js";
 
-import type {
-  ToolCallDetectionResult,
-  ExtractedToolCall,
-} from "../../../types/index.js";
-
-interface StreamingResult {
-  buffer: string;
-  detected: ToolCallDetectionResult | null;
-  extracted: ExtractedToolCall | null;
-  error: unknown | null;
-}
+import type { ExtractedToolCall } from "../../../types/index.js";
 
 describe("Partial XML Detection Tests", function () {
   const knownToolNames: string[] = [
@@ -34,36 +23,6 @@ describe("Partial XML Detection Tests", function () {
     );
   });
 
-  function simulateStreaming(chunks: string[]): StreamingResult {
-    let buffer = "";
-    let detected: ToolCallDetectionResult | null = null;
-    let extracted: ExtractedToolCall | null = null;
-    let error: unknown | null = null;
-
-    for (const chunk of chunks) {
-      buffer += chunk;
-
-      if (!(detected?.isPotential ?? false)) {
-        detected = detectPotentialToolCall(buffer, knownToolNames);
-      }
-
-      if (
-        detected !== null &&
-        detected.isPotential &&
-        detected.mightBeToolCall &&
-        !extracted
-      ) {
-        try {
-          extracted = extractToolCall(buffer, knownToolNames);
-        } catch (e: unknown) {
-          error = e;
-        }
-      }
-    }
-
-    return { buffer, detected, extracted, error };
-  }
-
   it("detect a partial tool call at the beginning", function () {
     totalTests++;
 
@@ -75,17 +34,9 @@ describe("Partial XML Detection Tests", function () {
   }</code>
 </insert`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      content,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("insert_edit_into_file");
-
+    expect(startOf(content, knownToolNames)).to.equal("maybe a call");
     try {
-      const extracted: ExtractedToolCall | null = extractToolCall(content);
+      const extracted: ExtractedToolCall | null = firstCall(content);
       expect(extracted).to.be.null;
     } catch (e: unknown) {
       expect(e).to.exist;
@@ -104,15 +55,9 @@ describe("Partial XML Detection Tests", function () {
       "</insert_edit_into_file>",
     ];
 
-    const result: StreamingResult = simulateStreaming(chunks);
-
-    expect(result.detected).to.not.be.null;
-    const det = result.detected as ToolCallDetectionResult;
-    expect(det.isPotential).to.be.true;
-    expect(det.mightBeToolCall).to.be.true;
-    expect(det.rootTagName).to.equal("insert_edit_into_file");
-    expect(result.extracted).to.not.be.null;
-    const ext = result.extracted as ExtractedToolCall;
+    const calls = streamedCalls(chunks.join(""), 9, knownToolNames);
+    expect(calls).to.have.length(1);
+    const ext = calls[0] as ExtractedToolCall;
     expect(ext.name).to.equal("insert_edit_into_file");
     expect(ext.arguments).to.have.property("explanation", "Update code");
 
@@ -127,15 +72,7 @@ describe("Partial XML Detection Tests", function () {
   <content>Hello world</content>
 </create_fi`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      content,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("create_file");
-
+    expect(startOf(content, knownToolNames)).to.equal("maybe a call");
     passCount++;
   });
 
@@ -145,16 +82,8 @@ describe("Partial XML Detection Tests", function () {
     const content = `<search>
   <query>How to implement`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      content,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("search");
-
-    const extracted: ExtractedToolCall | null = extractToolCall(content);
+    expect(startOf(content, knownToolNames)).to.equal("maybe a call");
+    const extracted: ExtractedToolCall | null = firstCall(content);
     expect(extracted).to.be.null;
 
     passCount++;
@@ -173,15 +102,7 @@ describe("Partial XML Detection Tests", function () {
     </div>
   </cod`;
 
-    const result: ToolCallDetectionResult = detectPotentialToolCall(
-      content,
-      knownToolNames,
-    );
-    expect(result).to.not.be.null;
-    expect(result.isPotential).to.be.true;
-    expect(result.mightBeToolCall).to.be.true;
-    expect(result.rootTagName).to.equal("insert_edit_into_file");
-
+    expect(startOf(content, knownToolNames)).to.equal("maybe a call");
     passCount++;
   });
 });

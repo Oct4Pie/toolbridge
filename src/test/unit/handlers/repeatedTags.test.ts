@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 
-import {
-  attemptPartialToolCallExtraction,
-  extractToolCallsUnified,
-} from "../../../parsers/xml/index.js";
+import { findToolCalls } from "../../../parsers/callDetector.js";
+import { streamedCalls } from "../../utils/toolCalls.js";
 
 const TOOLS = ["get_weather", "run"];
 const CALL = "<get_weather><city>Oslo</city></get_weather>";
@@ -11,11 +9,11 @@ const CALL = "<get_weather><city>Oslo</city></get_weather>";
 const repeat = (text: string, size = 200_000): string =>
   text.repeat(Math.ceil(size / text.length));
 
-/** How long it takes to look for calls in a reply, whole and at a stream's end. */
+/** How long it takes to look for calls in a reply, whole and streamed. */
 function readingTime(reply: string): number {
   const start = performance.now();
-  extractToolCallsUnified(reply, TOOLS);
-  attemptPartialToolCallExtraction(reply, TOOLS, null, { final: true });
+  findToolCalls(reply, TOOLS);
+  streamedCalls(reply, 200, TOOLS);
   return performance.now() - start;
 }
 
@@ -40,14 +38,14 @@ describe("A reply that repeats a tag", function () {
 
   it("still finds the call after thousands of mentions", () => {
     const reply = repeat("Use <get_weather>. ") + CALL;
-    assert.deepEqual(extractToolCallsUnified(reply, TOOLS), [
+    assert.deepEqual(findToolCalls(reply, TOOLS).calls, [
       { name: "get_weather", arguments: { city: "Oslo" } },
     ]);
   });
 
   it("reads a reply that repeats the wrapper's opening tag", () => {
     const reply = repeat("<toolbridge_calls> ");
-    assert.deepEqual(extractToolCallsUnified(reply, TOOLS), []);
+    assert.deepEqual(findToolCalls(reply, TOOLS).calls, []);
   });
 
   it("isn't held up by a long name with underscores", () => {

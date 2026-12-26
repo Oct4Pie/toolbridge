@@ -15,7 +15,7 @@ export const isNamed = (tagName: string, name: string): boolean => {
 /** The tool a tag calls. A `:` can be part of its name, or end a namespace. */
 export const toolNameIn = (
   tagName: string,
-  tools: ReadonlySet<string>,
+  tools: ReadonlyMap<string, unknown>,
 ): string | undefined => {
   let name = tagName.toLowerCase();
   while (!tools.has(name)) {
@@ -37,31 +37,37 @@ export const readUntil = (
   return end >= 0 ? end + terminator.length : text.length;
 };
 
+interface TagEnd {
+  end: number;
+  /** Whether the text ends before the tag does. */
+  isOpen: boolean;
+}
+
 /**
- * Where a tag ends whose name stops at `start`, or -1 if this isn't a tag, such
- * as the `<n` in `i<n;i++`. A tag that isn't all there yet ends with the text.
+ * Where a tag ends whose name stops at `start`. Nothing if this isn't a tag,
+ * such as the `<n` in `i<n;i++`.
  */
-const tagEnd = (text: string, start: number): number => {
+const tagEnd = (text: string, start: number): TagEnd | null => {
   if (start < text.length && !/[\s/>]/.test(text.charAt(start))) {
-    return -1;
+    return null;
   }
   let quote = "";
   let previous = "";
   for (let i = start; i < text.length; i++) {
     const char = text.charAt(i);
     if (char === "<") {
-      return -1;
+      return null;
     }
     if (quote) {
       quote = char === quote ? "" : quote;
     } else if (char === ">") {
-      return i + 1;
+      return { end: i + 1, isOpen: false };
     } else if (previous === "=" && (char === '"' || char === "'")) {
       quote = char;
     }
     previous = char.trim() || previous;
   }
-  return text.length;
+  return { end: text.length, isOpen: true };
 };
 
 const parseTagName = (
@@ -84,13 +90,12 @@ const parseTagName = (
   return { name, endPointer: pointer };
 };
 
-export type StartTag = {
+export interface StartTag extends TagEnd {
   name: string;
   local: string;
   start: number;
-  end: number;
   selfClosing: boolean;
-};
+}
 
 export const parseStartTag = (text: string, index: number): StartTag | null => {
   const pointer = index + 1;
@@ -108,28 +113,27 @@ export const parseStartTag = (text: string, index: number): StartTag | null => {
     return null;
   }
   const { name, endPointer } = parsed;
-  const end = tagEnd(text, endPointer);
-  if (end < 0) {
-    return null;
-  }
-  return {
-    name,
-    local: getLocalName(name),
-    start: index,
-    end,
-    selfClosing: text.slice(index, end).endsWith("/>"),
-  };
+  const tag = tagEnd(text, endPointer);
+  return (
+    tag && {
+      ...tag,
+      name,
+      local: getLocalName(name),
+      start: index,
+      selfClosing: text.slice(index, tag.end).endsWith("/>"),
+    }
+  );
 };
 
 export const parseEndTag = (
   text: string,
   index: number,
-): { name: string; local: string; end: number } | null => {
+): (TagEnd & { name: string }) | null => {
   const parsed = parseTagName(text, index + 2);
   if (!parsed) {
     return null;
   }
   const { name, endPointer } = parsed;
-  const end = tagEnd(text, endPointer);
-  return end < 0 ? null : { name, local: getLocalName(name), end };
+  const tag = tagEnd(text, endPointer);
+  return tag && { ...tag, name };
 };
