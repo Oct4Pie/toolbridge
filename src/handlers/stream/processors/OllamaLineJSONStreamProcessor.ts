@@ -259,8 +259,4 @@ export class OllamaLineJSONStreamProcessor extends BaseStreamProcessor {
     }
     this.fail(CUT_OFF);
   }
-
-  close(): void {
-    this.end();
-  }
 }

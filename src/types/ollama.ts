@@ -117,15 +117,3 @@ export interface OllamaRequest {
   tools?: unknown[];
   tool_choice?: string | object;
 }
-
-export interface OllamaGenerateRequest {
-  model: string;
-  prompt: string;
-  stream?: boolean;
-  format?: "json" | Record<string, unknown>;
-  options?: OllamaRequest["options"];
-  template?: string;
-  context?: number[];
-  raw?: boolean;
-  keep_alive?: string | number;
-}

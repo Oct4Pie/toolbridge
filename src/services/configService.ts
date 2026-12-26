@@ -16,7 +16,6 @@ import {
   ASK_AGAIN,
   PASS_TOOLS_HEADER,
   config,
-  SERVING_MODE,
   parseBooleanFlag,
 } from "../config.js";
 import { SettingsPerModel } from "../modelSettings.js";
@@ -47,10 +46,6 @@ class ConfigServiceImpl implements ConfigService {
     return BACKEND_MODE;
   }
 
-  getServingMode(): "openai" | "ollama" {
-    return SERVING_MODE;
-  }
-
   getOpenAIBackendUrl(): string {
     return OPENAI_BACKEND_URL;
   }
@@ -65,10 +60,6 @@ class ConfigServiceImpl implements ConfigService {
 
   getOllamaBackendUrl(): string {
     return OLLAMA_BACKEND_URL;
-  }
-
-  detectBackendForModel(): "openai" | "ollama" {
-    return this.getBackendMode();
   }
 
   getProxyPort(): number {

@@ -2,11 +2,7 @@ import { logger } from "../../logging/index.js";
 
 import { buildArgumentsFromXml } from "./core/ParameterExtractor.js";
 import { readRawText, takesRawText } from "./core/rawText.js";
-import {
-  getWrapperTags,
-  hasToolCallWrapper,
-  unwrapToolCalls,
-} from "./core/WrapperDetector.js";
+import { hasToolCallWrapper, unwrapToolCalls } from "./core/WrapperDetector.js";
 import {
   findBalancedElement,
   synthesizeRegionForUnbalancedElement,
@@ -257,4 +253,4 @@ export const attemptPartialToolCallExtraction = (
     options.added,
   );
 
-export { getWrapperTags, hasToolCallWrapper };
+export { hasToolCallWrapper };

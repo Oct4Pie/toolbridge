@@ -304,17 +304,3 @@ export class TranslationError extends Error {
     this.name = "TranslationError";
   }
 }
-
-export class UnsupportedFeatureError extends TranslationError {
-  constructor(
-    feature: string,
-    provider: LLMProvider,
-    context?: ConversionContext,
-  ) {
-    super(
-      `Feature '${feature}' is not supported by provider '${provider}'`,
-      "UNSUPPORTED_FEATURE",
-      context,
-    );
-  }
-}

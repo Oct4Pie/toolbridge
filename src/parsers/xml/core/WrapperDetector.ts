@@ -7,13 +7,6 @@ import {
 } from "./CallLocator.js";
 
 const WRAPPER_START = "<toolbridge_calls>";
-const WRAPPER_END = "</toolbridge_calls>";
-
-export const getWrapperTags = () => ({
-  start: WRAPPER_START,
-  end: WRAPPER_END,
-  example: `${WRAPPER_START}\n  <tool_name>\n    <parameter>value</parameter>\n  </tool_name>\n${WRAPPER_END}`,
-});
 
 export const hasToolCallWrapper = (
   text: string | null | undefined,

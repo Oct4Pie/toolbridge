@@ -1,7 +1,6 @@
 export type { ExtractedToolCall } from "../../types/index.js";
 
 export {
-  getWrapperTags,
   hasToolCallWrapper,
   extractToolCallFromWrapper,
   extractToolCallsFromWrapper,

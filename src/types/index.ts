@@ -7,7 +7,6 @@ export type {
   OpenAITool,
   OpenAIFunction,
   OpenAIMessage,
-  StreamingDelta,
 } from "./openai.js";
 
 export type { Datum as OpenAIModel } from "./generated/openai/models-list.js";
