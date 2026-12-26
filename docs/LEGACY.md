@@ -70,6 +70,9 @@ The default prompts for XML tool calls. Enable native tools with `tools.passTool
 `TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
 default reminder threshold is 10 messages or roughly 3,000 tokens.
 
+A model can go on after a call and make up the tool's result. A streamed reply ends there, without
+the token usage, and the backend request is cancelled.
+
 ToolBridge waits up to 10 minutes for the backend to start its reply, or to finish one that isn't
 streamed. Change this in milliseconds with `performance.streamConnectionTimeout` and
 `performance.connectionTimeout` in `config.json`. A request that timed out isn't sent again, since the
