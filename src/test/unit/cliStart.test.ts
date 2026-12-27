@@ -27,6 +27,8 @@ const GATEWAY = {
   }),
 };
 
+const KEYS = { TOOLBRIDGE_API_KEYS: "client-key-for-this-test-only" };
+
 async function freePort(): Promise<number> {
   const server: Server = createServer();
   server.listen(0, "127.0.0.1");
@@ -64,6 +66,7 @@ describe("toolbridge-proxy start", () => {
         OPENAI_API_KEY: "",
         PROXY_HOST: "",
         TOOLBRIDGE_API_KEYS: "",
+        TOOLBRIDGE_ALLOW_UNAUTHENTICATED: "",
         TOOLBRIDGE_GATEWAY: "",
         ...env,
       },
@@ -126,6 +129,7 @@ describe("toolbridge-proxy start", () => {
       file?: string;
       env?: Record<string, string>;
       config?: object;
+      args?: string[];
     } = {},
   ): Promise<{ address: string | undefined; output: string }> {
     if (setup.config) {
@@ -138,7 +142,12 @@ describe("toolbridge-proxy start", () => {
       PROXY_PORT: String(await freePort()),
       ...setup.env,
     };
-    const { child, exited, output } = runFile(setup.file ?? cli, env, "start");
+    const { child, exited, output } = runFile(
+      setup.file ?? cli,
+      env,
+      "start",
+      ...(setup.args ?? []),
+    );
     try {
       for (let i = 0; i < 80 && child.exitCode === null; i++) {
         if (/Network: .*\n/.test(output())) {
@@ -176,18 +185,51 @@ describe("toolbridge-proxy start", () => {
     expect(address, output).to.equal("127.0.0.1");
   });
 
+  it("doesn't start without client keys where other devices can connect", async () => {
+    for (const setup of [
+      { env: { PROXY_HOST: "0.0.0.0" } },
+      { env: { PROXY_HOST: "::" } },
+      { args: ["--host", "0.0.0.0"] },
+      { config: { server: { defaultHost: "0.0.0.0" } } },
+      { file: index, config: { server: { defaultHost: "0.0.0.0" } } },
+    ]) {
+      const { address, output } = await started(setup);
+      expect(address, output).to.equal(undefined);
+      expect(output).to.include("TOOLBRIDGE_API_KEYS is required");
+    }
+  }).timeout(20_000);
+
+  it("warns when that is allowed without client keys", async () => {
+    const { address, output } = await started({
+      env: { PROXY_HOST: "0.0.0.0", TOOLBRIDGE_ALLOW_UNAUTHENTICATED: "true" },
+    });
+    expect(address, output).to.equal("0.0.0.0");
+    expect(output).to.include("WARNING: listening on 0.0.0.0");
+  });
+
+  it("listens where --host says, whatever PROXY_HOST is", async () => {
+    const { address, output } = await started({
+      env: { PROXY_HOST: "0.0.0.0" },
+      args: ["--host", "127.0.0.1"],
+    });
+    expect(address, output).to.equal("127.0.0.1");
+    const open = await started({ env: KEYS, args: ["--host", "0.0.0.0"] });
+    expect(open.address, open.output).to.equal("0.0.0.0");
+  });
+
   it("listens where config.json says", async () => {
     const { address, output } = await started({
+      env: KEYS,
       config: { server: { defaultHost: "0.0.0.0" } },
     });
     expect(address, output).to.equal("0.0.0.0");
     expect(output).to.match(/Network: http/);
-    expect(output).to.include("WARNING: listening on 0.0.0.0");
+    expect(output).not.to.include("WARNING: listening on");
   });
 
   it("listens where PROXY_HOST says, whatever is in config.json", async () => {
     const { address, output } = await started({
-      env: { PROXY_HOST: "0.0.0.0" },
+      env: { ...KEYS, PROXY_HOST: "0.0.0.0" },
       config: { server: { defaultHost: "127.0.0.1" } },
     });
     expect(address, output).to.equal("0.0.0.0");
@@ -195,15 +237,17 @@ describe("toolbridge-proxy start", () => {
 
   it("says so when PROXY_HOST isn't an address of this computer", async () => {
     for (const host of ["no-such-host.invalid", "192.0.2.1"]) {
-      const { address, output } = await started({ env: { PROXY_HOST: host } });
+      const { address, output } = await started({
+        env: { ...KEYS, PROXY_HOST: host },
+      });
       expect(address).to.equal(undefined);
       expect(output).to.include(`Cannot listen on ${host}. Set PROXY_HOST`);
     }
   });
 
-  it("leaves npm start on every network interface", async () => {
+  it("lets only this computer connect with npm start too", async () => {
     const { address, output } = await started({ file: index });
-    expect(address, output).to.equal("0.0.0.0");
+    expect(address, output).to.equal("127.0.0.1");
   });
 
   it("doesn't say that it runs when its port is in use", async () => {
@@ -242,6 +286,8 @@ describe("toolbridge-proxy start", () => {
     const { child, exited, output } = run({}, "--help");
     await exited;
     expect(child.exitCode).to.equal(0);
-    expect(output()).to.match(/toolbridge-proxy start[^]*toolbridge-proxy doctor/);
+    expect(output()).to.match(
+      /toolbridge-proxy start[^]*toolbridge-proxy doctor/,
+    );
   });
 });

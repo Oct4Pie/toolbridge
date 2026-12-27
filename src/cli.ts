@@ -12,19 +12,18 @@ import { parseArgs } from "node:util";
 import { runDoctor, type Result } from "./doctor/doctor.js";
 import { recommendPassTools } from "./doctor/recommend.js";
 import { parseReport, runtimeFields } from "./doctor/report.js";
-import { startDefaults } from "./startDefaults.js";
 
 const usage = `ToolBridge
 
-  toolbridge-proxy start     Start the proxy
-  toolbridge-proxy doctor    Check how a local inference server handles tool calls
+  toolbridge-proxy start [--host ADDRESS]    Start the proxy
+  toolbridge-proxy doctor                    Check how a local inference server handles tool calls
 
 start reads .env and config.json from the current folder. Both are optional.
 For a local Ollama, BACKEND_MODE=ollama is enough. For another service, set
 BACKEND_LLM_BASE_URL and BACKEND_LLM_API_KEY. PROXY_PORT changes the port, 3100.
 
 Only this computer can connect. To let others in, set TOOLBRIDGE_API_KEYS and
-PROXY_HOST=0.0.0.0, or server.defaultHost in config.json.`;
+use --host 0.0.0.0, PROXY_HOST, or server.defaultHost in config.json.`;
 
 const doctorUsage = `ToolBridge Doctor
 
@@ -245,7 +244,10 @@ async function recommend(values: Values) {
 async function start(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { help: { type: "boolean", short: "h" } },
+    options: {
+      host: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
   });
   if (values.help) {
     console.log(usage);
@@ -253,7 +255,12 @@ async function start(args: string[]) {
   }
   // Like the --no-deprecation of npm start.
   Object.assign(process, { noDeprecation: true });
-  startDefaults.host = "127.0.0.1";
+  if (values.host !== undefined) {
+    if (!values.host.trim()) {
+      throw new Error("--host needs an address, such as 127.0.0.1.");
+    }
+    process.env["PROXY_HOST"] = values.host.trim();
+  }
   await import("./index.js");
 }
 

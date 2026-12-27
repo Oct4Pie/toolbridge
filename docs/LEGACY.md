@@ -54,16 +54,28 @@ docker build -t toolbridge .
 docker run -p 127.0.0.1:3100:3100 --env-file .env toolbridge
 ```
 
-`npm start` and Docker listen on all network interfaces, and `toolbridge-proxy start` on `127.0.0.1` only.
-`PROXY_HOST`, or `server.defaultHost` in `config.json`, sets another address. In Docker, leave
-`PROXY_HOST` unset: with `127.0.0.1`, only the container itself can connect.
+ToolBridge listens on `127.0.0.1`, so only this computer can connect. To let other devices in, set
+`TOOLBRIDGE_API_KEYS` and one of these, the first of which wins:
 
-Set `TOOLBRIDGE_API_KEYS` to comma-separated client keys for shared access. The image runs
-in production mode and requires keys on non-loopback binds unless you set
+- `toolbridge-proxy start --host 0.0.0.0`
+- `PROXY_HOST=0.0.0.0`
+- `"defaultHost": "0.0.0.0"` under `server` in `config.json`
+
+`0.0.0.0` is every network interface; the address of one interface works too. In Docker, ToolBridge
+listens on the container's interfaces and `-p` decides who can connect, so leave `PROXY_HOST` unset.
+
+`TOOLBRIDGE_API_KEYS` holds comma-separated client keys. Without any, ToolBridge doesn't start on an
+address that other devices can reach, in Docker too, unless you set
 `TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true`. Reserve that setting for local use or an authenticating
 front proxy. Anyone who can call an open proxy can spend its upstream key. Client auth disables
 `Bearer ollama` routing and blocks Ollama model management unless
 `TOOLBRIDGE_OLLAMA_MANAGEMENT=true`. Keep debug logging off when prompts are sensitive.
+
+Your browser counts as this computer. ToolBridge refuses ordinary cross-site requests from web pages,
+but without client keys it doesn't stop DNS rebinding, where a malicious site points its own domain at
+your computer. Recent versions of Chrome ask before a site connects to your computer, but not every
+browser does. Deny that for sites you don't trust, or set `TOOLBRIDGE_API_KEYS`, which stops it in any
+browser.
 
 Each chat request gets a line in the log: its path, status, duration and model, and how many tools and
 tool calls there were, but none of the text. A warning follows when a reply looks like a tool call

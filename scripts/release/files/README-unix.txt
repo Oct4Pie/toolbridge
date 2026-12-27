@@ -12,8 +12,8 @@ installed or downloaded.
 
      ./toolbridge.sh
 
-It listens on port 3100 on every network interface. To accept connections
-from this computer only, set "defaultHost" to "127.0.0.1" in config.json.
+It listens on port 3100, and only this computer can connect. To let other
+devices in, set TOOLBRIDGE_API_KEYS and PROXY_HOST=0.0.0.0 in .env.
 Stop it with Ctrl+C.
 
 To upgrade, extract the new version into another folder and copy your .env

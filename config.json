@@ -4,13 +4,14 @@
   "description": "Universal LLM Tool Proxy Server with advanced stream processing and format conversion",
   "_comments": {
     "configuration": "This file contains the configuration (modes, ports, timeouts). Sensitive values (API keys, credentials) go in .env file.",
+    "defaultHost": "127.0.0.1: only this computer can connect. 0.0.0.0: other devices can too, which needs TOOLBRIDGE_API_KEYS. Overridden by PROXY_HOST",
     "servingMode": "What API format ToolBridge serves to clients: MUST be 'openai' or 'ollama' (explicitly set, never 'auto')",
     "backendMode": "What type of LLM provider your backend is: MUST be 'openai' or 'ollama' (explicitly set, never 'auto')",
     "passTools": "true: send tools/tool_choice to the backend natively. false: remove them and describe the tools as XML instructions in the system prompt. Overridden by TOOLBRIDGE_PASS_TOOLS and the X-ToolBridge-Pass-Tools request header."
   },
   "server": {
     "servingMode": "openai",
-    "defaultHost": "0.0.0.0",
+    "defaultHost": "127.0.0.1",
     "defaultPort": 3100,
     "defaultDebugMode": false
   },
