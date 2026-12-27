@@ -271,12 +271,17 @@ export const config: ToolBridgeConfig = {
 
 export const PLACEHOLDER_API_KEY = config.validation.placeholders.apiKey;
 
+/** The key alone, for a value copied from a header as `Bearer <key>`. */
+export function bareApiKey(value: string | undefined): string {
+  return (value ?? "").trim().replace(/^Bearer(?:\s+|$)/i, "");
+}
+
 /**
  * Whether an API key value counts as not set: empty, whitespace, or the
  * placeholder in any letter case (.env.example has it in lowercase).
  */
 export function isUnsetApiKey(value: string | undefined): boolean {
-  const key = value?.trim() ?? "";
+  const key = bareApiKey(value);
   return key === "" || key.toLowerCase() === PLACEHOLDER_API_KEY.toLowerCase();
 }
 

@@ -10,6 +10,7 @@ import {
   OLLAMA_BACKEND_URL,
   OPENAI_BACKEND_API_KEY,
   OPENAI_BACKEND_URL,
+  bareApiKey,
   isUnsetApiKey,
 } from "../config.js";
 
@@ -122,9 +123,9 @@ const envKeys = createEnvKeySource(() => {
   return resolve(process.cwd(), ".env");
 }, startupEnv);
 
-/** The key, or "" when it is blank or the placeholder. */
+/** The key without a `Bearer` in front, or "" when it is blank or the placeholder. */
 function usable(key: string): string {
-  return isUnsetApiKey(key) ? "" : key.trim();
+  return isUnsetApiKey(key) ? "" : bareApiKey(key);
 }
 
 export function currentOpenAIBackendApiKey(): string {
