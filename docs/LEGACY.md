@@ -71,6 +71,12 @@ front proxy. Anyone who can call an open proxy can spend its upstream key. Clien
 `Bearer ollama` routing and blocks Ollama model management unless
 `TOOLBRIDGE_OLLAMA_MANAGEMENT=true`. Keep debug logging off when prompts are sensitive.
 
+Your browser counts as this computer. ToolBridge refuses ordinary cross-site requests from web pages,
+but without client keys it doesn't stop DNS rebinding, where a malicious site points its own domain at
+your computer. Recent versions of Chrome ask before a site connects to your computer, but not every
+browser does. Deny that for sites you don't trust, or set `TOOLBRIDGE_API_KEYS`, which stops it in any
+browser.
+
 Each chat request gets a line in the log: its path, status, duration and model, and how many tools and
 tool calls there were, but none of the text. A warning follows when a reply looks like a tool call
 that ToolBridge couldn't read.
