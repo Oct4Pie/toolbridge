@@ -65,7 +65,14 @@ ToolBridge sits between your client and the model. It describes the client's too
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 20 or newer. With a local Ollama server running:
+
+```sh
+npm install -g @oct4p1e/toolbridge
+BACKEND_MODE=ollama toolbridge-proxy start
+```
+
+`toolbridge-proxy --help` lists the other settings. Or run it from source:
 
 ```sh
 git clone https://github.com/Oct4Pie/toolbridge.git
