@@ -3,7 +3,6 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import { createLogger } from "./logging/configLogger.js";
-import { startDefaults } from "./startDefaults.js";
 import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
 import { perName, warnUnknownSettings } from "./warnUnknownSettings.js";
 
@@ -63,7 +62,7 @@ interface ToolBridgeConfig {
 
 const DEFAULT_CONFIG: ToolBridgeConfig = {
   server: {
-    defaultHost: startDefaults.host,
+    defaultHost: "127.0.0.1",
     defaultPort: "3100",
     servingMode: "openai",
     defaultDebugMode: false,
@@ -447,12 +446,12 @@ export function validateConfig(): void {
   if (
     TOOLBRIDGE_API_KEYS.length === 0 &&
     !IS_LOCAL_ONLY &&
-    process.env["NODE_ENV"] === "production" &&
     getEnv("TOOLBRIDGE_ALLOW_UNAUTHENTICATED")?.toLowerCase() !== "true"
   ) {
     errors.push(
-      `TOOLBRIDGE_API_KEYS is required in production when listening on ${PROXY_HOST}. ` +
-        "Set it, bind to 127.0.0.1, or set TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true if an upstream gateway authenticates clients.",
+      `TOOLBRIDGE_API_KEYS is required when listening on ${PROXY_HOST}, because other devices can connect. ` +
+        "Set it, or listen on this computer only with PROXY_HOST=127.0.0.1 or server.defaultHost in config.json. " +
+        "If something in front of ToolBridge authenticates clients, set TOOLBRIDGE_ALLOW_UNAUTHENTICATED=true.",
     );
   }
 

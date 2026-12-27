@@ -15,6 +15,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
+    PROXY_HOST=0.0.0.0 \
     PROXY_PORT=3100 \
     DEBUG_MODE=false \
     NODE_OPTIONS=--enable-source-maps

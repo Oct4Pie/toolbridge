@@ -1,6 +1,6 @@
 {
   "name": "@oct4p1e/toolbridge",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "OpenAI- and Ollama-compatible tool-calling proxy and gateway, with diagnostics for local inference servers",
   "license": "MIT",
   "author": "oct4pie",

@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -105,6 +105,23 @@ try {
   const answer = await response.text();
   if (!response.ok || !answer.includes("hello from the backend")) {
     throw new Error(`Unexpected chat answer ${response.status}: ${answer}`);
+  }
+  // By default, other devices can't connect.
+  for (const { address, family, internal } of Object.values(
+    networkInterfaces(),
+  ).flat()) {
+    if (internal || family !== "IPv4") {
+      continue;
+    }
+    const open = await fetch(`http://${address}:${port}/healthz`, {
+      signal: AbortSignal.timeout(5000),
+    }).then(
+      () => true,
+      () => false,
+    );
+    if (open) {
+      throw new Error("ToolBridge can be reached from the network");
+    }
   }
 } catch (error) {
   failure = error;

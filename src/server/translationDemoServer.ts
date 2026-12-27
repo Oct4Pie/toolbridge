@@ -183,7 +183,7 @@ app.use(
   },
 );
 
-app.listen(port, () => {
+app.listen(port, "127.0.0.1", () => {
   logger.info(`Translation demo server listening on http://localhost:${port}`);
   logger.info(`Docs: http://localhost:${port}/`);
 });
