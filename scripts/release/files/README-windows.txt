@@ -8,6 +8,7 @@ installed or downloaded.
    backend needs no key.
 2. In config.json, set your backend: "defaultMode" and "defaultBaseUrls"
    under "backends". docs\LEGACY.md explains the settings.
+   A certificate that Windows trusts works for the backend too.
 3. Start it:
 
      toolbridge.cmd
