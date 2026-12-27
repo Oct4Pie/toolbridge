@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect } from "chai";
 import { describe, it } from "mocha";
 
-import { isUnsetApiKey } from "../../../config.js";
+import { bareApiKey, isUnsetApiKey } from "../../../config.js";
 import { createEnvKeySource } from "../../../utils/backendKeys.js";
 
 const here = fileURLToPath(import.meta.url);
@@ -65,6 +65,8 @@ describe("isUnsetApiKey", () => {
       "YOUR_API_KEY_HERE",
       "your_api_key_here",
       " Your_Api_Key_Here ",
+      "Bearer",
+      "Bearer your_api_key_here",
     ]) {
       expect(isUnsetApiKey(value), String(value)).to.equal(true);
     }
@@ -77,6 +79,32 @@ describe("isUnsetApiKey", () => {
   it("covers the key in .env.example", () => {
     expect(exampleKey).to.not.equal("");
     expect(isUnsetApiKey(exampleKey)).to.equal(true);
+  });
+});
+
+describe("key saved with Bearer in front", () => {
+  it("is read as the key alone", () => {
+    for (const value of [
+      "sk-real",
+      " sk-real ",
+      "Bearer sk-real",
+      "bearer  sk-real",
+    ]) {
+      expect(bareApiKey(value), value).to.equal("sk-real");
+    }
+    expect(bareApiKey("Bearer-like-key")).to.equal("Bearer-like-key");
+  });
+
+  it("is sent with one Bearer", () => {
+    const authorization = runWithKey(
+      "Bearer sk-real",
+      `
+        const { buildBackendHeaders } = await import(${JSON.stringify(headerUtilsModule)});
+        const headers = buildBackendHeaders(undefined, {}, "chat", "openai", "openai");
+        console.log(JSON.stringify(headers.Authorization ?? null));
+      `,
+    );
+    expect(authorization).to.equal("Bearer sk-real");
   });
 });
 
