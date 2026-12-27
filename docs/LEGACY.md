@@ -86,7 +86,11 @@ ToolBridge can ask the model once more in that case, and send the new call to th
 `tool_choice` requires a call and the reply has none. It's off by default, since the second request
 takes time and tokens of its own. The client gets the token usage of the first reply.
 
-For a backend with a self-signed or private-CA certificate, set `NODE_EXTRA_CA_CERTS` to that
+The release downloads trust the CAs that your system trusts, such as your company's own. With npm
+or `npm start`, set `NODE_OPTIONS=--use-system-ca` in the environment for that. It needs Node.js 22.15,
+23.9 or newer.
+
+For any other self-signed or private-CA certificate, set `NODE_EXTRA_CA_CERTS` to that
 certificate or CA file in PEM format in the environment that starts ToolBridge:
 `NODE_EXTRA_CA_CERTS=/path/to/ca.pem npm start`. Node reads it when it starts, before ToolBridge loads
 `.env`, so there it only works for Docker's `--env-file`. Node then trusts the file on top of the usual
