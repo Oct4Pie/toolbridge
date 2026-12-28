@@ -1,8 +1,8 @@
 import {
-  buildXMLToolInstructionsFromGeneric,
   createToolReminderMessage,
   needsToolReinjection,
   normalizeGenericTools,
+  toolPrompt,
 } from "../tools/index.js";
 
 import { contentToText, flattenToolHistory } from "./toolHistory.js";
@@ -66,6 +66,18 @@ function stripNativeToolFields(
   return sanitized;
 }
 
+const isToolResult = (message: GenericMessage | undefined): boolean =>
+  message?.role === "tool" || message?.role === "function";
+
+/** Before the last message, or before all the results of parallel calls. */
+function reminderIndex(messages: GenericMessage[]): number {
+  let index = messages.length - 1;
+  while (isToolResult(messages[index]) && isToolResult(messages[index - 1])) {
+    index--;
+  }
+  return index;
+}
+
 function insertToolReminder(
   messages: GenericMessage[],
   tools: NonNullable<GenericLLMRequest["tools"]>,
@@ -93,11 +105,14 @@ function insertToolReminder(
   ) {
     return;
   }
-  const reminder = createToolReminderMessage(normalizeGenericTools(tools));
+  const reminder = createToolReminderMessage(
+    normalizeGenericTools(tools),
+    context.toolFormat,
+  );
   if (reminder === "") {
     return;
   }
-  messages.splice(messages.length - 1, 0, {
+  messages.splice(reminderIndex(messages), 0, {
     role: reinjection.type,
     content: reminder,
   });
@@ -116,7 +131,7 @@ function buildToolChoiceDirective(
   }
 
   if (toolChoice === "required") {
-    return "\nYou MUST decide on the most appropriate tool from the list above and emit a valid XML tool call before providing any final answer.";
+    return "\nYou MUST decide on the most appropriate tool from the list above and emit a valid tool call before providing any final answer.";
   }
 
   if (
@@ -124,7 +139,7 @@ function buildToolChoiceDirective(
     toolChoice.type === "function" &&
     toolChoice.function?.name
   ) {
-    return `\nYou MUST call the tool named "${toolChoice.function.name}" using the XML format described above before finalizing your response.`;
+    return `\nYou MUST call the tool named "${toolChoice.function.name}" using the format described above before finalizing your response.`;
   }
 
   return "";
@@ -186,23 +201,27 @@ function injectToolInstructions(
   context: ConversionContext,
   logStep: LogStep,
 ): void {
-  const primaryInstructions = buildXMLToolInstructionsFromGeneric(tools);
+  const parallel = parallelToolCalls !== false;
+  const primaryInstructions = toolPrompt(normalizeGenericTools(tools), {
+    format: context.toolFormat,
+    parallel,
+  });
   if (primaryInstructions.trim().length === 0) {
     return;
   }
   const exclusiveNotice =
-    "\nIMPORTANT: The tools listed above are the ONLY tools you may use. Only return XML tool calls when you genuinely need tool assistance.";
-  const oneCall = parallelToolCalls === false ? ONE_CALL : "";
+    "\nIMPORTANT: The tools listed above are the ONLY tools you may use. Only return tool calls when you genuinely need tool assistance.";
+  const oneCall = parallel ? "" : ONE_CALL;
   const instructionsBlock = `${primaryInstructions}${exclusiveNotice}${buildToolChoiceDirective(toolChoice)}${oneCall}`;
   addToSystemMessage(
     messages,
     instructionsBlock,
-    "You are a helpful AI assistant. When a tool is needed, emit only the XML described above. When no tool is required, respond normally.\n\n",
+    "You are a helpful AI assistant. When a tool is needed, emit only the call, in the format described below. When no tool is required, respond normally.\n\n",
   );
   logStep(
     context,
     "inject_tool_instructions",
-    "Injected XML tool instructions into request messages",
+    "Injected tool instructions into request messages",
   );
   insertToolReminder(messages, tools, context, logStep);
 }
@@ -213,7 +232,7 @@ function injectToolsDisabled(
   logStep: LogStep,
 ): void {
   const directive =
-    "Tool usage is disabled for this request. Provide your answer directly without calling any tools or emitting tool XML.";
+    "Tool usage is disabled for this request. Provide your answer directly without calling any tools or writing tool calls as text.";
   const outcome = addToSystemMessage(
     messages,
     directive,
@@ -252,7 +271,10 @@ function applyXmlToolMode(
     );
   }
 
-  const flattened = flattenToolHistory(transformed.messages);
+  const flattened = flattenToolHistory(
+    transformed.messages,
+    context.toolFormat,
+  );
   if (flattened.changed) {
     transformed = { ...transformed, messages: flattened.messages };
     logStep(

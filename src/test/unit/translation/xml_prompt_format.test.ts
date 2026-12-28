@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { formatToolsForBackendPromptXML } from "../../../translation/tools/promptUtils.js";
+import { toolPrompt } from "../../../translation/tools/promptUtils.js";
 import type { OpenAITool } from "../../../types/index.js";
 
 describe("Prompt Generation Manual Check", () => {
@@ -24,7 +24,7 @@ describe("Prompt Generation Manual Check", () => {
       },
     ];
 
-    const prompt = formatToolsForBackendPromptXML(mockTools);
+    const prompt = toolPrompt(mockTools);
     console.log("\n--- GENERATED PROMPT ---\n");
     console.log(prompt);
 

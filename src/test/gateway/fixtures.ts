@@ -95,6 +95,8 @@ export function mock(name: string, format = "openai") {
     closedStreams: 0,
     mode: "healthy" as Mode,
     promptTokens: 17,
+    /** What the model writes, if not the usual text. */
+    reply: undefined as string | undefined,
     lastBody: {} as Record<string, unknown>,
     auth: undefined as string | undefined,
     traceparent: undefined as string | undefined,
@@ -140,9 +142,10 @@ export function mock(name: string, format = "openai") {
       const id = "chatcmpl-test";
       const model = state.lastBody["model"];
       const content =
-        state.lastBody["tools"] || data.includes("weather")
+        state.reply ??
+        (state.lastBody["tools"] || data.includes("weather")
           ? "<toolbridge_calls><weather><city>Paris</city></weather></toolbridge_calls>"
-          : name;
+          : name);
       res.setHeader("Content-Type", "application/json");
       if (state.lastBody["stream"] !== true) {
         res.end(

@@ -3,8 +3,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 import { createLogger } from "./logging/configLogger.js";
+import { isToolFormat } from "./modelSettings.js";
 import { resolveOpenAIChatUrl } from "./utils/url/chatUrl.js";
 import { perName, warnUnknownSettings } from "./warnUnknownSettings.js";
+
+import type { ToolFormat } from "./translation/types/index.js";
 
 type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
@@ -28,6 +31,7 @@ interface ToolBridgeConfig {
   };
   tools: {
     passTools: boolean;
+    toolFormat: ToolFormat;
     askAgain: boolean;
     enableReinjection: boolean;
     reinjectionMessageCount: number;
@@ -77,6 +81,7 @@ const DEFAULT_CONFIG: ToolBridgeConfig = {
   },
   tools: {
     passTools: false,
+    toolFormat: "xml",
     askAgain: false,
     enableReinjection: true,
     reinjectionMessageCount: 10,
@@ -154,7 +159,11 @@ function loadConfigFromFile(): DeepPartial<ToolBridgeConfig> | null {
   warnUnknownSettings(configPath, file, {
     ...DEFAULT_CONFIG,
     backends: { ...DEFAULT_CONFIG.backends, modelsPath: "" },
-    models: perName(file.models, { model: "", passTools: true }),
+    models: perName(file.models, {
+      model: "",
+      passTools: true,
+      toolFormat: "xml",
+    }),
   });
   return file;
 }
@@ -226,6 +235,7 @@ export const config: ToolBridgeConfig = {
   },
   tools: {
     passTools: fileConfig.tools?.passTools ?? DEFAULT_CONFIG.tools.passTools,
+    toolFormat: fileConfig.tools?.toolFormat ?? DEFAULT_CONFIG.tools.toolFormat,
     askAgain: fileConfig.tools?.askAgain ?? DEFAULT_CONFIG.tools.askAgain,
     enableReinjection:
       fileConfig.tools?.enableReinjection ??
@@ -286,8 +296,7 @@ export function isUnsetApiKey(value: string | undefined): boolean {
 }
 
 export const SERVING_MODE = config.server.servingMode.toLowerCase() as
-  | "openai"
-  | "ollama";
+  "openai" | "ollama";
 export const PROXY_PORT = Number(
   getEnv("PROXY_PORT") ?? config.server.defaultPort,
 );
@@ -372,6 +381,14 @@ export const PASS_TOOLS =
 export const ASK_AGAIN =
   parseBooleanFlag(getEnv("TOOLBRIDGE_ASK_AGAIN")) ?? config.tools.askAgain;
 export const PASS_TOOLS_HEADER = "x-toolbridge-pass-tools";
+export const TOOL_FORMAT = (getEnv("TOOLBRIDGE_TOOL_FORMAT") ??
+  config.tools.toolFormat) as ToolFormat;
+export const TOOL_FORMAT_HEADER = "x-toolbridge-tool-format";
+if (!isToolFormat(TOOL_FORMAT)) {
+  throw new Error(
+    `The tool format has to be "xml" or "json", not ${JSON.stringify(TOOL_FORMAT)}.`,
+  );
+}
 export const MEDIA_POLICY = String(
   getEnv("TOOLBRIDGE_MEDIA_POLICY") ?? config.media.policy,
 ).toLowerCase() as "pass" | "strip";

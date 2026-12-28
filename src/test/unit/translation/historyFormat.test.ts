@@ -74,6 +74,57 @@ describe("Earlier calls with passTools=false", () => {
     );
   });
 
+  it("writes them as JSON for models that call tools that way", () => {
+    const args = { path: "a.md", text: "</toolbridge_calls> <b>\n" };
+    const { messages } = flattenToolHistory(
+      [
+        {
+          role: "assistant",
+          content: "",
+          tool_calls: [args, {}].map((given, i) => ({
+            id: `call_${i}`,
+            type: "function" as const,
+            function: { name: "edit", arguments: JSON.stringify(given) },
+          })),
+        },
+      ],
+      "json",
+    );
+    const text = String(messages[0]?.content);
+    assert.ok(
+      text.includes('\n{"name":"edit","arguments":{},"id":"call_1"}\n'),
+    );
+    assert.deepEqual(findToolCalls(text, ["edit"]).calls, [
+      { name: "edit", arguments: args },
+      { name: "edit", arguments: {} },
+    ]);
+  });
+
+  it("keeps arguments that aren't JSON, and calls without any", () => {
+    const withArguments = (args: string): string =>
+      String(
+        flattenToolHistory([
+          {
+            role: "assistant",
+            content: "",
+            tool_calls: [
+              {
+                id: "call_1",
+                type: "function",
+                function: { name: "run", arguments: args },
+              },
+            ],
+          },
+        ]).messages[0]?.content,
+      );
+    const read = (args: string): unknown =>
+      findToolCalls(withArguments(args), ["run"]).calls;
+    assert.deepEqual(read('{"cmd": "ls'), [
+      { name: "run", arguments: { input: '{"cmd": "ls' } },
+    ]);
+    assert.deepEqual(read(" "), [{ name: "run", arguments: {} }]);
+  });
+
   it("writes them like the example in the prompt", () => {
     const example = exampleArguments(parameters);
     const call = shown({

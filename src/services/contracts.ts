@@ -1,4 +1,4 @@
-import type { LLMProvider } from "../translation/types/index.js";
+import type { LLMProvider, ToolFormat } from "../translation/types/index.js";
 import type { UniversalModel } from "../translation/types/models.js";
 import type {
   TagsResponse,
@@ -18,6 +18,7 @@ export interface TranslationService {
     to: LLMProvider,
     toolNames: string[],
     passTools?: boolean,
+    toolFormat?: ToolFormat,
   ): Promise<unknown>;
 
   translateResponse(
@@ -60,6 +61,10 @@ export interface ConfigService {
     headers?: Record<string, string | string[] | undefined>,
     model?: unknown,
   ): boolean;
+  getToolFormat(
+    headers?: Record<string, string | string[] | undefined>,
+    model?: unknown,
+  ): ToolFormat;
   /** Whether to ask the model once more for a tool call that can't be read. */
   shouldAskAgain(): boolean;
   getToolReinjectionConfig(): {

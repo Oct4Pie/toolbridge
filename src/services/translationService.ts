@@ -4,7 +4,7 @@ import { translate, translateResponse } from "../translation/index.js";
 import { configService } from "./configService.js";
 
 import type { TranslationService } from "./contracts.js";
-import type { LLMProvider } from "../translation/types/index.js";
+import type { LLMProvider, ToolFormat } from "../translation/types/index.js";
 import type {
   OllamaEndpoint,
   OpenAITool,
@@ -21,6 +21,7 @@ class TranslationServiceImpl implements TranslationService {
     to: LLMProvider,
     toolNames: string[],
     passTools: boolean = configService.shouldPassTools(),
+    toolFormat: ToolFormat = configService.getToolFormat(),
   ): Promise<unknown> {
     const result = await translate({
       from,
@@ -30,6 +31,7 @@ class TranslationServiceImpl implements TranslationService {
         knownToolNames: toolNames,
         enableXMLToolParsing: toolNames.length > 0,
         passTools,
+        toolFormat,
         toolReinjection: configService.getToolReinjectionConfig(),
       },
     });

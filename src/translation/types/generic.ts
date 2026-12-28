@@ -262,6 +262,9 @@ export interface CompatibilityResult {
   }>;
 }
 
+/** How models without native tools are asked to write their calls. */
+export type ToolFormat = "xml" | "json";
+
 export interface ConversionContext {
   sourceProvider: LLMProvider;
   targetProvider: LLMProvider;
@@ -274,6 +277,7 @@ export interface ConversionContext {
   enableXMLToolParsing?: boolean;
 
   passTools?: boolean;
+  toolFormat?: ToolFormat;
   toolReinjection?: {
     enabled: boolean;
     messageCount: number;

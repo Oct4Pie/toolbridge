@@ -1,4 +1,7 @@
-import { isRecord } from "../../translation/utils/typeGuards.js";
+import {
+  isRecord,
+  type UnknownRecord,
+} from "../../translation/utils/typeGuards.js";
 import { readDeclared } from "../xml/core/declaredTypes.js";
 
 import { parseJson, type TextReader } from "./TextReader.js";
@@ -29,12 +32,42 @@ type Reader = (
   readTagged: ReadCalls,
 ) => ExtractedToolCall[] | null;
 
-const callIn = (item: unknown, { byLowerName }: Tools): ExtractedToolCall[] => {
-  if (!isRecord(item) || typeof item["name"] !== "string") {
+/** The calls in `{"tool_calls": [...]}`, a list, or on their own. */
+const itemsIn = (value: unknown): unknown[] =>
+  isRecord(value) && Array.isArray(value["tool_calls"])
+    ? value["tool_calls"]
+    : [value].flat();
+
+/** OpenAI's API has the name and the arguments of a call in `function`. */
+const functionOf = (item: unknown): unknown =>
+  isRecord(item) && isRecord(item["function"]) ? item["function"] : item;
+
+/** Arguments that ended up next to the others, since a bracket came too early. */
+const strayArguments = (
+  { name: _name, ...call }: UnknownRecord,
+  schema: UnknownRecord | undefined,
+): UnknownRecord => {
+  const declared = schema?.["properties"];
+  return Object.fromEntries(
+    Object.entries(call).filter(
+      ([key]) =>
+        !["arguments", "parameters", "id", "type"].includes(key) &&
+        isRecord(declared) &&
+        Object.hasOwn(declared, key),
+    ),
+  );
+};
+
+const callIn = (
+  item: unknown,
+  { byLowerName, schemas }: Tools,
+): ExtractedToolCall[] => {
+  const call = functionOf(item);
+  if (!isRecord(call) || typeof call["name"] !== "string") {
     return [];
   }
-  const name = byLowerName.get(item["name"].toLowerCase());
-  const args = item["arguments"] ?? item["parameters"];
+  const name = byLowerName.get(call["name"].toLowerCase());
+  const args = call["arguments"] ?? call["parameters"];
   const values = typeof args === "string" ? parseJson(args) : args;
   if (name === undefined || !isRecord(values)) {
     return [];
@@ -42,8 +75,19 @@ const callIn = (item: unknown, { byLowerName }: Tools): ExtractedToolCall[] => {
   // A tool's definition has a schema there.
   return values["type"] === "object" && isRecord(values["properties"])
     ? []
-    : [{ name, arguments: values }];
+    : [
+        {
+          name,
+          arguments: {
+            ...strayArguments(call, schemas?.get(name.toLowerCase())),
+            ...values,
+          },
+        },
+      ];
 };
+
+/** What can come between two calls. Models also close a call too often. */
+export const BETWEEN_CALLS = /[\s;,}\]]*/y;
 
 /** Calls such as `{"name": "get_time", "arguments": {}}`, alone or in a list. */
 export const readJsonCalls = (
@@ -57,8 +101,8 @@ export const readJsonCalls = (
     if (value === undefined && text.waitFor) {
       return null;
     }
-    calls.push(...[value].flat().flatMap((item) => callIn(item, tools)));
-    text.skip(/[\s;,]*/y);
+    calls.push(...itemsIn(value).flatMap((item) => callIn(item, tools)));
+    text.skip(BETWEEN_CALLS);
   }
   // More of them may follow, unless the reply ends without the closing tag.
   const isOpen = close !== undefined && !text.end(close) && text.hasMore();
@@ -252,6 +296,8 @@ const FORMATS: Array<[opening: string, read: Reader]> = [
   ["<|python_tag|>", readBlock("<|eom_id|>")],
   // MiniMax and others
   ["<function_calls>", readBlock("</function_calls>")],
+  ["<function_call>", readBlock("</function_call>")],
+  ["<function-call>", readBlock("</function-call>")],
   ["<minimax:tool_call>", readBlock("</minimax:tool_call>")],
   ["<invoke name=", readInvoke("")],
   // DeepSeek, from V3 to V4.1

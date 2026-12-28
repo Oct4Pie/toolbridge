@@ -39,12 +39,14 @@ A model can have settings of its own in `config.json`, under the name that clien
 {
   "models": {
     "gpt-oss:20b": { "passTools": true },
+    "lfm3": { "toolFormat": "json" },
     "claude-haiku-4-5": { "model": "qwen3:8b" }
   }
 }
 ```
 
-`passTools` replaces the setting for all models, but not the `X-ToolBridge-Pass-Tools` header.
+`passTools` and `toolFormat` replace the settings for all models, but not the `X-ToolBridge-Pass-Tools`
+and `X-ToolBridge-Tool-Format` headers.
 `model` is the name to send to the backend, for clients that ask for a model it doesn't have. The
 model lists have these names too. Requests that are passed on as they are, such as embeddings, keep
 the name they came with.
@@ -113,6 +115,13 @@ Qwen, Hermes, Llama, DeepSeek, GLM, Kimi, MiniMax and Mistral, and JSON. In a co
 a call is an example and stays text, unless it is the whole reply. Enable native tools with `tools.passTools`,
 `TOOLBRIDGE_PASS_TOOLS`, or the `X-ToolBridge-Pass-Tools` request header. In XML mode the
 default reminder threshold is 10 messages or roughly 3,000 tokens.
+
+To ask for JSON calls instead of XML, set `tools.toolFormat` to `"json"`, `TOOLBRIDGE_TOOL_FORMAT=json`,
+or the `X-ToolBridge-Tool-Format` request header. Small models can do better with it. Some servers,
+such as Ollama, may take JSON calls out of the reply, so try both with your model.
+
+The prompt tells models to make calls that don't need each other's results in one reply. With
+`parallel_tool_calls: false`, it asks for one call at a time.
 
 A model can go on after a call and make up the tool's result. A streamed reply ends there, without
 the token usage, and the backend request is cancelled.

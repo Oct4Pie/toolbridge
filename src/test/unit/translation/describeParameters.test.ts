@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 
 import { findToolCalls } from "../../../parsers/callDetector.js";
 import { toolSchemasOf } from "../../../parsers/xml/index.js";
-import { buildXMLToolInstructionsFromGeneric } from "../../../translation/tools/promptUtils.js";
+import {
+  normalizeGenericTools,
+  toolPrompt,
+} from "../../../translation/tools/promptUtils.js";
 
 import type { GenericTool } from "../../../translation/types/index.js";
 
@@ -13,9 +16,9 @@ const toolWith = (parameters: Record<string, unknown>): GenericTool =>
   }) as GenericTool;
 
 const promptFor = (properties: unknown, rest: object = {}): string =>
-  buildXMLToolInstructionsFromGeneric([
-    toolWith({ type: "object", properties, ...rest }),
-  ]);
+  toolPrompt(
+    normalizeGenericTools([toolWith({ type: "object", properties, ...rest })]),
+  );
 
 /** The part of the prompt that describes a parameter. */
 const describeParameter = (schema: unknown, rest: object = {}): string => {
@@ -26,7 +29,7 @@ const describeParameter = (schema: unknown, rest: object = {}): string => {
 /** The arguments of the example call, as ToolBridge reads them. */
 const exampleArguments = (parameters: Record<string, unknown>): unknown => {
   const tool = toolWith({ type: "object", ...parameters });
-  const prompt = buildXMLToolInstructionsFromGeneric([tool]);
+  const prompt = toolPrompt(normalizeGenericTools([tool]));
   const example = /<examples>([\s\S]*)<\/examples>/.exec(prompt)?.[1] ?? "";
   return findToolCalls(example, ["save"], toolSchemasOf([tool])).calls[0]
     ?.arguments;

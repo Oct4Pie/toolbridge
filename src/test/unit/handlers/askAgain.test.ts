@@ -7,6 +7,8 @@ import axios, { AxiosError, AxiosHeaders } from "axios";
 import express from "express";
 import { after, afterEach, before, beforeEach, describe, it } from "mocha";
 
+import { messagesHandler } from "../../../handlers/adapters/messages.js";
+import { responsesHandler } from "../../../handlers/adapters/responses/index.js";
 import { withSecondTry } from "../../../handlers/askAgain/index.js";
 import chatHandler from "../../../handlers/chatHandler.js";
 import { configService } from "../../../services/index.js";
@@ -86,7 +88,9 @@ describe("Asking the model once more for its tool call", () => {
 
   before(async () => {
     const app = express().use(express.json());
-    app.post("/v1/chat/completions", chatHandler);
+    app.post(["/v1/chat/completions", "/api/chat"], chatHandler);
+    app.post("/v1/messages", messagesHandler);
+    app.post("/v1/responses", responsesHandler(chatHandler));
     server = createServer(app).listen(0, "127.0.0.1");
     await once(server, "listening");
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -281,6 +285,38 @@ describe("Asking the model once more for its tool call", () => {
       assert.equal((await ask(stream))["text"], wrap(""));
       assert.equal(sent.length, 1);
     });
+  }
+
+  const { parameters } = run.function;
+  const requests: Record<string, object> = {
+    "/v1/messages": {
+      max_tokens: 9,
+      messages,
+      tools: [{ name: "run", input_schema: parameters }],
+    },
+    "/v1/responses": {
+      input: "hi",
+      tools: [{ type: "function", name: "run", parameters }],
+    },
+    "/api/chat": { messages, tools: [run] },
+  };
+  for (const [path, request] of Object.entries(requests)) {
+    for (const stream of [false, true]) {
+      it(`gives the second call on ${path}${stream ? ", streamed" : ""}`, async () => {
+        const two = wrap("<run><cmd>ls</cmd></run><run><cmd>pwd</cmd></run>");
+        texts(`Let me look.\n${wrap("")}`, two);
+        const response = await fetch(base + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "m", stream, ...request }),
+        });
+        const reply = await response.text();
+        assert.equal(response.status, 200, reply);
+        assert.equal(sent.length, 2);
+        assert.match(reply, /ls[\s\S]*pwd/);
+        assert.doesNotMatch(reply, /toolbridge_calls/);
+      });
+    }
   }
 
   it("shows the model its reply and says what to do", async () => {

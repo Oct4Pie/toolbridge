@@ -51,6 +51,19 @@ const writtenFile = (content: string): string =>
 
 const PAGE = '<html>\n<body class="a">1 &lt; 2</body>\n</html>';
 const GUIDE = `# Tools\n\`\`\`xml\n${wrap(writtenSearch("x"))}\n\`\`\`\nDone.`;
+/** A call with arguments of every type. */
+const MANY: Call = {
+  name: "search",
+  arguments: {
+    query: "42",
+    limit: 5,
+    exact: true,
+    folders: ["src", "docs"],
+    dates: { from: "2026-01-01", to: "now" },
+  },
+};
+const WRITTEN_MANY =
+  "<search><query>42</query><limit>5</limit><exact>true</exact><folders><item>src</item><item>docs</item></folders><dates><from>2026-01-01</from><to>now</to></dates></search>";
 /** The start of a call, up to somewhere in the page that it writes. */
 const inPage = (call: string): string => call.slice(0, call.indexOf("</body>"));
 
@@ -81,6 +94,23 @@ export const REPLIES: Record<string, Reply> = {
   "two calls of different tools, each in a wrapper": {
     calls: [search("cats"), { name: "get_time", arguments: {} }],
     written: `${wrap(writtenSearch("cats"))}\n${wrap("<get_time/>")}`,
+  },
+  "three calls, with text": {
+    text: "Three things.\n",
+    calls: [search("cats"), MANY, { name: "get_time", arguments: {} }],
+    written: `Three things.\n${wrap(writtenSearch("cats"), WRITTEN_MANY, "<get_time>\n</get_time>")}`,
+  },
+  "calls in a JSON list, in the wrapper": {
+    calls: [search("cats"), MANY],
+    written: wrap(JSON.stringify([search("cats"), MANY])),
+  },
+  "calls in a JSON list": {
+    calls: [search("cats"), MANY],
+    written: JSON.stringify([search("cats"), MANY], null, 2),
+  },
+  "calls in a JSON object": {
+    calls: [search("cats"), MANY],
+    written: JSON.stringify({ tool_calls: [search("cats"), MANY] }),
   },
   "a call without the wrapper": {
     calls: [search("cats")],
@@ -125,23 +155,7 @@ export const REPLIES: Record<string, Reply> = {
     calls: [search("cats")],
     written: `${wrap(writtenSearch("cats"))}\n<search><query>do`,
   },
-  "arguments of every type": {
-    calls: [
-      {
-        name: "search",
-        arguments: {
-          query: "42",
-          limit: 5,
-          exact: true,
-          folders: ["src", "docs"],
-          dates: { from: "2026-01-01", to: "now" },
-        },
-      },
-    ],
-    written: wrap(
-      "<search><query>42</query><limit>5</limit><exact>true</exact><folders><item>src</item><item>docs</item></folders><dates><from>2026-01-01</from><to>now</to></dates></search>",
-    ),
-  },
+  "arguments of every type": { calls: [MANY], written: wrap(WRITTEN_MANY) },
   "an argument with markup": {
     calls: [write(PAGE)],
     written: wrap(writtenFile(`<![CDATA[${PAGE}]]>`)),

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import { after, before, describe, it } from "mocha";
 
+import { findToolCalls } from "../../../parsers/callDetector.js";
 import { stopProcess } from "../../utils/stopProcess.js";
 
 import type { AddressInfo } from "node:net";
@@ -118,5 +119,17 @@ describe("Model details over HTTP", function () {
       license: "",
       parameters: "",
     });
+  });
+
+  it("describes a format on /api/show that ToolBridge reads", async () => {
+    const reply = await fetch(`${base}/api/show`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "plain" }),
+    });
+    const { template } = (await reply.json()) as { template: string };
+    expect(findToolCalls(template, ["tool_name"]).calls).to.deep.equal([
+      { name: "tool_name", arguments: { param: "value" } },
+    ]);
   });
 });

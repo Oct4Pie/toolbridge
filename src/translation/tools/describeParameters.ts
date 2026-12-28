@@ -8,6 +8,7 @@ type Schema = Record<string, unknown>;
 const MAX_EXAMPLE_FIELDS = 3;
 // A schema can contain itself.
 const MAX_EXAMPLE_INDENT = 14;
+const MAX_EXAMPLE_DEPTH = 6;
 
 const escapeText = (text: string): string =>
   text.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -67,18 +68,27 @@ const exampleFields = (schema: Schema): Fields => {
   return needed.length > 0 ? needed : fields.slice(0, MAX_EXAMPLE_FIELDS);
 };
 
-/** A value that fits the schema: text, or the elements inside it. */
-const exampleValue = (schema: unknown, root: Schema): string | Fields => {
+/** The type to show, its schema, and a value that the schema lists. */
+const exampleType = (
+  schema: unknown,
+  root: Schema,
+): { type: string | undefined; found: Schema; listed: unknown } => {
   const types = allowedTypes(schema, root);
   const type = types.has("string")
     ? "string"
     : [...types.keys()].find((name) => name !== "null");
   const found = types.get(type ?? "null") ?? {};
-  const value = Array.isArray(found["enum"])
+  const listed = Array.isArray(found["enum"])
     ? found["enum"][0]
     : found["const"];
-  if (value !== undefined && typeof value !== "object") {
-    return escapeText(String(value));
+  return { type, found, listed };
+};
+
+/** A value that fits the schema: text, or the elements inside it. */
+const exampleValue = (schema: unknown, root: Schema): string | Fields => {
+  const { type, found, listed } = exampleType(schema, root);
+  if (listed !== undefined && typeof listed !== "object") {
+    return escapeText(String(listed));
   }
   switch (type) {
     case "number":
@@ -120,4 +130,35 @@ export const exampleArguments = (
   return fields.length > 0
     ? exampleElements(fields, parameters, "    ").slice(1)
     : "    <!-- No parameters -->";
+};
+
+/** The same as JSON: a value, or an object with the required fields. */
+export const exampleJson = (
+  schema: unknown,
+  root: Schema,
+  depth = 0,
+): unknown => {
+  const { type, found, listed } = exampleType(schema, root);
+  if (listed !== undefined) {
+    return listed;
+  }
+  const inner = (value: unknown): unknown =>
+    exampleJson(value, root, depth + 1);
+  const isDeep = depth > MAX_EXAMPLE_DEPTH;
+  switch (type) {
+    case "number":
+      return 42;
+    case "boolean":
+      return true;
+    case "array":
+      return isDeep ? [] : [inner(found["items"])];
+    case "object":
+      return isDeep
+        ? {}
+        : Object.fromEntries(
+            exampleFields(found).map(([name, field]) => [name, inner(field)]),
+          );
+    default:
+      return "example_value";
+  }
 };

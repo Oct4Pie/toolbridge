@@ -1,15 +1,25 @@
 import { isRecord } from "./translation/utils/typeGuards.js";
 import { isNote } from "./warnUnknownSettings.js";
 
+import type { ToolFormat } from "./translation/types/index.js";
+
 interface ModelSettings {
   /** The name that the backend knows the model by. */
   model?: string;
   passTools?: boolean;
+  toolFormat?: ToolFormat;
 }
 
+export const isToolFormat = (value: unknown): value is ToolFormat =>
+  value === "xml" || value === "json";
+
 const TYPES = {
-  model: ["the name of a model", "string"],
-  passTools: ["true or false", "boolean"],
+  model: [
+    "the name of a model",
+    (value: unknown) => typeof value === "string" && value !== "",
+  ],
+  passTools: ["true or false", (value: unknown) => typeof value === "boolean"],
+  toolFormat: ['"xml" or "json"', isToolFormat],
 } as const;
 
 /** To Ollama, a name without a tag is the one with ":latest". */
@@ -21,9 +31,9 @@ function mistakesIn(name: string, settings: unknown): string[] {
   if (!isRecord(settings)) {
     return [`${path} has to be an object such as {"passTools": true}`];
   }
-  return Object.entries(TYPES).flatMap(([key, [what, type]]) => {
+  return Object.entries(TYPES).flatMap(([key, [what, fits]]) => {
     const value = settings[key];
-    return value === undefined || (value !== "" && typeof value === type)
+    return value === undefined || fits(value)
       ? []
       : [`${path}.${key} has to be ${what}, not ${JSON.stringify(value)}`];
   });

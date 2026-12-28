@@ -522,6 +522,70 @@ describe("gateway with Postgres, shared Redis and DynamoDB Local", function () {
     assert.equal(rows[0]?.completion_tokens, 5);
   });
 
+  it("keeps parallel calls and their results together", async () => {
+    const cities = ["Oslo", "Rome", "Lima"];
+    const inputs = cities.map((city) => ({ city }));
+    const written = cities.map(
+      (city) => `<weather><city>${city}</city></weather>`,
+    );
+    primary.state.reply = `<toolbridge_calls>${written.join("")}</toolbridge_calls>`;
+    const parameters = {
+      type: "object",
+      properties: { city: { type: "string" } },
+    };
+    const tools = [
+      { type: "function", function: { name: "weather", parameters } },
+    ];
+    // Enough messages for a reminder about the tools.
+    const messages: object[] = Array.from({ length: 11 }, (_, i) => ({
+      role: i % 2 ? "assistant" : "user",
+      content: `message ${i}`,
+    }));
+    try {
+      const first = await call(a.base, key, { model: "demo", messages, tools });
+      const { message } = (await first.json()).choices[0];
+      const calls = message.tool_calls as Array<{
+        id: string;
+        function: { arguments: string };
+      }>;
+      assert.deepEqual(
+        calls.map((item) => JSON.parse(item.function.arguments)),
+        inputs,
+      );
+      const results = calls.map(({ id }, i) => ({
+        role: "tool",
+        tool_call_id: id,
+        content: `result ${i}`,
+      }));
+      const next = {
+        model: "demo",
+        messages: [...messages, message, ...results],
+        tools,
+      };
+      for (const stream of [false, true]) {
+        const reply = await call(a.base, key, { ...next, stream });
+        assert.equal(reply.status, 200);
+        assert.match(await reply.text(), /Oslo[\s\S]*Rome[\s\S]*Lima/);
+        const sent = primary.state.lastBody;
+        assert.equal(sent["tools"], undefined);
+        const last = (sent["messages"] as Array<Record<string, string>>).slice(
+          -3,
+        );
+        assert.deepEqual(
+          last.map(({ role }) => role),
+          ["assistant", "system", "user"],
+        );
+        assert.deepEqual(last[2]?.["content"]?.match(/result \d/g), [
+          "result 0",
+          "result 1",
+          "result 2",
+        ]);
+      }
+    } finally {
+      primary.state.reply = undefined;
+    }
+  });
+
   it("serves Anthropic Messages with x-api-key auth and tool use", async () => {
     const messages = (body: object, path = "/v1/messages", apiKey = key) =>
       fetch(a.base + path, {

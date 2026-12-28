@@ -80,6 +80,7 @@ const formats: Record<string, string> = {
   "Qwen and Hermes": `<tool_call>\n${json}\n</tool_call>`,
   "Hermes with the name last": `<tool_call>\n{"arguments": ${args}, "name": "get_weather"}\n</tool_call>`,
   "Hermes without its closing tag": `<tool_call>\n${json}`,
+  Nemotron: `<function-call>\n${json}\n</function-call>`,
   "Qwen Coder":
     "<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=days>\n3\n</parameter>\n</function>\n</tool_call>",
   "Qwen Coder without <tool_call>":
@@ -112,6 +113,21 @@ const formats: Record<string, string> = {
   "a JSON code block in the wrapper": `<toolbridge_calls>\n\`\`\`json\n${json}\n\`\`\`\n</toolbridge_calls>`,
   "<invoke> in the wrapper":
     '<toolbridge_calls>\n<invoke name="get_weather">\n<parameter name="city">Paris</parameter>\n<parameter name="days">3</parameter>\n</invoke>\n</toolbridge_calls>',
+  "<name> and <arguments> in <call>":
+    '<toolbridge_calls>\n<call>\n<name>get_weather</name>\n<arguments>\n<parameter name="city">Paris</parameter>\n<parameter name="days">3</parameter>\n</arguments>\n</call>\n</toolbridge_calls>',
+  "<name> and <parameter> in <call>":
+    "<toolbridge_calls>\n<call>\n<name>get_weather</name>\n<parameter>\n<name>city</name>\n<value>Paris</value>\n</parameter>\n<parameter>\n<name>days</name>\n<value>3</value>\n</parameter>\n</call>\n</toolbridge_calls>",
+  "<name> and JSON in <call>": `<toolbridge_calls>\n<call>\n<name>get_weather</name>\n<arguments>${args}</arguments>\n</call>\n</toolbridge_calls>`,
+  "<call name>":
+    '<toolbridge_calls>\n<call name="get_weather">\n<parameter name="city">Paris</parameter>\n<parameter name="days">3</parameter>\n</call>\n</toolbridge_calls>',
+  "<name> in the wrapper":
+    "<toolbridge_calls>\n<name>get_weather</name>\n<parameter>\n<name>city</name>\n<value>Paris</value>\n</parameter>\n<parameter>\n<name>days</name>\n<value>3</value>\n</parameter>\n</toolbridge_calls>",
+  "<tool_name> and <parameters> in the wrapper":
+    "<toolbridge_calls>\n<tool_name>get_weather</tool_name>\n<parameters>\n<city>Paris</city>\n<days>3</days>\n</parameters>\n</toolbridge_calls>",
+  "<parameters> in the tool's tag":
+    "<toolbridge_calls>\n<get_weather>\n<parameters>\n<city>Paris</city>\n<days>3</days>\n</parameters>\n</get_weather>\n</toolbridge_calls>",
+  "<parameter name> in the tool's tag":
+    '<toolbridge_calls>\n<get_weather>\n<parameter name="city">Paris</parameter>\n<parameter name="days">3</parameter>\n</get_weather>\n</toolbridge_calls>',
 };
 
 /** Read only when there is nothing else in the reply. */
@@ -124,6 +140,16 @@ const wholeReplies: Record<string, string> = {
   ),
   "JSON with a type": `{"type": "function", "name": "get_weather", "parameters": ${args}}`,
   "a JSON list": `[${json}]`,
+  "JSON with tool_calls": `{"tool_calls": [${json}]}`,
+  "JSON with tool_calls as in OpenAI's API": JSON.stringify({
+    tool_calls: [
+      {
+        id: "call_1",
+        type: "function",
+        function: { name: "get_weather", arguments: args },
+      },
+    ],
+  }),
   "a JSON code block": `\`\`\`json\n${json}\n\`\`\``,
   "a code block without a language": `\n\`\`\`\n${json}\n\`\`\`\n`,
   "a code block with <tool_call>": `\`\`\`xml\n<tool_call>\n${json}\n</tool_call>\n\`\`\``,
@@ -182,6 +208,13 @@ describe("Calls in the formats that models know", () => {
         '[{"name": "get_weather", "description": "Tells the weather"}]',
         '{"name": "get_weather", "parameters": {"type": "object", "properties": {"city": {}}}}',
         '{"name": "Paris", "arguments": 3}',
+        "<toolbridge_calls><call><name>unknown</name></call></toolbridge_calls>",
+        "<toolbridge_calls><name>get_weather</name> tells the weather.</toolbridge_calls>",
+        '{"tool_calls": []}',
+        '{"tool_calls": "none"}',
+        '{"tool_calls": [{"name": "unknown", "arguments": {}}]}',
+        '{"tool_calls": [{"type": "function", "function": {"name": "get_weather", "description": "Tells the weather"}}]}',
+        '{"tool_calls": [{"name": "get_weather", "arguments": {"city": "Par',
         "```json\n[1, 2, 3]\n```",
         "```ts\nconst a = 1;\n```\nThat's it.",
         "- `a`\n- it's `b\n- `c`",
@@ -204,9 +237,28 @@ describe("Calls in the formats that models know", () => {
           `\`\`\`json\n${json}\n${second}\n\`\`\``,
           `<function=get_weather>${args}</function><function=get_time>{"zone":"UTC"}</function>`,
           `<tool_call>${json}</tool_call><toolbridge_calls><get_time><zone>UTC</zone></get_time></toolbridge_calls>`,
+          '<toolbridge_calls>\n<call>\n<name>get_weather</name>\n<arguments>\n<argument name="city">Paris</argument>\n<argument name="days">3</argument>\n</arguments>\n</call>\n<call>\n<name>get_time</name>\n<arguments>\n<argument name="zone">UTC</argument>\n</arguments>\n</call>\n</toolbridge_calls>\n</toolbridge_calls>',
         ]) {
           assert.deepEqual(read(reply).calls, both, reply);
         }
+      });
+
+      it("reads arguments in a single <parameter>", () => {
+        const inner = "<city>Paris</city><days>3</days>";
+        for (const reply of [
+          `<toolbridge_calls><get_weather><parameter>${inner}</parameter></get_weather></toolbridge_calls>`,
+          `<toolbridge_calls><call><name>get_weather</name><parameter>${inner}</parameter></call></toolbridge_calls>`,
+        ]) {
+          assert.deepEqual(read(reply).calls, [paris], reply);
+        }
+      });
+
+      it("reads function calls with text around them in the wrapper", () => {
+        const reply = `<toolbridge_calls>First get_weather(${args}), then get_time({}).</toolbridge_calls>`;
+        assert.deepEqual(read(reply), {
+          text: "",
+          calls: [paris, { name: "get_time", arguments: {} }],
+        });
       });
 
       it("keeps arguments as they are written", () => {
@@ -220,9 +272,43 @@ describe("Calls in the formats that models know", () => {
         for (const reply of [
           `<tool_call>\n${written}\n</tool_call>`,
           `[TOOL_CALLS][${written}]`,
+          `<toolbridge_calls>\n${written}\n</toolbridge_calls>`,
+          `<toolbridge_calls>\n[${written.slice(0, -1)}\n</toolbridge_calls>`,
           `<function=write_file>\n<parameter=path>\na.md\n</parameter>\n<parameter=content>\n${content}\n</parameter>\n</function>`,
           `<invoke name="write_file"><parameter name="path">a.md</parameter><parameter name="content">${content}</parameter></invoke>`,
+          `<toolbridge_calls><call><name>write_file</name><arguments><parameter name="path">a.md</parameter><parameter name="content">${content}</parameter></arguments></call></toolbridge_calls>`,
+          `<toolbridge_calls><write_file><parameter name="path">a.md</parameter><parameter name="content">${content}</parameter></write_file></toolbridge_calls>`,
           `<tool_call>write_file\n<arg_key>path</arg_key>\n<arg_value>a.md</arg_value>\n<arg_key>content</arg_key>\n<arg_value>${content}</arg_value>\n</tool_call>`,
+        ]) {
+          assert.deepEqual(read(reply).calls, [call], reply);
+        }
+      });
+
+      it("keeps the wrapper's own tags in JSON", () => {
+        const content = "<think> </toolbridge_calls> <toolbridge_calls> {[\\";
+        const call = { name: "write_file", arguments: { content } };
+        const written = JSON.stringify(call);
+        for (const inner of [
+          `${written}\n${json}`,
+          `[${written}, ${json}]`,
+          `[${written}, ${json}`,
+        ]) {
+          const reply = `<toolbridge_calls>\n${inner}\n</toolbridge_calls>`;
+          assert.deepEqual(read(reply).calls, [call, paris], reply);
+        }
+      });
+
+      it("keeps an argument without its closing tag", () => {
+        const content =
+          '\n<form>\n<path d="M0" />\n<button>Find &amp; open</button>\n</form>\n';
+        const call = {
+          name: "write_file",
+          arguments: { path: "a.html", content },
+        };
+        for (const reply of [
+          `<toolbridge_calls><write_file><path>a.html</path><content>${content}</toolbridge_calls>`,
+          `<toolbridge_calls><write_file><path>a.html</path><content>${content}</write_file></toolbridge_calls>`,
+          `<write_file><path>a.html<content>${content}</content></write_file>`,
         ]) {
           assert.deepEqual(read(reply).calls, [call], reply);
         }
@@ -285,6 +371,8 @@ describe("Calls in the formats that models know", () => {
       it("reads calls without arguments", () => {
         for (const reply of [
           "<tool_call>get_time</tool_call>",
+          "<toolbridge_calls><call><name>get_time</name></call></toolbridge_calls>",
+          '<toolbridge_calls><call name="get_time"></call></toolbridge_calls>',
           '<invoke name="get_time"></invoke>',
           "<function=get_time>\n</function>",
           '<tool_call>{"name": "get_time", "arguments": {}}</tool_call>',
@@ -293,6 +381,43 @@ describe("Calls in the formats that models know", () => {
           assert.deepEqual(read(reply).calls, [
             { name: "get_time", arguments: {} },
           ]);
+        }
+      });
+
+      it("reads calls that lack their last brackets", () => {
+        for (const reply of [
+          `<tool_call>\n${json.slice(0, -1)}\n</tool_call>`,
+          `<tool_call>${json.slice(0, -2)}</tool_call>`,
+          `<toolbridge_calls>\n[${json}\n</toolbridge_calls>`,
+          `<toolbridge_calls>\n[${json}</toolbridge_calls>\n</toolbridge_calls>`,
+          `<toolbridge_calls>\n${json.slice(0, -1)}\n</toolbridge_calls>`,
+        ]) {
+          assert.deepEqual(read(reply).calls, [paris], reply);
+        }
+      });
+
+      it("reads calls with a bracket too many", () => {
+        const edit = {
+          name: "write_file",
+          arguments: { path: "a.md", content: "b" },
+        };
+        for (const reply of [
+          `<toolbridge_calls>\n${json}}\n${JSON.stringify(edit)}\n</toolbridge_calls>`,
+          `<toolbridge_calls>\n${json}]\n{"name": "write_file", "arguments": {"path": "a.md"}, "content": "b"}}\n</toolbridge_calls>`,
+          `<tool_call>\n${json}}\n</tool_call>\n<tool_call>${JSON.stringify(edit)}</tool_call>`,
+        ]) {
+          assert.deepEqual(read(reply).calls, [paris, edit], reply);
+        }
+      });
+
+      it("doesn't complete calls that were cut off", () => {
+        for (const reply of [
+          `<tool_call>\n${json.slice(0, -1)}`,
+          `<toolbridge_calls>\n${json.slice(0, -1)}`,
+          `<toolbridge_calls>\n[${json}, ${json.slice(0, -2)}`,
+          `<toolbridge_calls>\n${json.slice(0, -4)}\n</toolbridge_calls>`,
+        ]) {
+          assert.deepEqual(read(reply).calls, [], reply);
         }
       });
 
@@ -343,6 +468,7 @@ describe("Calls in the formats that models know", () => {
     for (const reply of [
       `<tool_call>${JSON.stringify(call)}</tool_call>`,
       `[TOOL_CALLS][${JSON.stringify(call)}]`,
+      `<toolbridge_calls>${JSON.stringify(call)}</toolbridge_calls>`,
       JSON.stringify(call),
       `\`\`\`json\n${JSON.stringify(call)}\n\`\`\``,
       `<function=write_file><parameter=content>\n${content}\n</parameter></function>`,

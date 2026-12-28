@@ -1,3 +1,5 @@
+import { BETWEEN_CALLS, type Tools } from "../../formats/callFormats.js";
+import { jsonAt, TextReader } from "../../formats/TextReader.js";
 import {
   parseStartTag,
   readUntil,
@@ -12,8 +14,6 @@ import {
   synthesizeRegionForUnbalancedElement,
   type ElementRegion,
 } from "./XmlBalancer.js";
-
-import type { Tools } from "../../formats/callFormats.js";
 
 export const WRAPPER = "toolbridge_calls";
 export const WRAPPER_CLOSE = `</${WRAPPER}>`;
@@ -89,6 +89,21 @@ const endOfComment = (text: string, start: number): number => {
   return text.startsWith("<!--", start) && isInWrapper ? end : -1;
 };
 
+/** Where the calls in JSON end, since tags inside them are text. Or -1. */
+const endOfJson = (text: string, start: number): number => {
+  const reader = new TextReader(text, start, false);
+  reader.skip(BETWEEN_CALLS);
+  while (/[[{]/.test(text.charAt(reader.pos))) {
+    const json = jsonAt(text, reader.pos, WRAPPER_CLOSE);
+    if (!json) {
+      return -1;
+    }
+    reader.pos = json.end;
+    reader.skip(BETWEEN_CALLS);
+  }
+  return reader.pos;
+};
+
 /** Reads the calls in the wrapper that starts with this tag. */
 export const locateWrapper = (
   text: string,
@@ -109,7 +124,11 @@ export const locateWrapper = (
     Object.assign(wrapper, { innerEnd, end, isComplete: true });
   const unclosed = new Set<number>();
   const starts = /[<[◁]/g;
-  starts.lastIndex = innerStart;
+  const jsonEnd = endOfJson(text, innerStart);
+  if (jsonEnd < 0 && !final) {
+    return wrapper;
+  }
+  starts.lastIndex = Math.max(jsonEnd, innerStart);
   for (let match = starts.exec(text); match; match = starts.exec(text)) {
     const at = match.index;
     if (text.startsWith(WRAPPER_CLOSE, at)) {
