@@ -33,6 +33,12 @@ cp -R "$root"/{package.json,package-lock.json,tsconfig.json,index.ts,src} "$app/
   npm prune --omit=dev --ignore-scripts --no-audit --no-fund
   # Only npm uses these links, and Windows' tar can't create links.
   rm -rf dist/src/test node_modules/.bin
+  # Node.js doesn't load types or source maps.
+  rm -rf node_modules/@types node_modules/undici-types
+  find dist node_modules -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.cts' \
+    -o -name '*.d.mts' -o -name '*.tsbuildinfo' \) -delete
+  # npm prune leaves the empty folders of the scopes it removed.
+  find node_modules -type d -empty -delete
 )
 links="$(find "$app" -type l)"
 if [[ -n "$links" ]]; then
