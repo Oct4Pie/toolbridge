@@ -163,7 +163,7 @@ At 1,800 offered requests/s with local mock providers, all 18,001 requests retur
 
 | Topic            | Guides                                                                                                                                                           |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Standalone proxy | [Setup and settings](docs/LEGACY.md) · [VPS deployment](deploy/README.md) · [EKS reference](infra/README.md)                                                     |
+| Standalone proxy | [Setup and settings](docs/LEGACY.md) · [Results by model](docs/MODELS.md) · [VPS deployment](deploy/README.md) · [EKS reference](infra/README.md)                |
 | Gateway          | [Design](docs/DESIGN.md) · [Operations](docs/OPERATIONS.md) · [Results](docs/RESULTS.md) · [AWS reference](infra/gateway/README.md) · [Roadmap](docs/ROADMAP.md) |
 | Doctor           | [Quick start](docs/doctor/README.md) · [Design](docs/doctor/DESIGN.md) · [Results](docs/doctor/RESULTS.md) · [Roadmap](docs/doctor/ROADMAP.md)                   |
 
