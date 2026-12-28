@@ -15,13 +15,16 @@ import {
   PASS_TOOLS,
   ASK_AGAIN,
   PASS_TOOLS_HEADER,
+  TOOL_FORMAT,
+  TOOL_FORMAT_HEADER,
   config,
   parseBooleanFlag,
 } from "../config.js";
-import { SettingsPerModel } from "../modelSettings.js";
+import { SettingsPerModel, isToolFormat } from "../modelSettings.js";
 import { currentBackendApiKey } from "../utils/backendKeys.js";
 
 import type { ConfigService } from "./contracts.js";
+import type { ToolFormat } from "../translation/types/index.js";
 
 const settingsPerModel = new SettingsPerModel(config.models);
 
@@ -88,6 +91,16 @@ class ConfigServiceImpl implements ConfigService {
       settingsPerModel.get(model).passTools ??
       PASS_TOOLS
     );
+  }
+
+  getToolFormat(
+    headers?: Record<string, string | string[] | undefined>,
+    model?: unknown,
+  ): ToolFormat {
+    const header = headers?.[TOOL_FORMAT_HEADER];
+    return isToolFormat(header)
+      ? header
+      : (settingsPerModel.get(model).toolFormat ?? TOOL_FORMAT);
   }
 
   shouldAskAgain(): boolean {

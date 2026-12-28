@@ -35,23 +35,40 @@ const stringEnd = (text: string, from: number): number => {
   return i;
 };
 
-/** Where the object or array that starts at `from` ends, or -1. */
-const jsonEnd = (text: string, from: number): number => {
-  let depth = 0;
-  for (let i = from; i < text.length; i++) {
+/** The object or array that starts at `from`, with its end at `end`. */
+interface JsonText {
+  end: number;
+  /** The brackets that a model left out before the closing tag. */
+  missing: string;
+}
+
+const CLOSING: Record<string, string> = { "{": "}", "[": "]" };
+
+export const jsonAt = (
+  text: string,
+  from: number,
+  close?: string,
+  isWhole?: boolean,
+): JsonText | undefined => {
+  let missing = "";
+  let i = from;
+  for (; i < text.length; i++) {
     const char = text.charAt(i);
     if (char === '"') {
       i = stringEnd(text, i);
-    } else if ("{[".includes(char)) {
-      depth++;
-    } else if ("}]".includes(char)) {
-      depth--;
-      if (depth === 0) {
-        return i + 1;
+    } else if (CLOSING[char]) {
+      missing = CLOSING[char] + missing;
+    } else if (/[}\]]/.test(char)) {
+      missing = missing.slice(1);
+      if (missing === "") {
+        return { end: i + 1, missing };
       }
+    } else if (close && text.startsWith(close, i)) {
+      return { end: i, missing };
     }
   }
-  return -1;
+  // Past the end, a string has no closing quote.
+  return isWhole && i === text.length ? { end: i, missing } : undefined;
 };
 
 /** Reads a text piece by piece, and notes when it ended too early. */
@@ -66,6 +83,8 @@ export class TextReader {
     public pos: number,
     /** Whether this is all the text there will be. */
     readonly final: boolean,
+    /** Whether a closing tag follows the text. */
+    private readonly isWhole = false,
   ) {}
 
   at(literal: string): boolean {
@@ -145,13 +164,14 @@ export class TextReader {
 
   /** The object or array here. More can't help before `close` arrives. */
   json(close?: string, parse = parseJson): unknown {
-    const end = jsonEnd(this.text, this.pos);
-    if (end < 0) {
+    const found = jsonAt(this.text, this.pos, close, this.isWhole);
+    if (!found) {
       this.ranOut = true;
       this.waitFor = close === undefined ? [] : [close];
       return undefined;
     }
-    const value = parse(this.text.slice(this.pos, end));
+    const { end, missing } = found;
+    const value = parse(this.text.slice(this.pos, end) + missing);
     this.pos = end;
     return value;
   }

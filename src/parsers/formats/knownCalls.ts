@@ -41,6 +41,11 @@ const startsJsonCall = (text: TextReader, { names }: Tools): boolean => {
     });
   next("[");
   const isObject = next("{");
+  if (isObject && next('"tool_calls"')) {
+    const isList = next(":", "[", "{");
+    text.pos = start;
+    return isList;
+  }
   if (next('"type"')) {
     next(":", '"function"', ",");
   }
@@ -109,8 +114,9 @@ export const readOnlyCalls = (
 export const readMarkedCalls = (
   text: string,
   tools: Tools,
+  isComplete: boolean,
 ): ExtractedToolCall[] =>
-  readOnlyCalls(new TextReader(text, 0, true), tools, true) ?? [];
+  readOnlyCalls(new TextReader(text, 0, true, isComplete), tools, true) ?? [];
 
 /** The calls written as name({...}), whatever is around them. */
 export const parseFunctionCalls = (

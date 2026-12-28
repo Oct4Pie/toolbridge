@@ -53,6 +53,7 @@ export async function estimateBackendTokens(
       configService.getBackendMode(),
       extractToolNames(tools),
       configService.shouldPassTools(headers, chatBody["model"]),
+      configService.getToolFormat(headers, chatBody["model"]),
     );
     if (isRecord(sent)) {
       return estimateTokens(sent["messages"], sent["tools"]);

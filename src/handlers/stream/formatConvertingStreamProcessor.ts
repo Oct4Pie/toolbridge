@@ -200,7 +200,7 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
       .map(([, call]) => call)
       .filter((call) => call.name !== "");
     this.nativeToolCalls.clear();
-    if (calls.length === 0) {
+    if (calls.length === 0 || this.detector.hasCalls) {
       return;
     }
     this.processBuffer();
@@ -543,7 +543,8 @@ export class FormatConvertingStreamProcessor implements StreamProcessor {
   private handleOllamaToOpenAIToolCalls(
     ollamaChunk: OllamaStreamChunkFields,
   ): boolean {
-    if (this.chunkHasNativeToolCalls(ollamaChunk)) {
+    // Ollama can send a call that it finds in the text as a native one too.
+    if (!this.detector.hasCalls && this.chunkHasNativeToolCalls(ollamaChunk)) {
       logger.debug(
         "[STREAM PROCESSOR] FC: Detected native Ollama tool_calls; routing through translation layer",
       );

@@ -87,6 +87,48 @@ describe("Responses request conversion", () => {
     ]);
   });
 
+  it("keeps files that have an ID or data, and leaves out the rest", () => {
+    const file = {
+      filename: "a.pdf",
+      file_data: "data:application/pdf;base64,AA==",
+    };
+    const { body } = toChatRequest({
+      model: "m",
+      input: [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: "Read these." },
+            { type: "input_file", ...file },
+            { type: "input_file", file_id: "file_1" },
+            { type: "input_file", filename: "empty.pdf" },
+            { type: "input_image" },
+            { type: "input_audio" },
+          ],
+        },
+      ],
+    });
+    expect(body["messages"]).to.deep.equal([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Read these." },
+          { type: "file", file },
+          { type: "file", file: { file_id: "file_1" } },
+        ],
+      },
+    ]);
+  });
+
+  it("refuses input that isn't text or a list of items", () => {
+    for (const input of [undefined, 5, {}, ["text"], [null]]) {
+      expect(
+        () => toChatRequest({ model: "m", input }),
+        String(input),
+      ).to.throw(ResponsesRequestError);
+    }
+  });
+
   it("turns custom and namespaced tools into function tools", () => {
     const { body, tools } = toChatRequest({
       model: "m",

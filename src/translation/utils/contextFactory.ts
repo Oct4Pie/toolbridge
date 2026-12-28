@@ -35,6 +35,10 @@ export function createConversionContext(
     context.passTools = partial.passTools;
   }
 
+  if (partial.toolFormat) {
+    context.toolFormat = partial.toolFormat;
+  }
+
   if (partial.toolReinjection !== undefined) {
     context.toolReinjection = partial.toolReinjection;
   }

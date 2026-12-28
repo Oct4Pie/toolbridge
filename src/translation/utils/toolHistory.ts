@@ -1,7 +1,11 @@
 import { moveToolAttachments } from "./toolAttachments.js";
 import { isRecord } from "./typeGuards.js";
 
-import type { GenericMessage, GenericToolCall } from "../types/index.js";
+import type {
+  GenericMessage,
+  GenericToolCall,
+  ToolFormat,
+} from "../types/index.js";
 
 export function contentToText(content: GenericMessage["content"]): string {
   if (typeof content === "string") {
@@ -66,9 +70,12 @@ function renderElement(name: string, value: unknown, indent: string): string {
   return `${indent}<${name}>${content}</${name}>`;
 }
 
-function renderToolCallAsXML(toolCall: GenericToolCall): string {
+function renderToolCall(toolCall: GenericToolCall, format: ToolFormat): string {
   const { name } = toolCall.function;
   const args = parseArguments(toolCall.function.arguments);
+  if (format === "json") {
+    return JSON.stringify({ name, arguments: args, id: toolCall.id });
+  }
   const params = isRecord(args)
     ? Object.entries(args).map(([key, value]) =>
         renderElement(key, value, "    "),
@@ -135,11 +142,12 @@ function normalizeLegacyFunctionHistory(
 function assistantCallsAsText(
   message: GenericMessage,
   calls: GenericToolCall[],
+  format: ToolFormat,
 ): GenericMessage {
   const text = contentToText(message.content);
-  const xml = `<toolbridge_calls>\n${calls.map(renderToolCallAsXML).join("\n")}\n</toolbridge_calls>`;
+  const block = `<toolbridge_calls>\n${calls.map((call) => renderToolCall(call, format)).join("\n")}\n</toolbridge_calls>`;
   const { tool_calls: _toolCalls, ...rest } = message;
-  return { ...rest, content: text ? `${text}\n${xml}` : xml };
+  return { ...rest, content: text ? `${text}\n${block}` : block };
 }
 
 function toolResultAsText(
@@ -166,7 +174,10 @@ function pushToolResult(result: GenericMessage[], block: string): void {
   }
 }
 
-export function flattenToolHistory(messages: GenericMessage[]): {
+export function flattenToolHistory(
+  messages: GenericMessage[],
+  format: ToolFormat = "xml",
+): {
   messages: GenericMessage[];
   changed: boolean;
 } {
@@ -181,7 +192,7 @@ export function flattenToolHistory(messages: GenericMessage[]): {
       message.role === "assistant" ? (message.tool_calls ?? []) : [];
     if (calls.length > 0) {
       calls.forEach((call) => toolNamesById.set(call.id, call.function.name));
-      result.push(assistantCallsAsText(message, calls));
+      result.push(assistantCallsAsText(message, calls, format));
       changed = true;
     } else if (message.role === "tool" || message.role === "function") {
       pushToolResult(result, toolResultAsText(message, toolNamesById));

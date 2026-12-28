@@ -94,7 +94,10 @@ describe("Settings that ToolBridge doesn't know", () => {
         modelsPath: "/models",
         defaultBaseUrls: { openai: "http://127.0.0.1:1/v1" },
       },
-      models: { _comment: "x", any: { model: "m", passTools: true } },
+      models: {
+        _comment: "x",
+        any: { model: "m", passTools: true, toolFormat: "json" },
+      },
       testing: { server: { proxyPort: 1 } },
     };
     assert.equal(warningsFor(known), "");

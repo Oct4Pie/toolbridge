@@ -258,7 +258,11 @@ export class DeclaredTypeReader {
   /** Reads each element in `xml` as the field of an object with this schema. */
   readFields(xml: string, schema: Schema | undefined): Record<string, unknown> {
     const fields: Record<string, unknown> = {};
-    const findElement = elementFinder(xml);
+    const properties = propertiesOf(schema);
+    const findElement = elementFinder(
+      xml,
+      (name) => Object.hasOwn(properties, name) && !Object.hasOwn(fields, name),
+    );
     let end = 0;
     for (let field = findElement(0); field; field = findElement(end)) {
       const { name, innerStart } = field;
@@ -268,8 +272,10 @@ export class DeclaredTypeReader {
       const types = allowedTypes(declared, this.root);
       if (types.size > 0) {
         const close = closingTagIndex(xml, name, innerStart);
-        raw = xml.slice(innerStart, close);
-        end = xml.indexOf(">", close) + 1;
+        if (close >= 0) {
+          raw = xml.slice(innerStart, close);
+          end = xml.indexOf(">", close) + 1;
+        }
       }
       const value = this.readValue(name, raw, declared);
       if (!Object.hasOwn(fields, name)) {

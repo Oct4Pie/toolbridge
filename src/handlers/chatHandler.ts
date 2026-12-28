@@ -275,6 +275,7 @@ const chatCompletionsHandler = async (
         targetProviderForTranslate,
         knownToolNames,
         passTools,
+        configService.getToolFormat(req.headers, req.body.model),
       );
 
       logger.debugJson("[CONVERTED REQUEST] Payload for backend:", translated);

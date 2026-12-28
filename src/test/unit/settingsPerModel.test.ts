@@ -27,6 +27,7 @@ const models = {
   small: { model: "qwen3:8b" },
   "small-native": { model: "qwen3:8b", passTools: true },
   gone: { model: "not-on-the-list" },
+  json: { toolFormat: "json" },
 };
 
 const tool = {
@@ -193,6 +194,23 @@ for (const mode of ["openai", "ollama"]) {
       });
     }
 
+    it("uses the format of the model for its calls", async () => {
+      const isJson = (): boolean =>
+        JSON.stringify(sent[0]).includes("strict JSON");
+      for (const [path, body] of requests) {
+        await post(path, { ...body, model: "json" });
+        assert.equal(isJson(), true, path);
+        await post(path, { ...body, model: "small" });
+        assert.equal(isJson(), false, path);
+      }
+      const [path, body] = requests[0] ?? ["", {}];
+      const request = { ...body, model: "json" };
+      await post(path, request, { "x-toolbridge-tool-format": "xml" });
+      assert.equal(isJson(), false);
+      await post(path, request, { "x-toolbridge-tool-format": "yaml" });
+      assert.equal(isJson(), true);
+    });
+
     it("lets the header of a request decide", async () => {
       for (const [model, native] of [
         ["native", false],
@@ -254,6 +272,11 @@ describe("mistakes in the settings per model", () => {
       "true in quotes",
       { a: { passTools: "true" } },
       'models["a"].passTools has to be true or false, not "true"',
+    ],
+    [
+      "an unknown format",
+      { a: { toolFormat: "yaml" } },
+      'models["a"].toolFormat has to be "xml" or "json", not "yaml"',
     ],
     [
       "no name",

@@ -73,6 +73,12 @@ describe("config.json encoding", () => {
     );
   });
 
+  it("rejects an unknown tool format", () => {
+    expect(() =>
+      backendUrlWithConfigFile('{"tools": {"toolFormat": "yaml"}}'),
+    ).to.throw('The tool format has to be "xml" or "json", not "yaml".');
+  });
+
   it("still rejects a config.json that is not valid JSON", () => {
     expect(() => backendUrlWithConfigFile(`\uFEFF{ not json`)).to.throw(
       /Invalid JSON/,

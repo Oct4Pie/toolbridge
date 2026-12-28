@@ -25,6 +25,8 @@ export interface Call {
 /** What the model answers. */
 export interface Reply {
   text?: string;
+  /** Only Ollama has a field for it. */
+  thinking?: string;
   calls?: Call[];
   /** How it writes this when it gets no tools, only the prompt about them. */
   written?: string;
@@ -32,10 +34,11 @@ export interface Reply {
   cutOff?: boolean;
 }
 
-interface ChatRequest {
+export interface ChatRequest {
   model: string;
   stream?: boolean;
   tools?: unknown[];
+  messages?: Array<Record<string, any>>;
 }
 
 export const USAGE = { input: 21, output: 7 };
@@ -48,6 +51,7 @@ function messagesOf(reply: Reply, request: ChatRequest): object[] {
   const content = isNative ? reply.text : (reply.written ?? reply.text);
   const calls = isNative ? (reply.calls ?? []) : [];
   return [
+    ...pieces(reply.thinking ?? "").map((piece) => ({ thinking: piece })),
     ...pieces(content ?? "").map((piece) => ({ content: piece })),
     ...calls.map((call, index) => ({
       tool_calls: [{ index, id: `call_${index}`, function: call }],
@@ -167,6 +171,8 @@ const proxyEntry = join(fileURLToPath(import.meta.url), "../../../../index.js");
 
 export interface Proxy {
   base: string;
+  /** What the backend was asked, in order. */
+  requests: ChatRequest[];
   stop(): Promise<void>;
 }
 
@@ -175,6 +181,7 @@ export async function startProxy(
   mode: BackendMode,
   replies: ReadonlyMap<string, Reply>,
 ): Promise<Proxy> {
+  const requests: ChatRequest[] = [];
   const answer = async (
     req: IncomingMessage,
     res: ServerResponse,
@@ -186,6 +193,9 @@ export async function startProxy(
     const request = JSON.parse(body || "{}") as ChatRequest;
     const reply = replies.get(request.model);
     res.setHeader("content-type", "application/json");
+    if (reply) {
+      requests.push(request);
+    }
     if (!reply) {
       res.writeHead(404).end("{}");
     } else if (mode === "openai") {
@@ -224,6 +234,7 @@ export async function startProxy(
   }
   return {
     base,
+    requests,
     async stop() {
       await stopProcess(child);
       backend.closeAllConnections();

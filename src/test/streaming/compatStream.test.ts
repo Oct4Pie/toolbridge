@@ -180,6 +180,46 @@ describe("Reasoning across formats", () => {
   });
 });
 
+describe("A call that the backend sends as text and as a native call", () => {
+  const text =
+    '<toolbridge_calls>{"name": "search", "arguments": {"q": "x"}}</toolbridge_calls>';
+  const args = { q: "x" };
+  const backends = {
+    [FORMAT_OLLAMA]: [
+      ollama({ content: text }),
+      ollama({
+        tool_calls: [{ function: { name: "search", arguments: args } }],
+      }),
+      ollama({}, { done: true, done_reason: "stop" }),
+    ],
+    [FORMAT_OPENAI]: [
+      delta({ content: text }),
+      delta({
+        tool_calls: [
+          {
+            index: 0,
+            id: "a",
+            type: "function",
+            function: { name: "search", arguments: JSON.stringify(args) },
+          },
+        ],
+      }),
+      delta({}, "tool_calls"),
+      DONE,
+    ],
+  };
+  for (const client of [FORMAT_OPENAI, FORMAT_OLLAMA] as const) {
+    for (const backend of [FORMAT_OPENAI, FORMAT_OLLAMA] as const) {
+      it(`arrives once, from ${backend} to ${client}`, async () => {
+        const out = await run(backends[backend] ?? [], client, backend, {
+          tools,
+        });
+        expect(out.split('"search"').length - 1).to.equal(1);
+      });
+    }
+  }
+});
+
 describe("Finish reasons and usage across formats", () => {
   it("maps Ollama done_reason length to finish_reason length", async () => {
     const out = await run(
